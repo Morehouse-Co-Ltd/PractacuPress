@@ -409,7 +409,9 @@ export function AdminShell() {
     ...(can('manage_site')
       ? ([{ to: '/admin/pages', label: t('页面'), icon: 'layers', keyword: '页面' }] as NavItem[])
       : []),
-    ...(can('write_content') || can('moderate_content')
+    // 分类与标签是站点结构，服务端按 manage_site 授权（taxonomy 写接口要求站点管理员），
+    // 所以入口也按同一能力显示，避免编辑点进去后每次保存都收到 403。
+    ...(can('manage_site')
       ? ([{ to: '/admin/taxonomy', label: t('分类与标签'), icon: 'tag', keyword: '分类与标签' }] as NavItem[])
       : []),
     // 个人博客没有别人投稿的审核流程；只要还能管理评论，入口仍然保留。

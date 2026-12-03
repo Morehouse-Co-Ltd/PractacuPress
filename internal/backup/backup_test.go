@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/practacu/practacu-press/internal/infrastructure/db"
+	"github.com/practacu/practacu-press/internal/site"
 )
 
 func TestSQLitePathFromDSN(t *testing.T) {
@@ -199,4 +200,21 @@ func TestVerifyRejectsGarbage(t *testing.T) {
 	_, err = service.VerifyBackup(path)
 	require.Error(t, err)
 	require.True(t, errors.Is(err, ErrInvalidArchive))
+}
+
+// TestRequireSiteAdminUsesTheCapabilityMatrix keeps site export/import aligned with
+// the manage_site capability the route guard enforces.
+func TestRequireSiteAdminUsesTheCapabilityMatrix(t *testing.T) {
+	granted := Actor{
+		UserID: "u1", SiteID: "site-1", Role: site.RoleMember,
+		Permissions: site.PermissionSet{site.CapabilityManageSite: true},
+	}
+	require.NoError(t, requireSiteAdmin(granted, "site-1"))
+
+	revoked := Actor{
+		UserID: "u1", SiteID: "site-1", Role: site.RoleSiteAdmin,
+		Permissions: site.PermissionSet{site.CapabilityViewLog: true},
+	}
+	require.ErrorIs(t, requireSiteAdmin(revoked, "site-1"), ErrPermissionDenied)
+	require.ErrorIs(t, requireSiteAdmin(granted, "site-2"), ErrPermissionDenied)
 }

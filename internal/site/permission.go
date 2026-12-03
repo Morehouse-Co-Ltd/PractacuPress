@@ -143,6 +143,20 @@ func RoleForBuiltinGroup(key string) (Role, bool) {
 	}
 }
 
+// CanWithMatrix reports whether a role plus an optional permission matrix grants
+// capability.
+//
+// Modules that carry only a user id, a site id and a role (analytics, taxonomy,
+// safety, backups) use this instead of comparing roles: a nil matrix falls back to
+// the role defaults, and a present matrix is authoritative, so a custom or built-in
+// group that the operator edited is honoured exactly like Member.Allows.
+func CanWithMatrix(role Role, permissions PermissionSet, capability Capability) bool {
+	if permissions == nil {
+		return DefaultCapabilities(role).Allows(capability)
+	}
+	return permissions.Allows(capability)
+}
+
 // DefaultCapabilities returns the matrix the built-in group of a role starts with.
 func DefaultCapabilities(role Role) PermissionSet {
 	set := PermissionSet{}
