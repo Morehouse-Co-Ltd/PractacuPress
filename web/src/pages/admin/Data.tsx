@@ -753,6 +753,7 @@ export function DataPage() {
         </Callout>
       ) : null}
 
+      <div className="data-card-stack">
       <section className="panel">
         <div className="panel-head">
           <div>
@@ -1370,6 +1371,7 @@ export function DataPage() {
           </div>
         </div>
       </section>
+      </div>
     </RoleGate>
   );
 }

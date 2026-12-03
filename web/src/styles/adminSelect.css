@@ -1,0 +1,188 @@
+/* =========================================================
+   管理后台：下拉选择框的展开面板
+   ---------------------------------------------------------
+   原生 <select> 的展开列表以前完全由浏览器绘制，CSS 无从下手。
+   Chromium 135+ 提供了 customizable select：
+       select, ::picker(select) { appearance: base-select; }
+   打开后既能重画展开面板，也保留原生选择框的键盘、表单与无障碍
+   语义，不需要替换任何 React 组件。
+
+   边界与约定：
+   - 只在 html[data-surface="admin"] 下生效：站点前台、安装向导、
+     成员写作台仍用系统原生下拉，外观与行为不变；
+   - 整段包在 @supports 里：不支持的浏览器（Firefox / Safari 等）
+     直接跳过，仍是原来的系统面板，没有半套样式；
+   - 面板颜色只用后台令牌，因此经典 / 现代两种皮肤、亮 / 暗两种
+     模式都自动成立，只对圆角与投影做轻微区分；
+   - 选择框本体与展开面板必须同时声明 base-select，缺一不可；
+   - 选项用 `select option` 匹配。写成 `select::picker(select) option`
+     在 Chromium 里不会命中展开列表，这是这套伪元素最容易踩的坑。
+   ========================================================= */
+
+@supports (appearance: base-select) {
+  /* ---------- 进入可定制模式 ---------- */
+
+  html[data-surface='admin'] select,
+  html[data-surface='admin'] select::picker(select) {
+    appearance: base-select;
+  }
+
+  /* 触发器：手绘的 chevron 让位给原生 picker 图标，避免出现两个箭头。 */
+  html[data-surface='admin'] .select-wrap > svg {
+    display: none;
+  }
+
+  html[data-surface='admin'] select {
+    cursor: pointer;
+    white-space: nowrap;
+    /* base-select 的按钮内容默认顶对齐，文字会比控件中线高 6–8px；
+       在 select 上居中 flex 内容即可把选中值和 picker 图标一起下移到中线，
+       不必给每个高度（30 / 34 / 41px）单独写 padding。 */
+    align-items: center;
+  }
+  /* 经典的下拉在右侧预留 34px 放那枚装饰箭头；图标内置后把留白收回来。 */
+  html[data-surface='admin'] select.select {
+    padding-right: 12px;
+  }
+
+  /* 触发器：选中值水平居中。
+     base-select 的按钮内部是「选中值 + picker 图标」的一行 flex；直接给
+     select 设 text-align 只会作用于收缩后的文本盒，看不出居中。这里在
+     首尾各放一枚等宽弹性占位，把选中值推到中间，图标仍贴右侧；不靠
+     内边距或绝对定位，窄控件也不会把图标挤到文字上。自适应宽度的控件
+     会比原来宽十几像素，这是居中所需的余量。 */
+  html[data-surface='admin'] select::before,
+  html[data-surface='admin'] select::after {
+    content: '';
+    flex: 1 1 0;
+    min-inline-size: 0;
+  }
+
+  /* 原生 picker 图标默认是一枚实心三角；换成和站内一致的细线 chevron，
+     展开时原地翻转，颜色跟随后台的次要文字色。 */
+  html[data-surface='admin'] select::picker-icon {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-right: 1.6px solid currentColor;
+    border-bottom: 1.6px solid currentColor;
+    color: var(--muted);
+    transform: rotate(45deg) translateY(-1.5px);
+    transition: transform 180ms ease;
+  }
+  html[data-surface='admin'] select:open::picker-icon {
+    transform: rotate(-135deg) translateY(-1.5px);
+  }
+
+  /* 展开时触发器本身也进入强调态，点开之后视线不会丢掉来源。 */
+  html[data-surface='admin'] select:open {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+    outline: none;
+  }
+
+  /* ---------- 展开面板 ---------- */
+
+  html[data-surface='admin'] select::picker(select) {
+    margin-block-start: 6px;
+    padding: 6px;
+    min-width: 200px;
+    max-width: min(420px, calc(100vw - 32px));
+    max-height: min(340px, 60vh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+    border: 1px solid var(--admin-border, var(--line));
+    border-radius: 13px;
+    background: var(--admin-panel, var(--bg));
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 13px;
+    box-shadow:
+      0 1px 2px rgb(20 20 15 / 0.05),
+      0 20px 44px -24px rgb(20 20 15 / 0.38);
+  }
+
+  /* ---------- 选项 ---------- */
+
+  html[data-surface='admin'] select option {
+    padding: 7px 10px;
+    border-radius: 9px;
+    color: var(--ink-soft);
+    font-size: 12.8px;
+    line-height: 1.5;
+    transition: background 120ms ease, color 120ms ease;
+  }
+
+  html[data-surface='admin'] select option:hover {
+    background: var(--admin-hover, var(--bg-sunken));
+    color: var(--ink);
+  }
+
+  /* 键盘高亮：浏览器默认的黑色外框在浅色与深色面板上都太重。 */
+  html[data-surface='admin'] select option:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--accent) 65%, transparent);
+    outline-offset: -2px;
+    background: var(--admin-hover, var(--bg-sunken));
+    color: var(--ink);
+  }
+
+  /* 当前值：强调色薄底 + 勾选标记，一眼能认出「现在选的是哪个」。 */
+  html[data-surface='admin'] select option:checked {
+    background: color-mix(in srgb, var(--accent) 14%, var(--admin-panel, var(--bg)));
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  html[data-surface='admin'] select option::checkmark {
+    color: var(--accent);
+    margin-inline-end: 2px;
+  }
+
+  html[data-surface='admin'] select option:disabled {
+    background: transparent;
+    color: var(--faint);
+  }
+
+  /* ---------- 现代皮肤：更圆的角、更浮的投影 ---------- */
+
+  html[data-surface='admin'][data-admin-ui='modern'] select::picker(select) {
+    padding: 6px;
+    border-radius: 16px;
+    box-shadow:
+      0 1px 2px rgb(20 20 15 / 0.05),
+      0 26px 58px -26px rgb(20 20 15 / 0.44);
+  }
+  html[data-surface='admin'][data-admin-ui='modern'] select option {
+    padding: 8px 10px;
+    border-radius: 10px;
+    font-size: 13px;
+  }
+
+  /* ---------- 深色：面板跟令牌走，投影更重，选中底色更明显 ---------- */
+
+  html[data-surface='admin'][data-admin-theme='dark'] select::picker(select) {
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 0.55),
+      0 24px 54px -24px rgb(0 0 0 / 0.85);
+  }
+  html[data-surface='admin'][data-admin-theme='dark'] select option:checked {
+    background: color-mix(in srgb, var(--accent) 22%, var(--admin-panel, var(--bg)));
+  }
+
+  /* ---------- 减少动效 ---------- */
+
+  @media (prefers-reduced-motion: reduce) {
+    html[data-surface='admin'] select::picker-icon {
+      transition: none;
+    }
+  }
+
+  /* 站点更新页：触发器保持左对齐，其他页面的居中规则不受影响。 */
+  html[data-surface='admin'] .site-update-page select::before,
+  html[data-surface='admin'] .site-update-page select::after {
+    content: none;
+    display: none;
+  }
+}

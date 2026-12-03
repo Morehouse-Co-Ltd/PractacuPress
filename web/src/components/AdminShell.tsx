@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { useAuth } from '../lib/session';
 import { useBackend } from '../lib/backend';
 import { useAdminTheme } from '../lib/adminTheme';
+import { readAdminUi } from '../lib/adminUi';
 import { ROLE_LABEL } from '../lib/format';
 import { usePermissions } from '../lib/usePermissions';
 import { navigateWithTransition } from '../lib/themeTransition';
@@ -82,6 +83,9 @@ export function AdminShell() {
   const location = useLocation();
   // 后台的明暗偏好与站点主题解耦：默认亮色，切换后写 localStorage，刷新仍保持。
   const { mode: adminTheme, setMode: setAdminTheme, toggle: toggleAdminTheme } = useAdminTheme();
+  // 界面风格（经典 / 现代）是站点级设置，来自服务端配置文档，全站统一。
+  // 它只决定样式表挂哪一层覆盖，手改配置失败时 readAdminUi 会退回经典。
+  const adminUi = readAdminUi(config.admin_ui);
   // 后台只服务管理员：普通成员写稿走 `/write`，不会渲染这个外壳。
   const adminOnly =
     can('moderate_content') || can('manage_member') || can('manage_site') || can('view_log');
@@ -151,6 +155,8 @@ export function AdminShell() {
 
   // 后台有自己的明暗模式：固定 data-surface=admin 隔离站点主题，data-admin-theme
   // 交给 themeCss 里的后台深色令牌。用 layout effect 在绘制前落属性，避免闪白。
+  // data-admin-ui 是站点级风格（经典 / 现代），与明暗正交：样式表按这两个属性各自
+  // 追加覆盖，2 × 2 种组合都能成立。
   // 依赖里带上路由：从站点前台走进后台时，被卸载的站点外壳会在同一轮提交的被动
   // effect 清理里把属性删掉（React 先跑新树的 layout effect、后跑旧树的清理），
   // 换一个后台页面就重新落一次，不必等整页刷新。
@@ -159,15 +165,17 @@ export function AdminShell() {
     const previousColorScheme = root.style.colorScheme;
     root.dataset.surface = 'admin';
     root.dataset.adminTheme = adminTheme;
+    root.dataset.adminUi = adminUi;
     root.style.colorScheme = adminTheme;
     return () => {
       // 只撤销自己写的那一份：此刻属性可能已经属于别的界面了。
       if (root.dataset.surface === 'admin') delete root.dataset.surface;
       if (root.dataset.adminTheme === adminTheme) delete root.dataset.adminTheme;
+      if (root.dataset.adminUi === adminUi) delete root.dataset.adminUi;
       root.style.colorScheme = previousColorScheme;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [adminTheme, location.pathname]);
+  }, [adminTheme, adminUi, location.pathname]);
 
   // 后台字号是设备级偏好：写进根节点的 CSS 变量，样式表用 zoom 统一缩放整个后台
   // （侧栏高度与吸顶偏移在 styles.css 里按倍率反向补偿，视觉上仍占满一屏）。
@@ -187,7 +195,8 @@ export function AdminShell() {
     const root = document.documentElement;
     if (root.dataset.surface !== 'admin') root.dataset.surface = 'admin';
     if (root.dataset.adminTheme !== adminTheme) root.dataset.adminTheme = adminTheme;
-  }, [adminTheme, location.pathname]);
+    if (root.dataset.adminUi !== adminUi) root.dataset.adminUi = adminUi;
+  }, [adminTheme, adminUi, location.pathname]);
 
   // 站点前台有全局 Shift+D；后台不在 CommandLayer 里，所以单独挂一个同款快捷键。
   useEffect(() => {

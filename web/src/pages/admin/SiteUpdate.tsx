@@ -238,6 +238,7 @@ export function SiteUpdatePage() {
 
   return (
     <RoleGate capability="manage_site" need={t('站点管理员')}>
+      <div className="site-update-page">
       <div className="admin-page-head">
         <div>
           <h1>{t('站点更新')}</h1>
@@ -248,15 +249,6 @@ export function SiteUpdatePage() {
           </p>
         </div>
         <div className="admin-page-actions">
-          <Button
-            variant="secondary"
-            size="sm"
-            icon="search"
-            loading={checking}
-            onClick={() => void runCheck()}
-          >
-            {t('检查更新')}
-          </Button>
           <Button size="sm" icon="check" disabled={!dirty} onClick={save}>
             {t('保存设置')}
           </Button>
@@ -307,7 +299,27 @@ export function SiteUpdatePage() {
                     {t(serverOption?.name ?? '自定义地址')}
                   </span>
                 </div>
+                <div className="mini-row">
+                  <span className="mini-label">{t('检查更新')}</span>
+                  <span className="mini-value update-check-cell">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon="search"
+                      loading={checking}
+                      onClick={() => void runCheck()}
+                    >
+                      {t('检查更新')}
+                    </Button>
+                    <span className="tiny faint">
+                      {draft.last_checked_at
+                        ? t('最近检查：{time}', { time: formatDateTime(draft.last_checked_at) })
+                        : t('还没有检查过。')}
+                    </span>
+                  </span>
+                </div>
               </dl>
+
               <p className="field-hint mt-12">
                 {t('站点显示名称可在「站点设置 → 基本信息」里修改。')}
               </p>
@@ -391,6 +403,26 @@ export function SiteUpdatePage() {
                       ))}
                     </Select>
                   </Field>
+                  <Field
+                    label={t('更新源')}
+                    htmlFor="site-update-server"
+                    hint={t(serverOption?.note ?? '这个地址不在预置列表里，按自定义地址使用。')}
+                  >
+                    <Select
+                      id="site-update-server"
+                      value={draft.server_url}
+                      onChange={(event) => patch({ server_url: event.target.value })}
+                    >
+                      {UPDATE_SERVERS.map((item) => (
+                        <option key={item.id} value={item.url}>
+                          {t(item.name)}
+                        </option>
+                      ))}
+                      {serverOption ? null : (
+                        <option value={draft.server_url}>{draft.server_url}</option>
+                      )}
+                    </Select>
+                  </Field>
                 </div>
                 {autoMode ? (
                   <p className="field-hint">
@@ -405,60 +437,6 @@ export function SiteUpdatePage() {
                     )}
                   </p>
                 ) : null}
-              </div>
-            </div>
-          </section>
-
-          <section className="panel" data-site-update="server">
-            <div className="panel-head">
-              <div>
-                <h3>{t('更新源')}</h3>
-                <p>{t('服务端会去这个地址读取版本清单，再和本机版本比较。')}</p>
-              </div>
-              <Badge tone="muted">{t('标准地址，无需端口')}</Badge>
-            </div>
-            <div className="panel-body">
-              <div className="form-stack">
-                <Field
-                  label={t('服务器地址')}
-                  htmlFor="site-update-server"
-                  hint={t(serverOption?.note ?? '这个地址不在预置列表里，按自定义地址使用。')}
-                >
-                  <Select
-                    id="site-update-server"
-                    value={draft.server_url}
-                    onChange={(event) => patch({ server_url: event.target.value })}
-                  >
-                    {UPDATE_SERVERS.map((item) => (
-                      <option key={item.id} value={item.url}>
-                        {t(item.name)}
-                      </option>
-                    ))}
-                    {serverOption ? null : (
-                      <option value={draft.server_url}>{draft.server_url}</option>
-                    )}
-                  </Select>
-                </Field>
-                <p className="field-hint mono" style={{ wordBreak: 'break-all' }}>
-                  {draft.server_url}
-                </p>
-
-                <div className="row gap-8" style={{ alignItems: 'center' }}>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    icon="activity"
-                    loading={checking}
-                    onClick={() => void runCheck()}
-                  >
-                    {t('立即检查')}
-                  </Button>
-                  <span className="tiny faint">
-                    {draft.last_checked_at
-                      ? t('最近检查：{time}', { time: formatDateTime(draft.last_checked_at) })
-                      : t('还没有检查过。')}
-                  </span>
-                </div>
 
                 {error ? (
                   <p className="field-error" role="alert">
@@ -631,6 +609,7 @@ export function SiteUpdatePage() {
         ) : (
           <span className="tiny faint">{t('没有未保存的修改')}</span>
         )}
+      </div>
       </div>
     </RoleGate>
   );

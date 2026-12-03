@@ -37,6 +37,17 @@ const (
 	maxLoadingColorRunes   = 64
 )
 
+// Admin UI skins the dashboard can render.
+//
+// The skin is a site-wide choice: every administrator sees the same one, unlike the
+// light/dark preference each browser keeps for itself. It only changes presentation and
+// never which controls exist, so storing it in the configuration document is safe: an
+// unknown value degrades to the classic skin instead of hiding a control.
+const (
+	AdminUIClassic = "classic"
+	AdminUIModern  = "modern"
+)
+
 // reservedAdminPathPrefixes are the SPA paths the admin entry must not shadow.
 //
 // The admin tree is mounted at the configured path, so choosing `/login` would hide the
@@ -78,7 +89,11 @@ var reservedAdminPathPrefixes = []string{
 // machine" bug this feature fixes began. Unknown sections are ignored so the frontend
 // can add fields without an API change; pointers distinguish "omitted" from a zero.
 type siteConfigDocument struct {
-	AdminPath   string                        `json:"admin_path"`
+	AdminPath string `json:"admin_path"`
+	// AdminUI selects the dashboard skin. Empty means the classic skin, which keeps
+	// documents written before the field existed valid. It is deliberately absent from
+	// publicSiteConfig: a visitor never renders the dashboard.
+	AdminUI     string                        `json:"admin_ui"`
 	Access      *accessConfigDocument         `json:"access"`
 	Domains     *domainConfigDocument         `json:"domains"`
 	Performance *performanceConfigDocument    `json:"performance"`
@@ -328,6 +343,11 @@ func validateSiteConfigFields(doc siteConfigDocument) error {
 		if err := validateAdminPath(path); err != nil {
 			return err
 		}
+	}
+	switch doc.AdminUI {
+	case "", AdminUIClassic, AdminUIModern:
+	default:
+		return fmt.Errorf("%w: admin_ui must be %q or %q", ErrInvalidInput, AdminUIClassic, AdminUIModern)
 	}
 	if err := validateAccessConfig(doc.Access); err != nil {
 		return err
@@ -609,10 +629,11 @@ type publicAuthConfig struct {
 
 // publicSiteConfig is the anonymous projection every visitor downloads.
 //
-// The `step_up` section is absent by construction: it holds the hash of the site's
-// dedicated security password and an administrator-only switch, so it is neither in
-// this allow-list nor in siteConfigDocument. Administrators read a masked copy from
-// SanitizeSiteConfigForAdmin instead.
+// `admin_ui` is absent on purpose: it selects a dashboard skin, and a visitor never
+// renders the dashboard. The `step_up` section is absent by construction: it holds the
+// hash of the site's dedicated security password and an administrator-only switch, so it
+// is neither in this allow-list nor in siteConfigDocument. Administrators read a masked
+// copy from SanitizeSiteConfigForAdmin instead.
 type publicSiteConfig struct {
 	AdminPath   string                      `json:"admin_path,omitempty"`
 	Access      *accessConfigDocument       `json:"access,omitempty"`

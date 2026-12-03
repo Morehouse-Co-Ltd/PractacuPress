@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
+  AdminUi,
   MediaQuotaBytes,
   PublishMode,
   Role,
@@ -17,6 +18,7 @@ import { SITE_KIND_LABEL, siteKindOf } from '../../lib/site';
 import { adminPathError, adminPathOf } from '../../lib/siteConfig';
 import { useSaveSiteConfig } from '../../lib/siteConfigSave';
 import { noteActivity } from '../../lib/activity';
+import { ADMIN_UI_OPTIONS, readAdminUi } from '../../lib/adminUi';
 import { useCustomization } from '../../lib/customize';
 import { errorText, useT } from '../../lib/i18n';
 import { bytesToMbString, parseMediaQuotaMbInput } from '../../lib/mediaQuota';
@@ -554,6 +556,19 @@ export function SettingsPage() {
 
   runSaveRef.current = runAutoSave;
 
+  /**
+   * 后台界面风格：站点级设置，写进站点配置文档，全站统一。
+   *
+   * 走 `updateConfig` 而不是本页的自动保存：`admin_ui` 在
+   * `SITE_CONFIG_PATCH_KEYS` 里，`App.applyConfig` 会把它防抖写回
+   * `PUT /sites/{id}/site-config`。这里不排队、不校验，切换立刻生效。
+   */
+  const adminUi = readAdminUi(config.admin_ui);
+  const selectAdminUi = (next: AdminUi) => {
+    if (next === adminUi) return;
+    updateConfig({ admin_ui: next });
+  };
+
   return (
     <RoleGate capability="manage_site" need={t('站点管理员')}>
       <div className="admin-page-head">
@@ -741,9 +756,45 @@ export function SettingsPage() {
                     </Field>
                   </>
                 ) : null}
-                <Field label={t('站点路径（slug）')} hint={t('创建站点时生成，不能在此修改。')}>
-                  <Input value={site?.slug ?? ''} readOnly disabled />
-                </Field>
+              </div>
+            </div>
+          </section>
+
+          <section className="panel">
+            <div className="panel-head">
+              <div>
+                <h3>{t('后台界面')}</h3>
+                <p>{t('全站统一：所有管理员看到同一套界面；明暗仍由每个人自己切换。')}</p>
+              </div>
+            </div>
+            <div className="panel-body">
+              <div className="admin-ui-picker" role="group" aria-label={t('管理后台界面')}>
+                {ADMIN_UI_OPTIONS.map((option) => {
+                  const active = option === adminUi;
+                  return (
+                    <button
+                      key={option}
+                      type="button"
+                      className={`admin-ui-card${active ? ' is-active' : ''}`}
+                      aria-pressed={active}
+                      onClick={() => selectAdminUi(option)}
+                    >
+                      <span className="admin-ui-card-preview" data-ui={option} aria-hidden="true">
+                        <i className="admin-ui-card-rail" />
+                        <i className="admin-ui-card-sheet" />
+                      </span>
+                      <span className="admin-ui-card-title">
+                        {option === 'modern' ? t('现代') : t('经典')}
+                        {active ? <Badge tone="ok">{t('使用中')}</Badge> : null}
+                      </span>
+                      <span className="admin-ui-card-desc">
+                        {option === 'modern'
+                          ? t('圆角卡片、胶囊导航与无衬线标题，观感更轻。')
+                          : t('纸白工作台：细边框卡片与衬线标题，和升级前一致。')}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </section>

@@ -53,8 +53,6 @@ const fragment: Dictionary = {
   '公安网备图标': 'Public security filing icon',
   '填写图标 URL；留空使用内置盾牌图标。':
     'Provide an icon URL; leave it empty to use the built-in shield icon.',
-  '站点路径（slug）': 'Site path (slug)',
-  '创建站点时生成，不能在此修改。': 'Generated when the site was created; it cannot be changed here.',
   '站点形态': 'Site type',
   '关闭自助注册。站长可以创建账户，所有账户都能登录后台并拥有最高权限。':
     'Self sign-up is off. The site admin can create accounts, and every account can sign in to the dashboard with full permissions.',
@@ -145,6 +143,17 @@ const fragment: Dictionary = {
     'When empty, production only allows direct public IP access. SSL certificates and alias domains live in Access & domains; after saving, complete the TXT verification there — the public domain stays inactive until then.',
   '关闭后前台与注册页都不再显示注册入口；已注册账户的登录与使用不受影响。':
     'When off, neither the public site nor the sign-up page shows an entry point, and existing accounts can still sign in and use the site.',
+  后台界面: 'Dashboard appearance',
+  '全站统一：所有管理员看到同一套界面；明暗仍由每个人自己切换。':
+    'Shared by every administrator of this site. The light/dark choice stays personal.',
+  管理后台界面: 'Dashboard appearance',
+  经典: 'Classic',
+  现代: 'Modern',
+  使用中: 'In use',
+  '圆角卡片、胶囊导航与无衬线标题，观感更轻。':
+    'Rounded cards, pill navigation and sans-serif headings for a lighter feel.',
+  '纸白工作台：细边框卡片与衬线标题，和升级前一致。':
+    'The paper-white workbench with hairline cards and serif headings, unchanged from before.',
 };
 
 export default fragment;

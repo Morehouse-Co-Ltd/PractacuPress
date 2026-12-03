@@ -7680,6 +7680,17 @@ components:
             Where the admin SPA is mounted, for example `/manage`. Must start with `/`,
             must not shadow a site route (`/login`, `/setup`, `/api`, `/articles`,
             `/me`, …) and is validated on write.
+        admin_ui:
+          type: string
+          enum: [classic, modern]
+          default: classic
+          description: |
+            The dashboard skin shared by every administrator of this site: `classic` is
+            the paper-white workbench, `modern` is the rounded, pill-navigation skin.
+            Omitted or empty means `classic`. Orthogonal to the light/dark preference,
+            which each administrator keeps in their own browser. Administrator-only:
+            the public projection drops it, because a visitor never renders the
+            dashboard.
         access:
           type: object
           description: |

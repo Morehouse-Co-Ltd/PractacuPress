@@ -2478,6 +2478,14 @@ export interface LoadingSettings {
   custom_css: string;
 }
 
+/**
+ * 管理后台的界面风格。
+ *
+ * 与明暗模式正交：风格是站点级设置（全站统一），明暗是每台浏览器各自的偏好。
+ * 只影响外观，不增减任何控件。
+ */
+export type AdminUi = 'classic' | 'modern';
+
 export interface WebConfig {
   version: 1;
   setup_complete: boolean;
@@ -2499,6 +2507,13 @@ export interface WebConfig {
    * 这是设备级显示偏好，保存在本机安装配置里，不进站点设计文档；安装向导会给出初始值。
    */
   admin_font_scale?: number;
+  /**
+   * 管理后台界面风格：经典（纸白工作台）或现代（圆角胶囊）。
+   *
+   * 站点级设置，存在服务端站点配置文档里，所有管理员看到同一套；缺省按经典处理。
+   * 明暗模式不在这里，它由每个浏览器自己的 `pp.admin.theme` 决定。
+   */
+  admin_ui?: AdminUi;
   /**
    * 匿名访客的只读配置：由启动探测（`lib/visitorBootstrap.ts`）构造，只存在内存里。
    *

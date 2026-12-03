@@ -2975,6 +2975,19 @@ html[data-surface='admin'] .admin-shell::before { height: calc(16px / var(--admi
 }
 .editor-main { display: flex; flex-direction: column; gap: 18px; }
 .editor-side { position: sticky; top: 88px; display: flex; flex-direction: column; gap: 16px; }
+/* 封面与分类移入侧边栏后，侧栏在矮屏上会更长；限制高度并允许内部滚动，
+   底部的版本历史与流程动作才不会被固定在视口外。 */
+@media (min-width: 901px) {
+  .editor-side {
+    max-height: calc(100vh - 110px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    padding-right: 2px;
+  }
+  /* 侧栏滚动而不是压缩卡片：否则面板会被 flex 挤扁，文字显得拥挤甚至被裁掉。 */
+  .editor-side > * { flex: 0 0 auto; }
+}
 .editor-title-input {
   width: 100%;
   min-width: 0;
@@ -3056,6 +3069,24 @@ html[data-surface='admin'] .admin-shell::before { height: calc(16px / var(--admi
   overflow: auto;
 }
 .editor-meta-tags .tag-chip { cursor: default; }
+
+/* 侧边栏：封面 + 分类与标签，排在路径（slug）面板上方。 */
+.editor-side-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.editor-side-meta .editor-cover-card { border-radius: 12px; }
+.editor-side-taxonomy { gap: 8px; }
+.editor-side-taxonomy .editor-meta-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.editor-side-taxonomy .editor-meta-row > .select-wrap { width: 100%; }
+.editor-side-taxonomy .editor-meta-category { max-width: none; }
+.editor-side-taxonomy .editor-meta-row > .btn { align-self: flex-start; }
+.editor-side-taxonomy .editor-meta-tags { max-height: 96px; }
 /* 摘要与正文之间的「发布与访问」横向面板 */
 .editor-publish-grid {
   display: grid;
@@ -3125,11 +3156,39 @@ html[data-surface='admin'] .admin-shell::before { height: calc(16px / var(--admi
   min-width: 0;
   flex-wrap: wrap;
 }
-.editor-controls-right {
-  display: flex;
+.editor-format-bar {
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  align-self: flex-start;
+  gap: 0;
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px 5px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-subtle);
+}
+.editor-format-bar .editor-mode-switch {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.editor-format-separator {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  margin: 0 8px;
+  background: var(--line-strong, var(--line));
+}
+.editor-format-bar .editor-shortcut-hint {
+  padding: 5px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.editor-format-bar .editor-shortcut-hint:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 .editor-mode-switch {
   display: inline-flex;
@@ -11552,3 +11611,97 @@ button.theme-bundle-card {
   .two-factor-enroll { grid-template-columns: minmax(0, 1fr); }
   .two-factor-qr { justify-content: flex-start; }
 }
+
+/* =========================================================
+   后台界面风格选择（站点设置 → 后台界面）
+   ---------------------------------------------------------
+   两张卡片各画一个缩略图：左导轨 + 右内容块。经典是描边圆角，
+   现代是浅底与更圆的角；只用令牌，深色模式自动跟随。
+   ========================================================= */
+.admin-ui-picker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 640px) {
+  .admin-ui-picker { grid-template-columns: minmax(0, 1fr); }
+}
+.admin-ui-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--bg);
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+}
+.admin-ui-card:hover { border-color: var(--line-strong); }
+.admin-ui-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.admin-ui-card.is-active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.admin-ui-card-preview {
+  position: relative;
+  display: block;
+  height: 82px;
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  overflow: hidden;
+}
+.admin-ui-card-rail,
+.admin-ui-card-sheet {
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  display: block;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+.admin-ui-card-rail { left: 10px; width: 27%; border-radius: 6px; }
+.admin-ui-card-sheet { left: calc(27% + 18px); right: 10px; border-radius: 8px; }
+/* 现代：导轨换成浅色底、无描边，内容块更大的圆角与一层轻投影。 */
+.admin-ui-card-preview[data-ui='modern'] .admin-ui-card-rail {
+  border-color: transparent;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg));
+}
+.admin-ui-card-preview[data-ui='modern'] .admin-ui-card-sheet {
+  border-color: transparent;
+  border-radius: 14px;
+  box-shadow: 0 8px 20px -14px rgb(0 0 0 / 0.45);
+}
+.admin-ui-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.admin-ui-card-desc {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+/* ---------- 站点更新：当前站点里的检查更新行 ---------- */
+.site-update-page .update-check-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+/* ---------- 数据与备份：内容卡片之间留出适量空行 ---------- */
+.data-card-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.callout + .data-card-stack { margin-top: 20px; }
