@@ -6,6 +6,7 @@
  */
 
 import { t } from './i18n';
+import { REMEMBERED_LOGIN_KEY, REMEMBERED_LOGIN_SECRET_KEY } from './rememberedLogin';
 
 /** 站点默认开放端口；与 `scripts/serve.mjs` 保持一致。 */
 export const DEFAULT_SITE_PORT = 8080;
@@ -100,6 +101,9 @@ export function collectLocalState(): Record<string, string> {
     for (let i = 0; i < localStorage.length; i += 1) {
       const key = localStorage.key(i);
       if (!key || !key.startsWith('pp.')) continue;
+      // 「记住密码」的密文与密钥不随端口迁移：它们属于当前 origin 与这台设备，
+      // 换地址之后要不要再记一次，应该由用户重新勾选决定，而不是被静默复制过去。
+      if (key === REMEMBERED_LOGIN_KEY || key === REMEMBERED_LOGIN_SECRET_KEY) continue;
       const value = localStorage.getItem(key);
       if (typeof value === 'string') items[key] = value;
     }

@@ -11,6 +11,12 @@ import {
 } from '../../lib/passwordPolicy';
 import { useWeakPasswordConfirm } from '../../components/WeakPasswordDialog';
 import { ApiError } from '../../lib/api';
+import {
+  canRememberLogin,
+  clearRememberedLogin,
+  readRememberedLogin,
+  saveRememberedLogin,
+} from '../../lib/rememberedLogin';
 import { PUBLISH_LABEL, VISIBILITY_LABEL } from '../../lib/format';
 import { isPersonalSite } from '../../lib/site';
 import { isRegistrationClosedError, registrationOpen } from '../../lib/registration';
@@ -56,6 +62,16 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  /**
+   * 「记住密码」：勾选后把账号与密码加密存在本机，下次打开登录页自动填充。
+   *
+   * 三件事按顺序发生：打开本页时读回保存值（有就勾上并填入），提交成功时保存，
+   * 取消勾选或认证失败时删除。密码只在登录成功之后落盘——两步验证没走完的那次
+   * 提交不算成功，不能先把密码留在本机。
+   */
+  const [remember, setRemember] = useState(false);
+  // 不安全上下文（局域网 http）或禁用了存储时没有这个选项，界面不渲染它。
+  const [rememberAvailable] = useState(() => canRememberLogin());
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const authSettings = readAuthSettings(config);
@@ -171,6 +187,26 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
     return () => window.clearTimeout(timer);
   }, [smsCooldown]);
 
+  /**
+   * 打开登录页时读回「记住密码」。
+   *
+   * 用函数式 setState 并且只在字段还空着的时候填：解密是异步的，用户可能已经
+   * 开始输入，读回的结果不能把刚敲的字覆盖掉。
+   */
+  useEffect(() => {
+    if (mode !== 'login') return;
+    let alive = true;
+    void readRememberedLogin().then((entry) => {
+      if (!alive || !entry) return;
+      setRemember(true);
+      setEmail((current) => current || entry.identifier);
+      setPassword((current) => current || entry.password);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [mode]);
+
   if (mode === 'register' && (personal || registrationClosed)) {
     return (
       <div className="auth-page">
@@ -223,6 +259,35 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
       </div>
     );
   }
+
+  /**
+   * 取消勾选就删掉本机凭据。
+   *
+   * 不等到下一次提交才清：勾一取消，密码就已经不可见了，继续留着只会白白暴露在
+   * localStorage 里。重新勾选也不会立刻保存——要等这次登录成功。
+   */
+  const toggleRemember = (next: boolean) => {
+    setRemember(next);
+    if (!next) clearRememberedLogin();
+  };
+
+  /**
+   * 登录成功之后同步本机保存的凭据。
+   *
+   * 保存失败（无痕模式、配额满、局域网 http）时把勾去掉，而不是留一个「勾了但
+   * 没存」的状态：界面不能承诺一件没有发生的事。
+   */
+  const persistRememberedLogin = async () => {
+    if (!remember) {
+      clearRememberedLogin();
+      return;
+    }
+    const saved = await saveRememberedLogin({
+      identifier: email.trim(),
+      password,
+    });
+    if (!saved) setRemember(false);
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -281,6 +346,8 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
           target: '管理后台',
           detail: '邮箱/用户名 + 密码',
         });
+        // 会话已经建立才存密码：上面那条 2FA 分支 `return` 了，走不到这里。
+        await persistRememberedLogin();
       } else {
         await register({
           email: email.trim(),
@@ -299,6 +366,11 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
           ? (err.problem.details as { reason?: string } | undefined)?.reason
           : undefined;
       const captchaText = captchaReasonText(reason, t);
+      // 服务端否认了这组凭据（改过密码，或本机保存的那份被改坏）：继续自动填充
+      // 只会让用户一直撞同一个错误。删掉它，下次从空表单开始。
+      if (mode === 'login' && remember && err instanceof ApiError && err.code === 'unauthenticated') {
+        clearRememberedLogin();
+      }
       if (mode === 'register' && isRegistrationClosedError(err)) {
         // O-3：服务端关闭注册时给访客一条可读提示，而不是 403 problem 原文。
         setError(t('本站暂未开放注册。'));
@@ -344,6 +416,8 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
         target: '管理后台',
         detail: useRecoveryCode ? '邮箱/用户名 + 恢复码' : '邮箱/用户名 + 两步验证',
       });
+      // 第二步验证通过之后才是完整的登录成功，与密码登录同一个落盘时机。
+      await persistRememberedLogin();
       goNext();
     } catch (err) {
       if (err instanceof ApiError && err.code === 'unauthenticated') {
@@ -725,6 +799,38 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
                 required
               />
             </Field>
+
+            {/*
+              「记住密码」只在密码登录时出现。用原生复选框而不是自绘开关：
+              浏览器密码管理器与自动填充都按原生字段工作，自绘控件会把「保存密码」
+              的提示挡掉，而那份提示才是真正的、不落盘的记忆。
+
+              不安全上下文（局域网 http）下 WebCrypto 不可用，这里渲染一个禁用的
+              勾选框并说明原因：直接隐藏会让「我明明要了记住密码」变成无从解释。
+            */}
+            {mode === 'login' ? (
+              <div className="auth-remember-row">
+                <label
+                  className={rememberAvailable ? 'auth-remember' : 'auth-remember is-disabled'}
+                  htmlFor="auth-remember"
+                >
+                  <input
+                    id="auth-remember"
+                    type="checkbox"
+                    checked={remember}
+                    disabled={!rememberAvailable}
+                    aria-describedby="auth-remember-hint"
+                    onChange={(event) => toggleRemember(event.target.checked)}
+                  />
+                  <span>{t('记住密码')}</span>
+                </label>
+                <p className="field-hint" id="auth-remember-hint">
+                  {rememberAvailable
+                    ? t('只保存在这台设备的浏览器里；公用电脑请勿勾选。')
+                    : t('当前地址不是安全上下文（需要 https 或 localhost），浏览器不允许加密保存凭据。')}
+                </p>
+              </div>
+            ) : null}
 
             {mode === 'register' ? (
               <Field label={t('确认密码')} htmlFor="auth-confirm">
