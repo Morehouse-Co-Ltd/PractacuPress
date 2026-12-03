@@ -8,20 +8,20 @@
 
 | 文档 | 回答的问题 |
 | --- | --- |
-| [01 总览](../../../../docs/themes/01-overview.md) | 令牌主题 / HTML 主题、默认架构、能力与回退 |
-| [02 主题包](../../../../docs/themes/02-package.md) | 目录结构、zip、导入导出、存储、限制与安全 |
-| [03 theme.json](../../../../docs/themes/03-theme-json.md) | 唯一清单的所有字段、默认值与校验 |
-| [04 页面](../../../../docs/themes/04-pages.md) | HTML 页面、注入区域、启动数据、SEO、自定义页 |
-| [05 页面编排](../../../../docs/themes/05-page-builder.md) | 编排器如何识别、标记规范、op 与限制 |
-| [06 组件](../../../../docs/themes/06-components.md) | `component/` 的声明、片段与插入 |
-| [07 后台页](../../../../docs/themes/07-admin-pages.md) | `admin_page/` 的注册、路由与鉴权 |
-| [08 Go 后端](../../../../docs/themes/08-backend.md) | `go/`、wasm 构建、路由与调用协议 |
-| [09 开发规范](../../../../docs/themes/09-development-standards.md) | 推荐写法、安全与测试清单 |
-| [10 迁移](../../../../docs/themes/10-migration.md) | 从旧 JSON 主题 / v2 zip 迁移 |
+| [01 总览](./01-overview.md) | 令牌主题 / HTML 主题、默认架构、能力与回退 |
+| [02 主题包](./02-package.md) | 目录结构、zip、导入导出、存储、限制与安全 |
+| [03 theme.json](./03-theme-json.md) | 唯一清单的所有字段、默认值与校验 |
+| [04 页面](./04-pages.md) | HTML 页面、注入区域、启动数据、SEO、自定义页 |
+| [05 页面编排](./05-page-builder.md) | 编排器如何识别、标记规范、op 与限制 |
+| [06 组件](./06-components.md) | `component/` 的声明、片段与插入 |
+| [07 后台页](./07-admin-pages.md) | `admin_page/` 的注册、路由与鉴权 |
+| [08 Go 后端](./08-backend.md) | `go/`、wasm 构建、路由与调用协议 |
+| [09 开发规范](./09-development-standards.md) | 推荐写法、安全与测试清单 |
+| [10 迁移](./10-migration.md) | 从旧 JSON 主题 / v2 zip 迁移 |
 
 外部参考：
 
-- [扩展开发手册](../../../../docs/extensions/README.md)：扩展与后端 ABI、权限、安装
+- [扩展开发手册](../extensions/README.md)：扩展与后端 ABI、权限、安装
 - [前端说明](../../../../web/README.md)：路由、组件与构建
 
 ## 一分钟速查
@@ -73,8 +73,8 @@ my-theme/
 | `insert_component` | 插入 `theme.json` 声明的组件 |
 
 覆盖存 `customization.theme_edits[themeId][pageKey]`。识别不到时页面编排器显示
-**「该主题不支持此功能」**；按 [05](../../../../docs/themes/05-page-builder.md) /
-[09](../../../../docs/themes/09-development-standards.md) 加标记即可恢复。
+**「该主题不支持此功能」**；按 [05](./05-page-builder.md) /
+[09](./09-development-standards.md) 加标记即可恢复。
 推荐每个组件写稳定的 `data-pp-id`：路径目标会随主题改版漂移。
 
 ## 主题设置与后台页
@@ -89,7 +89,7 @@ my-theme/
 
 - **旧版单 JSON 令牌主题**仍可导入/导出，保存在站点设计文档里，不占服务器目录。
 - **v2 zip**（`pages/*.json` 块编排）会被拒绝：块 JSON 无法自动变成有意义的 HTML。
-  按 [10 迁移](../../../../docs/themes/10-migration.md) 改成 schema 3 包。
+  按 [10 迁移](./10-migration.md) 改成 schema 3 包。
 - `articleEdit.html` 槽位保留；当前 `/write/...` 仍由宿主 React 编辑器处理。
 - 实例备份暂不包含 `<data>/themes`；整机迁移需重新导入主题包或复制目录。
 

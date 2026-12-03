@@ -190,7 +190,7 @@ releases update the `<version>` and `latest` tags.
   `PP_IMAGE=practacupress/press:v1.0.0 docker compose pull`, then
   `PP_IMAGE=practacupress/press:v1.0.0 docker compose up -d`.
 - You can also dispatch the workflow manually with a version, or push a `v*` / `V*` tag. Full
-  details: [docs/deployment/releases.md](docs/deployment/releases.md).
+  details: [release process](.github/readme/md/deployment/releases.md).
 
 ### Linux from source (bash)
 

@@ -31,7 +31,7 @@ powershell -ExecutionPolicy Bypass -File scripts\package-extension.ps1 -Dir inte
 ```
 
 然后后台「扩展 → 导入扩展」上传 zip。完整格式、权限、前端 API、后端 ABI 与安全边界见
-[`docs/extensions/06-install-and-package.md`](../../../docs/extensions/06-install-and-package.md)。
+[`扩展开发与安装`](../../../.github/readme/md/extensions/README.md)。
 
 ## 构建服务端 WASM
 

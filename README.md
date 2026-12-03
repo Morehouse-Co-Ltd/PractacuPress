@@ -248,7 +248,7 @@ Windows x64/arm64 便携包、Linux x86_64/aarch64 的 tar.gz + deb + rpm、macO
 - 镜像：`practacupress/press:<version>` 与 `practacupress/press:latest`。
 - 用发布镜像运行：`PP_IMAGE=practacupress/press:v1.0.0 docker compose pull`，然后 `PP_IMAGE=practacupress/press:v1.0.0 docker compose up -d`。
 - 也可以手动触发 Action 并填写版本；打 `v*` / `V*` tag 同样会触发。完整说明见
-  [docs/deployment/releases.md](docs/deployment/releases.md)。
+  [发布流程](.github/readme/md/deployment/releases.md)。
 
 ### Linux 源码运行（bash）
 
