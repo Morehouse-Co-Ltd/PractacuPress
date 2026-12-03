@@ -11,9 +11,10 @@
  *   2. 把前端产物同步进 API 的 go:embed 目录
  *   3. 编译 Go API（Windows，目标架构）
  *   4. 组装干净的分发目录（PractacuPress.exe + README.txt + VERSION）
- *   5. 自检：用随机端口在临时目录启动打包产物，验证静态站点、/api/healthz、/api/readyz、
- *      注册、文章创建（Go 内嵌安全清洗）与发布（仅本机架构可执行时）
- *   6. 压缩成 release/PractacuPress-Windows-<x64|arm64>.zip
+ *   5. 压缩成 release/PractacuPress-Windows-<x64|arm64>.zip（含 data/ 等空目录项）
+ *   6. 自检：解压刚生成的 zip，用随机端口启动解压出来的产物，验证静态站点、
+ *      /api/healthz、/api/readyz、注册、文章创建（Go 内嵌安全清洗）与发布
+ *      （仅本机架构可执行时；--no-zip 时直接对组装目录自检）
  *
  * 常用参数：
  *   --arch amd64|arm64   目标架构（默认当前 Node 架构）
@@ -142,12 +143,6 @@ async function main() {
   fs.mkdirSync(path.join(stagingDir, 'data', 'media'), { recursive: true });
   fs.mkdirSync(path.join(stagingDir, 'data', 'backups'), { recursive: true });
 
-  if (options.skipSmoke || !NATIVE_ARCH) {
-    console.log('\n注意：已跳过运行自检（--skip-smoke 或跨架构构建）。');
-  } else {
-    await smokeTest(stagingDir);
-  }
-
   let zipResult = null;
   if (options.noZip) {
     console.log('\n--no-zip：跳过压缩。');
@@ -156,6 +151,23 @@ async function main() {
     zipResult = createZip(stagingDir);
     console.log(`  ${zipResult.path}  ${formatSize(zipResult.size)}`);
     fs.writeFileSync(`${zipResult.path}.sha256`, `${zipResult.sha256}  ${path.basename(zipResult.path)}\n`, 'utf8');
+  }
+
+  // Self-test the artifact users actually receive: extract the zip and run that
+  // tree, so a zip that loses directories (data/, data/media/) cannot pass.
+  if (options.skipSmoke || !NATIVE_ARCH) {
+    console.log('\n注意：已跳过运行自检（--skip-smoke 或跨架构构建）。');
+  } else if (zipResult) {
+    try {
+      await smokeTestArchive(zipResult.path);
+    } catch (err) {
+      // A zip that fails the self-test must not survive as a release candidate.
+      rmrf(zipResult.path);
+      rmrf(`${zipResult.path}.sha256`);
+      throw err;
+    }
+  } else {
+    await smokeTest(stagingDir);
   }
 
   if (NATIVE_ARCH) {
@@ -465,6 +477,9 @@ function timestamp() {
 /* ---------- 最小 ZIP 写入器 ----------
  * 不用 Compress-Archive / .NET Framework ZipFile：它们可能把路径分隔符写成反斜杠，
  * 非 Windows 的解压工具会报错。这里统一用 /，并给文件名打 UTF-8 标记。
+ *
+ * 目录也要写成条目（名字以 / 结尾，大小为 0）：zip 只靠文件条目不会还原空目录，
+ * 而 data/media、data/backups 这类空目录是首次启动必需的（SQLite 不会自己建 data/）。
  */
 
 function crc32(buffer) {
@@ -491,28 +506,32 @@ function dosDateTime(value) {
   };
 }
 
-function collectFiles(dir, prefix, output) {
+function collectEntries(dir, prefix, output) {
   for (const name of fs.readdirSync(dir)) {
     const full = path.join(dir, name);
     const info = fs.statSync(full);
-    if (info.isDirectory()) collectFiles(full, `${prefix}${name}/`, output);
-    else output.push({ name: `${prefix}${name}`, path: full, mtime: info.mtime });
+    if (info.isDirectory()) {
+      output.push({ name: `${prefix}${name}/`, path: full, dir: true, mtime: info.mtime });
+      collectEntries(full, `${prefix}${name}/`, output);
+    } else {
+      output.push({ name: `${prefix}${name}`, path: full, dir: false, mtime: info.mtime });
+    }
   }
 }
 
 function writeZip(file, folder, sourceDir) {
-  const files = [];
-  collectFiles(sourceDir, `${folder}/`, files);
+  const entries = [];
+  collectEntries(sourceDir, `${folder}/`, entries);
 
   const localParts = [];
   const centralParts = [];
   let offset = 0;
 
-  for (const entry of files) {
-    const data = fs.readFileSync(entry.path);
+  for (const entry of entries) {
+    const data = entry.dir ? Buffer.alloc(0) : fs.readFileSync(entry.path);
     const nameBuffer = Buffer.from(entry.name, 'utf8');
-    const deflated = deflateRawSync(data, { level: 9 });
-    const useDeflate = deflated.length < data.length;
+    const deflated = entry.dir ? data : deflateRawSync(data, { level: 9 });
+    const useDeflate = !entry.dir && deflated.length < data.length;
     const payload = useDeflate ? deflated : data;
     const method = useDeflate ? 8 : 0;
     const sum = crc32(data);
@@ -547,7 +566,7 @@ function writeZip(file, folder, sourceDir) {
     central.writeUInt16LE(0, 32);
     central.writeUInt16LE(0, 34);
     central.writeUInt16LE(0, 36);
-    central.writeUInt32LE((0o100644 << 16) >>> 0, 38);
+    central.writeUInt32LE(entry.dir ? (0o040755 << 16) >>> 0 : (0o100644 << 16) >>> 0, 38);
     central.writeUInt32LE(offset, 42);
 
     localParts.push(local, nameBuffer, payload);
@@ -560,8 +579,8 @@ function writeZip(file, folder, sourceDir) {
   end.writeUInt32LE(0x06054b50, 0);
   end.writeUInt16LE(0, 4);
   end.writeUInt16LE(0, 6);
-  end.writeUInt16LE(files.length, 8);
-  end.writeUInt16LE(files.length, 10);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
   end.writeUInt32LE(central.length, 12);
   end.writeUInt32LE(offset, 16);
   end.writeUInt16LE(0, 20);
@@ -590,14 +609,36 @@ function syncPackageDir() {
 /* 自检                                                                */
 /* ------------------------------------------------------------------ */
 
-async function smokeTest(builtDir) {
+async function smokeTestArchive(zipFile) {
+  const smokeRoot = path.join(root, '.tmpbuild', 'smoke', `zip-${Date.now()}`);
+  const extractDir = path.join(smokeRoot, 'extracted');
+  fs.mkdirSync(extractDir, { recursive: true });
+  try {
+    step('自检：解压刚生成的 zip');
+    // tar（bsdtar）是 Windows 10+ 自带的解压工具；解压的正是用户拿到的文件。
+    // 直接 spawn 参数数组，避免 cmd 对含空格路径的引号处理。
+    run('tar', ['-xf', zipFile, '-C', extractDir], root, baseEnv, '解压 zip');
+    const builtDir = path.join(extractDir, 'PractacuPress');
+    check(fs.existsSync(builtDir), 'zip 解压后缺少 PractacuPress 目录');
+    await smokeTest(builtDir, { copy: false });
+  } finally {
+    rmrf(smokeRoot);
+  }
+}
+
+async function smokeTest(builtDir, { copy = true } = {}) {
   step('自检：启动 API，验证站点、API 与内容清洗');
   const smokeRoot = path.join(root, '.tmpbuild', 'smoke', `run-${Date.now()}`);
-  const copyDir = path.join(smokeRoot, 'PractacuPress');
-  fs.mkdirSync(smokeRoot, { recursive: true });
-  fs.cpSync(builtDir, copyDir, { recursive: true });
+  const copyDir = copy ? path.join(smokeRoot, 'PractacuPress') : builtDir;
+  if (copy) {
+    fs.mkdirSync(smokeRoot, { recursive: true });
+    fs.cpSync(builtDir, copyDir, { recursive: true });
+  }
+  // 不主动建 data/：空目录必须能从 zip 还原，SQLite 不会自己创建父目录。
   const dataDir = path.join(copyDir, 'data');
-  fs.mkdirSync(dataDir, { recursive: true });
+  check(fs.existsSync(dataDir), '包内缺少 data 目录（zip 没有写入目录条目）');
+  check(fs.existsSync(path.join(dataDir, 'media')), '包内缺少 data/media 目录');
+  check(fs.existsSync(path.join(dataDir, 'backups')), '包内缺少 data/backups 目录');
   if (options.port) {
     const available = await isPortFree(options.port);
     if (!available) {
