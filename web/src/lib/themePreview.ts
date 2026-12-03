@@ -12,7 +12,7 @@ import { DEFAULT_THEME } from './theme';
  *
  * 预览是主题作者在 `theme.json` 里写的一小段声明式数据，渲染成「选择主题」页里的
  * 迷你页面。它不接收 HTML / CSS / 脚本，只接收短文本、块类型与十六进制颜色，
- * 因此导入任何主题都不会把标记注入后台。字段说明见 `docs/themes/06-preview.md`。
+ * 因此导入任何主题都不会把标记注入后台。字段说明见 `docs/themes/03-theme-json.md`。
  */
 
 export const THEME_PREVIEW_LIMITS = {

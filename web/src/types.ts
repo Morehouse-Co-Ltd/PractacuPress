@@ -1241,7 +1241,7 @@ export interface ThemePreviewBlock {
  * 主题作者自己写的预览画面。
  *
  * 主题可以只声明标题与副标题，也可以加导航、内容块与配色覆盖；缺省字段由渲染器
- * 按主题令牌与版式补齐。字段级限制见 `docs/themes/06-preview.md`。
+ * 按主题令牌与版式补齐。字段级限制见 `docs/themes/03-theme-json.md`。
  */
 export interface ThemePreviewSpec {
   /** 预览顶栏的品牌字，缺省用主题名。 */
@@ -1270,6 +1270,13 @@ export interface SiteTheme {
   id: string;
   name: string;
   note: string;
+  /**
+   * 文件主题的主配色（theme.json 的 `primary_color`）。
+   *
+   * 只在没有完整 `theme` 令牌时生效：切到这套主题只换强调色，其余配色保持站点当前值。
+   * 旧版内置/自定义主题没有这个字段。
+   */
+  primaryColor?: string;
   /**
    * 版式变体。空白主题不写这个字段，渲染时回落到内置「原版」的单栏版式。
    * 内置主题与导入/另存的主题始终带完整值。
@@ -1339,6 +1346,131 @@ export interface ThemeSettingsSchema {
   tabs: ThemeSettingTab[];
   /** true 时主题放弃默认的主题设置界面，使用这里声明的字段。 */
   replace_default: boolean;
+}
+
+/**
+ * 一套安装在服务器上的文件主题（theme.json schema 3）。
+ *
+ * 主题包保存在 `<data>/themes/<id>/`，数据库里只有站点选择的 id、设置值与页面覆盖。
+ * `capabilities` 是服务端按实际文件算出来的能力：声明了但文件缺失的可选页面会回退到
+ * 默认 React 架构，而不是让整站报错。
+ */
+export interface ThemeCapabilities {
+  home: boolean;
+  article: boolean;
+  article_edit: boolean;
+  page_templates?: string[];
+  extra_pages?: ThemeExtraPage[];
+  components: boolean;
+  admin_pages: boolean;
+  backend: boolean;
+}
+
+export interface ThemeExtraPage {
+  id: string;
+  path?: string;
+  prefix?: string;
+  file?: string;
+  dir?: string;
+  title?: string;
+}
+
+/** 主题声明的可添加组件。 */
+export interface ThemeComponentDefinition {
+  id: string;
+  name: string;
+  description?: string;
+  group?: string;
+  file: string;
+  schema?: ThemeSettingField[];
+}
+
+/** 主题注册到后台的一个页面。 */
+export interface ThemeAdminPageDefinition {
+  id: string;
+  label: string;
+  file: string;
+  icon?: string;
+  order?: number;
+}
+
+/** 主题 Go/WASM 后端声明（路由由宿主持有，前端只展示与服务端调用）。 */
+export interface ThemeBackendDefinition {
+  entry?: string;
+  timeout_ms?: number;
+  max_memory_mb?: number;
+  routes?: { method: string; path: string; auth: 'public' | 'member' | 'admin' }[];
+}
+
+export interface InstalledTheme {
+  id: string;
+  name: string;
+  description: string;
+  primary_color: string;
+  version?: string;
+  author?: string;
+  homepage?: string;
+  license?: string;
+  schema: number;
+  installed_at?: string;
+  checksum?: string;
+  source: 'disk';
+  state: 'installed' | 'failed';
+  last_error?: string;
+  variant?: LayoutVariant;
+  tokens?: Partial<ThemeSettings>;
+  preview?: ThemePreviewSpec;
+  settings?: ThemeSettingTab[];
+  components?: ThemeComponentDefinition[];
+  admin_pages?: ThemeAdminPageDefinition[];
+  backend?: ThemeBackendDefinition;
+  /** 后台页的静态目录前缀（服务端计算），例如 /themes/aurora/assets/admin_page。 */
+  admin_page_base?: string;
+  capabilities: ThemeCapabilities;
+}
+
+/** 页面编排对 HTML 主题的一次修改。 */
+export type ThemeEditOp =
+  | { op: 'set_text'; target: string; value: string }
+  | { op: 'set_attr'; target: string; attr: string; value: string }
+  | { op: 'set_image'; target: string; value: string; alt?: string }
+  | { op: 'hide'; target: string; hidden?: boolean }
+  | { op: 'move'; target: string; before?: string; after?: string }
+  | { op: 'insert_component'; component: string; zone?: string; index?: number };
+
+export interface ThemeEditDocument {
+  version: number;
+  ops: ThemeEditOp[];
+}
+
+/** 服务端对一页 HTML 主题的组件识别结果。 */
+export interface InspectedField {
+  key: string;
+  label: string;
+  type: 'text' | 'textarea' | 'url' | 'image' | 'boolean' | string;
+  value: string;
+  target: string;
+  attr?: string;
+}
+
+export interface InspectedComponent {
+  id: string;
+  name: string;
+  target: string;
+  fields: InspectedField[];
+  children?: InspectedComponent[];
+}
+
+export interface ThemeInspection {
+  theme: string;
+  page: string;
+  supported: boolean;
+  /** no_theme / no_html_page / no_components / parse_failed */
+  reason?: string;
+  components: InspectedComponent[];
+  zones?: string[];
+  page_bytes?: number;
+  source_hash?: string;
 }
 
 export type ExtensionId =
@@ -1479,6 +1611,12 @@ export interface SitePage {
   updated_at: string;
   /** 页面模板（关于页 Bento / 友链墙 / 时间线 / 空白）。 */
   template?: string;
+  /**
+   * 文件主题的页面模板 id（`page/<id>.html`）。
+   *
+   * 非空表示这个页面由主题渲染而不是块编排；页面内容通过 `theme_edits` 按页覆盖。
+   */
+  theme_template?: string;
   /** 页面内容的组件编排；页面内容全部来自这里。 */
   layout?: ScreenLayout;
 }
@@ -2181,6 +2319,14 @@ export interface SiteCustomization {
    * 跟着站点设计一起同步到服务端。
    */
   theme_settings?: Record<string, Record<string, Record<string, string | number | boolean>>>;
+  /**
+   * HTML 主题的页面编排覆盖：`theme_edits[themeId][pageKey] = { version, ops }`。
+   *
+   * 页面 key 与主题清单的页面注册同构：`home`、`article`、`article_edit`、
+   * `page:<pageID>`、`template:<templateID>`、`extra:<extraID>`。它是站点数据，
+   * 跟着设计文档同步，不写进主题包。
+   */
+  theme_edits?: Record<string, Record<string, ThemeEditDocument>>;
   /** 评论开关、先审后发与评论须知。 */
   comments: CommentSettings;
   /** 分类与标签；契约 v0.1.0 没有分类端点，因此与外观一起保存在本地配置。 */

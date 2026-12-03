@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -99,7 +100,12 @@ func New(deps Dependencies) *gin.Engine {
 				// reloads can exhaust the window and the browser gets a JSON 429
 				// instead of the SPA. API routes keep the full limiter.
 				Skip: func(c *gin.Context) bool {
-					return web.CanServe(web.Dist(), c.Request.Method, c.Request.URL.Path)
+					if web.CanServe(web.Dist(), c.Request.Method, c.Request.URL.Path) {
+						return true
+					}
+					// Theme pages and their assets are page loads, not API calls.
+					return strings.HasPrefix(c.Request.URL.Path, "/themes/") ||
+						strings.HasPrefix(c.Request.URL.Path, "/theme-runtime/")
 				},
 			},
 		))
@@ -177,6 +183,14 @@ func New(deps Dependencies) *gin.Engine {
 		r.GET("/tag/:slug/atom.xml", siteChain(feedFile(deps.Feed, trusted, feed.FormatAtom, feed.ScopeTag))...)
 	}
 
+	// Theme packages are file trees under <data>/themes. Their assets are versioned
+	// by the package id and served from the site root so a theme page can reference
+	// them with absolute URLs; the path is untrusted and resolved by the store.
+	if deps.ThemePages.Themes != nil {
+		r.GET("/theme-runtime/base.css", themeBaseCSS)
+		r.GET("/themes/:themeID/*path", themeAsset(deps.ThemePages.Themes))
+	}
+
 	v1 := r.Group("/api/v1")
 	if resolveSite != nil {
 		v1.Use(resolveSite)
@@ -204,7 +218,7 @@ func New(deps Dependencies) *gin.Engine {
 		}))
 	}
 
-	if deps.Auth != nil || deps.Sites != nil || deps.Platform != nil || deps.Content != nil || deps.Community != nil || deps.Reports != nil || deps.Media != nil || deps.Events != nil || deps.Notifications != nil || deps.Messages != nil || deps.WS != nil || deps.Analytics != nil || deps.Taxonomy != nil || deps.Audit != nil || deps.Safety != nil || deps.Backups != nil || deps.Captcha != nil || deps.System != nil || deps.Extensions != nil || deps.Redirect != nil || deps.Ops != nil || deps.BackupSchedule != nil || deps.StorageAdmin != nil || deps.Newsletter != nil {
+	if deps.Auth != nil || deps.Sites != nil || deps.Platform != nil || deps.Content != nil || deps.Community != nil || deps.Reports != nil || deps.Media != nil || deps.Events != nil || deps.Notifications != nil || deps.Messages != nil || deps.WS != nil || deps.Analytics != nil || deps.Taxonomy != nil || deps.Audit != nil || deps.Safety != nil || deps.Backups != nil || deps.Captcha != nil || deps.System != nil || deps.Extensions != nil || deps.Redirect != nil || deps.Ops != nil || deps.BackupSchedule != nil || deps.StorageAdmin != nil || deps.Newsletter != nil || deps.Themes != nil || deps.ThemeBackend != nil {
 		var guard, optionalAuth gin.HandlerFunc
 		if deps.AccessTokens != nil {
 			// The guard binds the token to the resolved site: a token minted on site A
@@ -327,6 +341,31 @@ func New(deps Dependencies) *gin.Engine {
 			// administrator seat because the guard is site scoped.
 			deps.Extensions.Routes(v1, guard)
 		}
+		if deps.Themes != nil {
+			// A theme can carry same-origin browser code, a WebAssembly backend and
+			// admin pages, so installing one is the same trust decision as installing
+			// an extension. The handler enforces the platform administrator seat for
+			// writes; the catalogue itself is public.
+			deps.Themes.Routes(v1, guard)
+		}
+		if deps.ThemeBackend != nil {
+			// Theme backends live in a dedicated plugin host. The public URL is
+			// /api/v1/themes/<id>/api/<route>; the adapter rewrites it into the shape
+			// the plugin host parses, and the host enforces the route's auth level.
+			backendHandler := func(c *gin.Context) {
+				themeID := c.Param("themeID")
+				routePath := "/" + strings.TrimPrefix(c.Param("path"), "/")
+				if !deps.ThemeBackend.Serve(c.Writer, c.Request, themeID, routePath) {
+					_ = c.Error(apperr.NotFound("theme backend"))
+				}
+			}
+			for _, method := range []string{
+				http.MethodGet, http.MethodPost, http.MethodPut,
+				http.MethodPatch, http.MethodDelete,
+			} {
+				v1.Handle(method, "/themes/:themeID/api/*path", optionalAuth, pluginRequestInfo, backendHandler)
+			}
+		}
 	}
 
 	// Plugins are an opt-in composition. Nil keeps every route above unchanged and
@@ -375,7 +414,17 @@ func New(deps Dependencies) *gin.Engine {
 		oauth.GET("/auth/oauth/:provider/callback", deps.OAuth.Callback)
 	}
 
-	r.NoRoute(noRoute)
+	// The theme page server runs in front of the embedded SPA. It answers only the
+	// routes the active HTML theme registered; everything else falls through to the
+	// default React renderer.
+	deps.ThemePages.SiteResolver = deps.SiteResolver
+	noRouteHandlers := make([]gin.HandlerFunc, 0, 2)
+	if deps.ThemePages.Themes != nil && deps.ThemePages.Customization != nil &&
+		deps.ThemePages.Content != nil && deps.ThemePages.SiteResolver != nil {
+		noRouteHandlers = append(noRouteHandlers, newThemePageHandler(deps.ThemePages, trusted).Middleware())
+	}
+	noRouteHandlers = append(noRouteHandlers, noRoute)
+	r.NoRoute(noRouteHandlers...)
 
 	return r
 }

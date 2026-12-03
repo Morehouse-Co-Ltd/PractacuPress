@@ -5182,6 +5182,281 @@ paths:
           $ref: '#/components/responses/NotFound'
 
   # ---------------------------------------------------------------------------
+  # File based themes (schema 3). A package is a directory under <data>/themes;
+  # the database only stores the site's chosen id, its settings and its page edits.
+  # Reading the catalogue is public — a theme is downloadable code once installed.
+  # ---------------------------------------------------------------------------
+
+  /themes:
+    get:
+      tags: [themes]
+      summary: List installed theme packages
+      description: |
+        The catalogue is rebuilt from `<data>/themes` at boot; packages are never
+        stored in the database. `capabilities` reports which pages the package can
+        actually render: a missing optional page falls back to the default React
+        renderer instead of failing the whole theme.
+      responses:
+        '200':
+          description: Installed themes sorted by name
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Theme' }
+
+  /themes/import:
+    post:
+      tags: [themes]
+      summary: Import a theme package
+      description: |
+        Requires a platform administrator seat. Accepts a zip whose root contains
+        `theme.json` (schema 3) and no other root level JSON. The archive is stored
+        verbatim under `<data>/themes/.archives/` and extracted to
+        `<data>/themes/<id>/`; no package bytes are written to the database.
+        Re-importing the same id upgrades it and replaces the stored archive.
+        Legacy v1 JSON themes are still imported by the browser; v2 zips are
+        refused with a migration hint because the package layout changed.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [package]
+              properties:
+                package:
+                  type: string
+                  format: binary
+                  description: The zip theme package. `file` is accepted as an alias.
+      responses:
+        '201':
+          description: Theme installed or upgraded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [theme]
+                properties:
+                  theme: { $ref: '#/components/schemas/Theme' }
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+
+  /themes/{themeID}:
+    get:
+      tags: [themes]
+      summary: Read one installed theme
+      parameters:
+        - name: themeID
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[a-z0-9][a-z0-9_-]{1,63}$' }
+      responses:
+        '200':
+          description: The catalogue entry
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [theme]
+                properties:
+                  theme: { $ref: '#/components/schemas/Theme' }
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [themes]
+      summary: Delete an installed theme
+      description: |
+        Requires a platform administrator seat. Refused with 409 while any site
+        still selects the theme; `used_by` lists those site ids so the operator can
+        switch them first. The package directory and its stored archive are removed.
+      parameters:
+        - name: themeID
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[a-z0-9][a-z0-9_-]{1,63}$' }
+      responses:
+        '204':
+          description: Theme deleted
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /sites/{siteID}/theme-inspection:
+    get:
+      tags: [themes]
+      summary: Inspect the active theme page for the page builder
+      description: |
+        Requires the `manage_site` capability. Parses the source file of one page
+        of the site's active theme and returns the components and editable fields
+        the page builder detected. Host owned zones (`data-pp-zone`) are excluded.
+        When the theme has no such page, or the markup contains no recognizable
+        component, the response has `supported: false` and a machine readable
+        `reason` (`no_theme`, `no_html_page`, `no_components`, `parse_failed`).
+      parameters:
+        - name: siteID
+          in: path
+          required: true
+          schema: { type: string }
+        - name: page
+          in: query
+          required: false
+          schema: { type: string }
+          description: |
+            `home`, `article`, `article_edit`, `page:<pageID>`, `template:<id>` or
+            `extra:<id>`. Defaults to `home`.
+      responses:
+        '200':
+          description: Detected page structure
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [inspection]
+                properties:
+                  inspection:
+                    type: object
+                    required: [theme, page, supported, components]
+                    properties:
+                      theme: { type: string }
+                      page: { type: string }
+                      supported: { type: boolean }
+                      reason: { type: string }
+                      page_bytes: { type: integer }
+                      source_hash: { type: string }
+                      zones:
+                        type: array
+                        items: { type: string }
+                      components:
+                        type: array
+                        items: { type: object }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+
+  /themes/{themeID}/api/{path}:
+    get:
+      tags: [themes]
+      summary: Call a theme WebAssembly backend route
+      description: |
+        Requires the route to be declared in the theme's `theme.json` backend
+        routes, and the theme to be installed. The route's declared auth level
+        (`public` / `member` / `admin`) is enforced by the sandbox host before the
+        module runs.
+      parameters:
+        - $ref: '#/components/parameters/ThemeID'
+        - name: path
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: The backend response }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/PermissionDenied' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { description: The theme backend failed or returned an invalid response }
+    post:
+      tags: [themes]
+      summary: Call a theme backend route with a JSON body
+      description: Same contract as GET; the body is limited to 1 MiB.
+      parameters:
+        - $ref: '#/components/parameters/ThemeID'
+        - name: path
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: The backend response }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/PermissionDenied' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { description: The theme backend failed or returned an invalid response }
+    put:
+      tags: [themes]
+      summary: Call a theme backend route with a JSON body
+      parameters:
+        - $ref: '#/components/parameters/ThemeID'
+        - name: path
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: The backend response }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/PermissionDenied' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { description: The theme backend failed or returned an invalid response }
+    patch:
+      tags: [themes]
+      summary: Call a theme backend route with a JSON body
+      parameters:
+        - $ref: '#/components/parameters/ThemeID'
+        - name: path
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: The backend response }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/PermissionDenied' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { description: The theme backend failed or returned an invalid response }
+    delete:
+      tags: [themes]
+      summary: Call a theme backend route
+      parameters:
+        - $ref: '#/components/parameters/ThemeID'
+        - name: path
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: The backend response }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/PermissionDenied' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { description: The theme backend failed or returned an invalid response }
+  /themes/{themeID}/archive:
+    get:
+      tags: [themes]
+      summary: Download a theme package
+      description: |
+        Requires a platform administrator seat. Streams the original uploaded zip
+        when it is still stored; a package dropped into the directory by hand is
+        zipped on demand. The body is `application/zip`.
+      parameters:
+        - name: themeID
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[a-z0-9][a-z0-9_-]{1,63}$' }
+      responses:
+        '200':
+          description: The theme package zip
+          content:
+            application/zip:
+              schema: { type: string, format: binary }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ---------------------------------------------------------------------------
   # Beta 1.2 extension set. Grouped at the end of the path map on purpose: these
   # operations were added in one batch across several modules, and keeping them
   # together makes the contract review of that batch a single contiguous read.
@@ -6005,6 +6280,11 @@ components:
       in: path
       required: true
       schema: { type: string }
+    ThemeID:
+      name: themeID
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[a-z0-9][a-z0-9_-]{1,63}$' }
     StepUpToken:
       name: X-PP-Step-Up
       in: header
@@ -8414,6 +8694,74 @@ components:
         auth:
           type: string
           enum: [public, member, admin]
+
+    Theme:
+      type: object
+      description: |
+        One installed file based theme (manifest schema 3). The package itself lives
+        on disk; this projection never contains server paths. `capabilities` is
+        derived from the files that actually exist, so a declared but absent
+        optional page simply falls back to the default renderer.
+      required: [id, name, description, primary_color, schema, source, state, capabilities]
+      properties:
+        id: { type: string, pattern: '^[a-z0-9][a-z0-9_-]{1,63}$' }
+        name: { type: string }
+        description: { type: string }
+        primary_color:
+          type: string
+          description: '#RRGGBB; injected as --pp-primary and used as the accent when the manifest declares no tokens.'
+        version: { type: string }
+        author: { type: string }
+        homepage: { type: string }
+        license: { type: string }
+        schema: { type: integer, enum: [3] }
+        installed_at: { type: string, format: date-time }
+        checksum:
+          type: string
+          description: 'sha256:<hex> of the uploaded archive.'
+        source: { type: string, enum: [disk] }
+        state: { type: string, enum: [installed, failed] }
+        last_error: { type: string }
+        variant: { type: string, enum: [classic, bento, daylight] }
+        tokens:
+          type: object
+          description: Optional ThemeSettings override applied on activation.
+        preview:
+          type: object
+          description: Declarative preview used by the theme picker.
+        settings:
+          type: array
+          description: Theme setting tabs rendered on the theme settings page.
+          items: { type: object }
+        components:
+          type: array
+          description: Addable components declared in theme.json.
+          items: { type: object }
+        admin_pages:
+          type: array
+          description: Pages the theme contributes to the admin console.
+          items: { type: object }
+        backend:
+          type: object
+          description: WebAssembly backend declaration (routes, timeout, memory).
+        capabilities:
+          type: object
+          required: [home, article, article_edit, components, admin_pages, backend]
+          properties:
+            home: { type: boolean }
+            article: { type: boolean }
+            article_edit: { type: boolean }
+            page_templates:
+              type: array
+              description: Template ids discovered in the theme's page directory.
+              items: { type: string }
+            extra_pages:
+              type: array
+              description: Extra page or directory mounts declared in theme.json.
+              items: { type: object }
+            components: { type: boolean }
+            admin_pages: { type: boolean }
+            backend: { type: boolean }
 
     # -------------------------------------------------------------------------
     # Beta 1.2 extension schemas.

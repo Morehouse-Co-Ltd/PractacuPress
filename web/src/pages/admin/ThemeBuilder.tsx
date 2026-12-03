@@ -4,6 +4,9 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { BlockInstance, BuilderDevice, ScreenLayout } from '../../types';
 import { useCustomization } from '../../lib/customize';
 import { activeTheme } from '../../lib/themes';
+import { useThemeLibrary } from '../../lib/themeLibrary';
+import { isHtmlTheme } from '../../lib/themeBuilderHtml';
+import { HtmlThemeBuilder } from '../../components/builder/HtmlThemeBuilder';
 import { useBackend } from '../../lib/backend';
 import { themeLayoutFor } from '../../lib/themeLayouts';
 import {
@@ -58,7 +61,7 @@ import {
  */
 let migrationNoticeShown = false;
 
-export function ThemeBuilderPage() {
+function BlockThemeBuilder() {
   const t = useT();
   useTitle(t('页面编排'));
   const navigate = useNavigate();
@@ -99,7 +102,10 @@ export function ThemeBuilderPage() {
     signature: string;
   } | null>(null);
 
-  const currentTheme = activeTheme(customization.active_theme, customization.themes ?? []);
+  const { themes: themeLibrary } = useThemeLibrary();
+  const currentTheme =
+    themeLibrary.find((item) => item.id === customization.active_theme) ??
+    activeTheme(customization.active_theme, customization.themes ?? []);
   const themeLabel = currentTheme?.name ?? t('自定义主题');
   const targetPage = customization.pages.find((page) => page.id === target);
   const screenLayout: ScreenLayout =
@@ -657,4 +663,19 @@ export function ThemeBuilderPage() {
   );
 
   return typeof document === 'undefined' ? null : createPortal(page, document.body);
+}
+
+/**
+ * 页面编排入口：HTML 主题走组件识别编辑器，其余主题沿用块编排台。
+ *
+ * 两个分支是独立组件，钩子顺序不会因为切换主题而改变。
+ */
+export function ThemeBuilderPage() {
+  const { installedById } = useThemeLibrary();
+  const { customization } = useCustomization();
+  const active = installedById(customization.active_theme);
+  if (active && isHtmlTheme(active)) {
+    return <HtmlThemeBuilder theme={active} />;
+  }
+  return <BlockThemeBuilder />;
 }

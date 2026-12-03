@@ -37,6 +37,8 @@ import type {
   ExtensionSummary,
   FollowEntry,
   ImportConflictStrategy,
+  InstalledTheme,
+  ThemeInspection,
   InteractionEntry,
   LocalCaptchaAnswer,
   LocalCaptchaChallenge,
@@ -763,6 +765,19 @@ export interface Backend {
   setExtensionEnabled?(id: string, enabled: boolean): Promise<ExtensionSummary>;
   /** 删除已安装的扩展包。 */
   deleteExtension?(id: string): Promise<void>;
+  /**
+   * 文件主题：服务器 `<data>/themes` 下的主题包。
+   *
+   * 全部可选：演示模式没有服务器主题目录，页面据此显示「演示模式没有文件主题」。
+   * 导入 / 删除需要平台管理员；目录读取是公开的。
+   */
+  listThemes?(): Promise<InstalledTheme[]>;
+  getTheme?(id: string): Promise<InstalledTheme | null>;
+  importTheme?(file: File): Promise<InstalledTheme>;
+  deleteTheme?(id: string): Promise<void>;
+  downloadTheme?(id: string): Promise<{ blob: Blob; filename: string }>;
+  /** 读取当前主题某一页的可编排结构。 */
+  inspectThemePage?(siteId: string, page: string): Promise<ThemeInspection>;
 }
 
 export function loadConfig(): WebConfig | null {

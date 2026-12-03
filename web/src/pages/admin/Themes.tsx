@@ -38,6 +38,7 @@ import {
   themeSections,
   variantLabel,
 } from '../../lib/themes';
+import { useThemeLibrary } from '../../lib/themeLibrary';
 import { cloneTheme, themeApplyPatch } from '../../lib/themeSwitch';
 import { withoutThemeLayout } from '../../lib/themeLayouts';
 import { cloneThemePreview } from '../../lib/themePreview';
@@ -89,8 +90,14 @@ export function ThemesPage() {
   // 每个 Tab 的二级导航编辑器是否展开；默认展开，便于直接添加入口。
   const [openNavChildren, setOpenNavChildren] = useState<Record<string, boolean>>({});
 
+  const { themes: library, installed: installedThemes } = useThemeLibrary();
+  const selected =
+    library.find((item) => item.id === customization.active_theme) ??
+    activeTheme(customization.active_theme, customization.themes ?? []);
+  // 旧版 JSON 主题仍然存在设计文档里；磁盘主题的外观分区由主题自己的 HTML 决定，
+  // 这里的「绑定外观分区」开关只对前者有意义。
   const customThemes = customization.themes ?? [];
-  const selected = activeTheme(customization.active_theme, customThemes);
+  const selectedIsDisk = !!selected && installedThemes.some((item) => item.id === selected.id);
   const currentTheme = customization.theme;
   const soften = currentTheme.soften ?? DEFAULT_THEME.soften;
   const modified = selected
@@ -101,7 +108,7 @@ export function ThemesPage() {
   const restoreLabel = selected ? t('恢复主题默认') : t('套用原版主题');
   const layout = customization.layout;
   const isBuiltinSelected = !!selected && BUILTIN_THEME_IDS.has(selected.id);
-  const selectedCustom = selected && !isBuiltinSelected ? selected : null;
+  const selectedCustom = selected && !isBuiltinSelected && !selectedIsDisk ? selected : null;
   const selectedSections = themeSections(selected);
   const navState = siteNavTabs(layout, navPages(customization));
   const navTabs = navState.tabs;

@@ -1,24 +1,23 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { AppearanceSectionId, SiteTheme, ThemeLayoutEntry } from '../../types';
+import type { AppearanceSectionId, SiteTheme } from '../../types';
 import { useCustomization } from '../../lib/customize';
 import { blockDef, defaultHomeLayout } from '../../lib/blocks';
 import {
   APPEARANCE_SECTIONS,
   BUILTIN_THEME_IDS,
   THEME_MARKETPLACE_URL,
-  activeTheme,
   blankTheme,
   builtinThemeBundle,
-  newThemeId,
   parseThemeFile,
   resolveThemeSettings,
   resolveThemeVariant,
-  themeLibrary,
   themeMatches,
   themeSections,
   variantLabel,
 } from '../../lib/themes';
+import { useThemeLibrary } from '../../lib/themeLibrary';
+import { withoutThemeEdits } from '../../lib/themeEdits';
 import { themeApplyPatch, useThemeSwitch } from '../../lib/themeSwitch';
 import {
   themeLayoutFor,
@@ -27,12 +26,8 @@ import {
 } from '../../lib/themeLayouts';
 import {
   buildThemePackage,
-  layoutPatches,
-  readThemePackage,
-  siteThemeFromPackage,
   themeManifestFromCustomization,
   themePackageFileName,
-  type ParsedThemePackage,
 } from '../../lib/themePackage';
 import { useTitle } from '../../lib/hooks';
 import { useT } from '../../lib/i18n';
@@ -66,15 +61,23 @@ export function ChooseThemePage() {
   const t = useT();
   useTitle(t('选择主题'));
   const { customization, update } = useCustomization();
+  const {
+    installed,
+    themes: providerThemes,
+    refresh: refreshThemes,
+    importTheme,
+    deleteTheme,
+    downloadTheme,
+  } = useThemeLibrary();
   const toast = useToast();
   const navigate = useNavigate();
   const { applyBundle } = useThemeSwitch();
   const fileRef = useRef<HTMLInputElement>(null);
   const [importError, setImportError] = useState('');
   const [pendingImport, setPendingImport] = useState<SiteTheme | null>(null);
-  // zip 主题包：清单与页面编排要一起写回，预览仍复用 pendingImport 的主题卡片。
-  const [pendingPackage, setPendingPackage] = useState<ParsedThemePackage | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<SiteTheme | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [getThemeOpen, setGetThemeOpen] = useState(false);
   // 从零创建一套空白主题：只需要名称与备注；配色、字体、版式与外观分区都留空，
   // 渲染时回落到默认主题。
@@ -83,9 +86,16 @@ export function ChooseThemePage() {
   const [createNote, setCreateNote] = useState('');
   const [createError, setCreateError] = useState('');
 
+  // 旧版 JSON 主题仍然保存在设计文档里；zip 主题包在服务器，不进入这个数组。
   const customThemes = customization.themes ?? [];
-  const library = themeLibrary(customThemes);
-  const applied = activeTheme(customization.active_theme, customThemes);
+  // Provider 在 App 里已经合并了旧版主题；独立渲染（测试、旧入口）时可能没有 Provider，
+  // 这里再兜底一次，避免旧主题从库里消失。
+  const library = (() => {
+    const seen = new Set(providerThemes.map((item) => item.id));
+    const legacy = customThemes.filter((item) => !seen.has(item.id));
+    return legacy.length ? [...providerThemes, ...legacy] : providerThemes;
+  })();
+  const applied = library.find((item) => item.id === customization.active_theme) ?? null;
   const currentTheme = customization.theme;
   const modified = applied
     ? !themeMatches(currentTheme, customization.layout.variant, applied)
@@ -103,22 +113,32 @@ export function ChooseThemePage() {
   const previewTimer = useRef<number | null>(null);
   const detailTheme =
     library.find((item) => item.id === detailId) ?? library[0] ?? null;
+  const detailInstalled = installed.find((item) => item.id === detailTheme?.id);
 
   const pickFile = async (file: File | undefined) => {
     if (!file) return;
     setImportError('');
-    try {
-      const isZip = /\.zip$/i.test(file.name) || file.type.includes('zip');
-      if (isZip) {
-        const parsed = await readThemePackage(file);
-        setPendingPackage(parsed);
-        setPendingImport(siteThemeFromPackage(parsed, newThemeId()));
-      } else {
-        setPendingPackage(null);
-        setPendingImport(parseThemeFile(await file.text()));
+    const isZip = /\.zip$/i.test(file.name) || file.type.includes('zip');
+    if (isZip) {
+      // zip 包直接交给服务器：它会解压到 <data>/themes/<id>/、保存原始 zip，并把
+      // 目录参与进主题库。浏览器不再解析包内容，也不会把主题定义写进设计文档。
+      setUploading(true);
+      try {
+        const theme = await importTheme(file);
+        await refreshThemes();
+        setDetailId(theme.id);
+        toast.push('ok', t('已导入「{name}」', { name: theme.name }), t('在右侧详情里预览并应用。'));
+      } catch (err) {
+        setImportError(err instanceof Error ? err.message : t('无法导入这个主题包。'));
+      } finally {
+        setUploading(false);
+        if (fileRef.current) fileRef.current.value = '';
       }
+      return;
+    }
+    try {
+      setPendingImport(parseThemeFile(await file.text()));
     } catch (err) {
-      setPendingPackage(null);
       setImportError(err instanceof Error ? err.message : t('无法读取这个主题文件。'));
     } finally {
       if (fileRef.current) fileRef.current.value = '';
@@ -130,66 +150,6 @@ export function ChooseThemePage() {
     if (customThemes.length >= 20) {
       setImportError(t('最多保存 20 套自定义主题，请先删除不用的主题。'));
       setPendingImport(null);
-      setPendingPackage(null);
-      return;
-    }
-    // zip 主题包：主题定义与页面编排一起落盘；旧 JSON 仍然只换主题。
-    if (pendingPackage) {
-      const layouts = layoutPatches(pendingPackage);
-      const bundle = siteThemeFromPackage(pendingPackage, newThemeId());
-      const nextPages = [...customization.pages];
-      for (const item of layouts.pages) {
-        const index = nextPages.findIndex((page) => page.slug === item.slug);
-        if (index >= 0) {
-          nextPages[index] = {
-            ...nextPages[index],
-            title: nextPages[index].title || item.title,
-            layout: item.layout,
-            updated_at: new Date().toISOString(),
-          };
-        } else {
-          const now = new Date().toISOString();
-          nextPages.push({
-            id: newThemeId(),
-            title: item.title,
-            slug: item.slug,
-            body: '',
-            status: 'published',
-            show_in_nav: false,
-            created_at: now,
-            updated_at: now,
-            layout: item.layout,
-          });
-        }
-      }
-      const originalLayout: ThemeLayoutEntry = {
-        ...(layouts.home ? { home: layouts.home } : {}),
-        ...(layouts.article ? { article: layouts.article } : {}),
-      };
-      // 主题包里的首页/文章页编排属于这套主题的原始定义；用户之后的编辑才写进
-      // theme_layouts，恢复默认时清掉覆盖即可回到这里。
-      if (originalLayout.home || originalLayout.article) {
-        bundle.layout = originalLayout;
-      }
-      const { patch } = themeApplyPatch(customization, bundle);
-      update({
-        ...patch,
-        themes: [...customThemes, bundle],
-        ...(pendingPackage.manifest.appearance
-          ? { appearance: pendingPackage.manifest.appearance }
-          : {}),
-        ...(layouts.pages.length ? { pages: nextPages } : {}),
-      });
-      toast.push(
-        'ok',
-        t('已导入并应用「{name}」', { name: bundle.name }),
-        layouts.pages.length
-          ? t('配色、版式与 {count} 个页面编排已写入这套主题。', { count: layouts.pages.length })
-          : t('配色与版式已写入这套主题；组件与后端包需要在「扩展」页安装。'),
-      );
-      setDetailId(bundle.id);
-      setPendingImport(null);
-      setPendingPackage(null);
       return;
     }
     const next = [...customThemes, pendingImport];
@@ -204,11 +164,60 @@ export function ChooseThemePage() {
     setPendingImport(null);
   };
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     if (!deleteTarget) return;
+    const disk = installed.some((item) => item.id === deleteTarget.id);
+    if (disk) {
+      setDeleteBusy(true);
+      try {
+        await deleteTheme(deleteTarget.id);
+        await refreshThemes();
+        const nextLayouts = withoutThemeLayout(customization.theme_layouts, deleteTarget.id);
+        const nextEdits = withoutThemeEdits(customization.theme_edits, deleteTarget.id);
+        if (customization.active_theme === deleteTarget.id) {
+          const next = fallback ?? {
+            id: 'default',
+            name: t('原版'),
+            note: '',
+            variant: 'classic' as const,
+            theme: currentTheme,
+          };
+          const { patch } = themeApplyPatch(
+            { ...customization, theme_layouts: nextLayouts, theme_edits: nextEdits },
+            next,
+          );
+          update({
+            ...patch,
+            active_theme: next.id,
+            ...(nextLayouts ? { theme_layouts: nextLayouts } : { theme_layouts: {} }),
+            ...(nextEdits ? { theme_edits: nextEdits } : { theme_edits: undefined }),
+          });
+          toast.push(
+            'ok',
+            t('已删除并回到「{name}」', { name: next.name }),
+            t('被删除的主题不再可用；站点内容没有变化。'),
+          );
+        } else {
+          update({
+            ...(nextLayouts ? { theme_layouts: nextLayouts } : {}),
+            ...(nextEdits ? { theme_edits: nextEdits } : { theme_edits: undefined }),
+          });
+          toast.push('ok', t('已删除「{name}」', { name: deleteTarget.name }), t('当前主题没有变化。'));
+        }
+        setDetailId(customization.active_theme === deleteTarget.id ? 'default' : deleteTarget.id);
+      } catch (err) {
+        // 服务端在主题仍被站点使用时返回 409，消息里带 used_by。
+        toast.push('error', t('删除失败'), err instanceof Error ? err.message : undefined);
+      } finally {
+        setDeleteBusy(false);
+        setDeleteTarget(null);
+      }
+      return;
+    }
     const remaining = customThemes.filter((item) => item.id !== deleteTarget.id);
-    // 删除主题时它自己的编排也一起删除；其它主题的条目不受影响。
+    // 删除主题时它自己的编排与页面覆盖也一起删除；其它主题的条目不受影响。
     const nextLayouts = withoutThemeLayout(customization.theme_layouts, deleteTarget.id);
+    const nextEdits = withoutThemeEdits(customization.theme_edits, deleteTarget.id);
     if (customization.active_theme === deleteTarget.id) {
       const next = fallback ?? {
         id: 'default',
@@ -218,7 +227,7 @@ export function ChooseThemePage() {
         theme: currentTheme,
       };
       const { patch } = themeApplyPatch(
-        { ...customization, theme_layouts: nextLayouts },
+        { ...customization, theme_layouts: nextLayouts, theme_edits: nextEdits },
         next,
       );
       update({
@@ -226,6 +235,7 @@ export function ChooseThemePage() {
         themes: remaining,
         theme_layouts: patch.theme_layouts ?? nextLayouts,
         active_theme: next.id,
+        ...(nextEdits ? { theme_edits: nextEdits } : { theme_edits: undefined }),
       });
       toast.push(
         'ok',
@@ -233,7 +243,11 @@ export function ChooseThemePage() {
         t('被删除的主题不再可用；站点内容没有变化。'),
       );
     } else {
-      update({ themes: remaining, theme_layouts: nextLayouts });
+      update({
+        themes: remaining,
+        theme_layouts: nextLayouts,
+        ...(nextEdits ? { theme_edits: nextEdits } : {}),
+      });
       toast.push(
         'ok',
         t('已删除「{name}」', { name: deleteTarget.name }),
@@ -291,7 +305,25 @@ export function ChooseThemePage() {
     navigate('/admin/themes');
   };
 
-  const exportCurrent = () => {
+  const exportCurrent = async () => {
+    // 服务器主题：直接下载当初上传的 zip（或服务端按目录即时生成），而不是把当前
+    // 站点设计重新打包——磁盘主题的清单、页面与后端都在包里。
+    const disk = installed.find((item) => item.id === customization.active_theme);
+    if (disk) {
+      try {
+        const { blob, filename } = await downloadTheme(disk.id);
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename || `practacu-theme-${disk.id}.zip`;
+        link.click();
+        URL.revokeObjectURL(url);
+        toast.push('ok', t('已导出主题包'), disk.name);
+      } catch (err) {
+        toast.push('error', t('导出失败'), err instanceof Error ? err.message : undefined);
+      }
+      return;
+    }
     const { manifest, pages } = themeManifestFromCustomization(customization, {
       id: currentId,
       name: modified ? `${currentName}${t('（当前调整）')}` : currentName,
@@ -443,9 +475,10 @@ export function ChooseThemePage() {
             variant="secondary"
             size="sm"
             icon="upload"
+            disabled={uploading}
             onClick={() => fileRef.current?.click()}
           >
-            {t('导入主题')}
+            {uploading ? t('正在导入…') : t('导入主题')}
           </Button>
           <Button
             variant="secondary"
@@ -657,6 +690,8 @@ export function ChooseThemePage() {
                   <div className="row gap-6">
                     {BUILTIN_THEME_IDS.has(detailTheme.id) ? (
                       <Badge tone="muted">{t('内置')}</Badge>
+                    ) : detailInstalled ? (
+                      <Badge tone="accent">{t('服务器主题')}</Badge>
                     ) : (
                       <Badge tone="accent">{t('自定义')}</Badge>
                     )}
@@ -721,35 +756,86 @@ export function ChooseThemePage() {
                       <PaletteSwatch label={t('文字')} value={detailTheme.theme.ink} />
                       <PaletteSwatch label={t('强调色')} value={detailTheme.theme.accent} />
                     </div>
+                  ) : detailTheme.primaryColor ? (
+                    <div className="theme-palette">
+                      <PaletteSwatch label={t('主配色')} value={detailTheme.primaryColor} />
+                    </div>
                   ) : (
                     <p className="field-hint">{t('未设置配色，组件沿用默认主题（原版）的样式。')}</p>
                   )}
                 </div>
 
-                <div className="theme-detail-section">
-                  <h4>{t('默认首页组件')}</h4>
-                  <div className="theme-chip-list">
-                    {homeBlockLabels(detailTheme).map((label, index) => (
-                      <span className="theme-chip" key={`${index}-${label}`}>
-                        {label}
-                      </span>
-                    ))}
-                    {homeBlocksAreBlank(detailTheme) ? (
-                      <span className="theme-chip faint">{t('空白（还没有组件）')}</span>
+                {detailInstalled ? (
+                  <div className="theme-detail-section">
+                    <h4>{t('主题能力')}</h4>
+                    <div className="theme-chip-list">
+                      {detailInstalled.capabilities.home ? <span className="theme-chip">{t('首页')}</span> : null}
+                      {detailInstalled.capabilities.article ? (
+                        <span className="theme-chip">{t('文章页')}</span>
+                      ) : null}
+                      {detailInstalled.capabilities.article_edit ? (
+                        <span className="theme-chip">{t('文章编辑页')}</span>
+                      ) : null}
+                      {(detailInstalled.capabilities.page_templates ?? []).map((template) => (
+                        <span className="theme-chip" key={`tpl-${template}`}>
+                          {t('页面模板：{name}', { name: template })}
+                        </span>
+                      ))}
+                      {(detailInstalled.capabilities.extra_pages ?? []).map((extra) => (
+                        <span className="theme-chip" key={`extra-${extra.id}`}>
+                          {extra.path || extra.prefix || extra.id}
+                        </span>
+                      ))}
+                      {detailInstalled.capabilities.components ? (
+                        <span className="theme-chip">{t('可添加组件')}</span>
+                      ) : null}
+                      {detailInstalled.capabilities.admin_pages ? (
+                        <span className="theme-chip">{t('后台页')}</span>
+                      ) : null}
+                      {detailInstalled.capabilities.backend ? (
+                        <span className="theme-chip">{t('Go 后端')}</span>
+                      ) : null}
+                      {!detailInstalled.capabilities.home &&
+                      !detailInstalled.capabilities.article &&
+                      !(detailInstalled.capabilities.page_templates ?? []).length ? (
+                        <span className="theme-chip faint">{t('只包含配色与版式')}</span>
+                      ) : null}
+                    </div>
+                    {detailInstalled.version ? (
+                      <p className="field-hint mt-8">
+                        {t('版本 {version}', { version: detailInstalled.version })}
+                        {detailInstalled.author ? ` · ${detailInstalled.author}` : ''}
+                      </p>
                     ) : null}
                   </div>
-                </div>
+                ) : (
+                  <>
+                    <div className="theme-detail-section">
+                      <h4>{t('默认首页组件')}</h4>
+                      <div className="theme-chip-list">
+                        {homeBlockLabels(detailTheme).map((label, index) => (
+                          <span className="theme-chip" key={`${index}-${label}`}>
+                            {label}
+                          </span>
+                        ))}
+                        {homeBlocksAreBlank(detailTheme) ? (
+                          <span className="theme-chip faint">{t('空白（还没有组件）')}</span>
+                        ) : null}
+                      </div>
+                    </div>
 
-                <div className="theme-detail-section">
-                  <h4>{t('外观分区')}</h4>
-                  <div className="theme-chip-list">
-                    {themeSections(detailTheme).map((id) => (
-                      <span className="theme-chip" key={id}>
-                        {sectionLabel(id)}
-                      </span>
-                    ))}
-                  </div>
-                </div>
+                    <div className="theme-detail-section">
+                      <h4>{t('外观分区')}</h4>
+                      <div className="theme-chip-list">
+                        {themeSections(detailTheme).map((id) => (
+                          <span className="theme-chip" key={id}>
+                            {sectionLabel(id)}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                )}
 
                 <div className="theme-detail-actions">
                   <Button
@@ -962,23 +1048,12 @@ export function ChooseThemePage() {
             : t('导入主题？')
         }
         description={
-          pendingPackage
-            ? t('主题包会写入配色、版式与页面编排；组件与后端包需要在「扩展」页安装。')
-            : t('主题只包含配色、排版与单栏 / 卡片 / 双栏版式；不会导入文章、页面或自定义 CSS。')
+          t('主题只包含配色、排版与版式；不会导入文章、页面或自定义 CSS。')
         }
-        onClose={() => {
-          setPendingImport(null);
-          setPendingPackage(null);
-        }}
+        onClose={() => setPendingImport(null)}
         footer={
           <>
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setPendingImport(null);
-                setPendingPackage(null);
-              }}
-            >
+            <Button variant="ghost" onClick={() => setPendingImport(null)}>
               {t('取消')}
             </Button>
             <Button onClick={confirmImport} icon="upload">
@@ -1004,14 +1079,6 @@ export function ChooseThemePage() {
                 </span>
               </div>
             </div>
-            {pendingPackage ? (
-              <Callout tone="info" icon="layers">
-                {t(
-                  '这个主题包包含 {count} 个页面编排。导入后可在页面编排器里继续调整。',
-                  { count: pendingPackage.layouts.length },
-                )}
-              </Callout>
-            ) : null}
             <Callout tone="info" icon="info">
               {t('导入后会立即应用。当前主题与配色会被替换；文章、页面正文与账户不受影响。')}
             </Callout>
@@ -1037,8 +1104,8 @@ export function ChooseThemePage() {
             <Button variant="ghost" onClick={() => setDeleteTarget(null)}>
               {t('取消')}
             </Button>
-            <Button variant="danger" onClick={confirmDelete} icon="trash">
-              {t('删除主题')}
+            <Button variant="danger" onClick={() => void confirmDelete()} icon="trash" disabled={deleteBusy}>
+              {deleteBusy ? t('正在删除…') : t('删除主题')}
             </Button>
           </>
         }

@@ -50,6 +50,15 @@ func (f *fakeRepo) Customization(_ context.Context, siteID string) (Customizatio
 	return saved, nil
 }
 
+// ListCustomizations returns every saved design document keyed by site id.
+func (f *fakeRepo) ListCustomizations(_ context.Context) (map[string][]byte, error) {
+	out := make(map[string][]byte, len(f.customization))
+	for siteID, saved := range f.customization {
+		out[siteID] = append([]byte(nil), saved.Document...)
+	}
+	return out, nil
+}
+
 // SaveCustomization mirrors the store's conditional write, including the conflict when
 // the stored revision has moved on.
 func (f *fakeRepo) SaveCustomization(

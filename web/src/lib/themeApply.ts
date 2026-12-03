@@ -49,9 +49,16 @@ export function themeApplyPatch(
   customization: SiteCustomization,
   bundle: SiteTheme,
 ): ThemeApplyResult {
+  const resolved = cloneTheme(resolveThemeSettings(bundle));
+  // 磁盘主题可以只声明主配色：没有完整令牌时只替换强调色，其余配色沿用当前站点，
+  // 避免「换一套只有主色的主题」把整站配色重置成默认。
+  const theme =
+    resolved && bundle.primaryColor && !bundle.theme
+      ? { ...resolved, accent: bundle.primaryColor }
+      : resolved;
   return {
     patch: {
-      theme: cloneTheme(resolveThemeSettings(bundle)),
+      theme,
       layout: { ...customization.layout, variant: resolveThemeVariant(bundle) },
       active_theme: bundle.id,
       theme_layouts: customization.theme_layouts ?? {},

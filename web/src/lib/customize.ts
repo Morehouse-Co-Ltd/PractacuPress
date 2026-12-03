@@ -46,6 +46,7 @@ import {
   type ThemePreset,
 } from './theme';
 import { normalizeThemeSettingValues } from './themeSettings';
+import { normalizeThemeEdits } from './themeEdits';
 import { themeApplyPatch } from './themeApply';
 import { documentPreviewTheme } from './themePreviewLive';
 import {
@@ -1420,9 +1421,11 @@ function normalizeCustomization(config: Pick<WebConfig, 'customization'>): SiteC
     }
   }
   const requestedTheme = text(raw.active_theme, '', 80);
+  // 磁盘主题的 id 不一定出现在 customization.themes 里：主题包在服务器，设计文档只
+  // 保存选中 id。这里接受任何合法 id，实际渲染时由主题库解析；未知 id 回退默认令牌。
+  // 已下架的内置主题（daylight）仍按「自定义」处理，避免旧配置显示一个不存在的主题。
   const activeTheme =
-    requestedTheme &&
-    (BUILTIN_THEME_IDS.has(requestedTheme) || themes.some((item) => item.id === requestedTheme))
+    /^[a-z0-9][a-z0-9_-]{1,63}$/.test(requestedTheme) && !RETIRED_THEME_IDS.has(requestedTheme)
       ? requestedTheme
       : inferActiveTheme(theme, variant, themes);
   // 主题编排的键必须仍然存在：内置主题、当前自定义主题库、当前选中项与兜底档位。
@@ -1457,6 +1460,7 @@ function normalizeCustomization(config: Pick<WebConfig, 'customization'>): SiteC
     themes,
     ...(themeLayouts ? { theme_layouts: themeLayouts } : {}),
     theme_settings: normalizeThemeSettingValues(raw.theme_settings),
+    theme_edits: normalizeThemeEdits(raw.theme_edits),
     layout: {
       brand_sub: text(layout.brand_sub, DEFAULT_LAYOUT.brand_sub, 60),
       show_articles: bool(layout.show_articles, true),
@@ -1696,6 +1700,9 @@ export function useCustomization(): {
   );
   return { customization, update };
 }
+
+/** 已下架的内置主题 id：旧配置里的选中项按「自定义」处理。 */
+const RETIRED_THEME_IDS = new Set(['daylight']);
 
 export const RESERVED_SLUGS = new Set([
   'admin',

@@ -241,6 +241,11 @@ type Repository interface {
 	UpdateDomain(ctx context.Context, siteID string, in DomainInput, audit AuditEntry) error
 	// Customization returns the saved design document of a site.
 	Customization(ctx context.Context, siteID string) (Customization, error)
+	// ListCustomizations returns every stored design document keyed by site id.
+	//
+	// It exists for questions that span sites and cannot be answered by one row,
+	// such as "which sites would break if this theme package were deleted".
+	ListCustomizations(ctx context.Context) (map[string][]byte, error)
 	// SaveCustomization upserts the design document and records the audit entry in the
 	// same transaction, refusing the write when the stored revision moved on.
 	SaveCustomization(

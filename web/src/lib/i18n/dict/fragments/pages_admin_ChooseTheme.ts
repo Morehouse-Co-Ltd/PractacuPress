@@ -107,6 +107,27 @@ const fragment: Dictionary = {
     'The palette, layout and home/article arrangements are back to this theme’s original definition.',
   '下次使用这套主题时会按原始定义显示。':
     'The theme will use its original definition the next time it is applied.',
+  '当前后端不支持导入主题包。': 'This backend cannot import theme packages.',
+  '已导入「{name}」': 'Imported “{name}”',
+  '在右侧详情里预览并应用。': 'Preview it on the right, then apply it.',
+  '无法导入这个主题包。': 'Could not import this theme package.',
+  '当前后端不支持删除主题包。': 'This backend cannot delete theme packages.',
+  '当前后端不支持下载主题包。': 'This backend cannot download theme packages.',
+  '导出失败': 'Export failed',
+  '正在导入…': 'Importing…',
+  '正在删除…': 'Deleting…',
+  '服务器主题': 'Server theme',
+  '主配色': 'Primary color',
+  '主题能力': 'Theme capabilities',
+  '文章编辑页': 'Article editor',
+  '页面模板：{name}': 'Page template: {name}',
+  '可添加组件': 'Addable components',
+  '后台页': 'Admin pages',
+  'Go 后端': 'Go backend',
+  '只包含配色与版式': 'Palette and typography only',
+  '主题只包含配色、排版与版式；不会导入文章、页面或自定义 CSS。':
+    'The theme only carries palette, typography and layout; articles, pages and custom CSS are not imported.',
+  '版本 {version}': 'Version {version}',
 };
 
 export default fragment;

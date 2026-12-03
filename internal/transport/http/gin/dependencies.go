@@ -31,6 +31,7 @@ import (
 	"github.com/practacu/practacu-press/internal/storageadmin"
 	"github.com/practacu/practacu-press/internal/system"
 	"github.com/practacu/practacu-press/internal/taxonomy"
+	"github.com/practacu/practacu-press/internal/themes"
 	"github.com/practacu/practacu-press/internal/transport/http/gin/middleware"
 	"github.com/practacu/practacu-press/internal/transport/ws"
 )
@@ -129,6 +130,17 @@ type Dependencies struct {
 	// management routes out of the process; the host above still serves whatever it
 	// already has installed.
 	Extensions *extensions.Handler
+	// Themes is the optional file based theme catalogue and package administration
+	// endpoint. Nil keeps the theme routes out of the process.
+	Themes *themes.Handler
+	// ThemePages renders public content pages from the active HTML theme. All three
+	// readers must be set for the page server to mount: a theme page without a site
+	// design or content reader would be a guess, and falling through to the SPA is
+	// the correct default.
+	ThemePages ThemePagesDependencies
+	// ThemeBackend runs the WebAssembly half of installed themes. Nil keeps the
+	// theme backend routes out of the process.
+	ThemeBackend *themes.BackendHost
 	// System mounts the optional resource panel (host and per-process metrics) when
 	// non nil. Nil leaves the whole module — route and sampler — out of the process.
 	System *system.Handler

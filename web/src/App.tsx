@@ -20,6 +20,8 @@ import { AuthProvider } from './lib/session';
 import { RealtimeProvider } from './lib/realtime';
 import { ToastProvider } from './lib/toast';
 import { StepUpProvider } from './components/StepUpModal';
+import { ThemeLibraryProvider } from './lib/themeLibrary';
+import { ThemeAdminPage } from './pages/admin/ThemeAdminPage';
 import { siteKindOf } from './lib/site';
 import {
   createRevisionStore,
@@ -546,6 +548,7 @@ export default function App() {
         <AuthProvider config={config} backend={backend} onConfigChange={applyConfig}>
           {/* 高威胁操作二次验证：Provider 放在会话之内，弹窗按需覆盖当前页面。 */}
           <StepUpProvider>
+          <ThemeLibraryProvider>
           <RealtimeProvider>
           <SiteSettingsLayer>
           <CustomizationLayer>
@@ -677,6 +680,8 @@ export default function App() {
                 <Route path="pages/:id" element={<PageEditorPage />} />
                 <Route path="themes" element={<ThemesPage />} />
                 <Route path="themes/choose" element={<ChooseThemePage />} />
+                {/* 主题包注册的后台页：同源 iframe，数据走现有 API 鉴权。 */}
+                <Route path="theme-pages/:themeId/:pageId" element={<ThemeAdminPage />} />
                 {/* 外观并入「主题设置」，旧入口重定向到对应分区。 */}
                 <Route path="appearance" element={<Navigate to="/admin/themes?tab=appearance" replace />} />
                 <Route path="seo" element={<SeoPage />} />
@@ -725,6 +730,7 @@ export default function App() {
           </CustomizationLayer>
           </SiteSettingsLayer>
           </RealtimeProvider>
+          </ThemeLibraryProvider>
           </StepUpProvider>
         </AuthProvider>
       </BackendProvider>

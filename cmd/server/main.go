@@ -71,6 +71,7 @@ import (
 	"github.com/practacu/practacu-press/internal/storageadmin"
 	"github.com/practacu/practacu-press/internal/system"
 	"github.com/practacu/practacu-press/internal/taxonomy"
+	"github.com/practacu/practacu-press/internal/themes"
 	ginrouter "github.com/practacu/practacu-press/internal/transport/http/gin"
 	"github.com/practacu/practacu-press/internal/transport/http/gin/middleware"
 	"github.com/practacu/practacu-press/internal/transport/ws"
@@ -744,6 +745,65 @@ func run() error {
 		}
 	}()
 
+	// Themes are file packages, not database rows: the catalogue is rebuilt from
+	// <data>/themes at boot and the uploaded zip is kept next to its extracted tree.
+	// A package may carry HTML pages, same-origin scripts and a WebAssembly backend,
+	// so installing one is restricted to the platform administrator in the handler.
+	themeBackend, err := themes.NewBackend(logger)
+	if err != nil {
+		return fmt.Errorf("build theme backend host: %w", err)
+	}
+	defer func() {
+		if closeErr := themeBackend.Close(); closeErr != nil {
+			logger.Error("close theme backend host", "error", closeErr)
+		}
+	}()
+	themeStore, err := themes.Open(themes.Options{
+		DataDir:   extensionDataDir(cfg),
+		Logger:    logger,
+		OnInstall: themeBackend.Install,
+		OnRemove:  themeBackend.Uninstall,
+	})
+	if err != nil {
+		return fmt.Errorf("build theme store: %w", err)
+	}
+	themeHandler := themes.NewHandler(themeStore, themes.HandlerConfig{
+		Principal: func(c *gin.Context) (string, bool) {
+			principal, ok := middleware.PrincipalFrom(c)
+			if !ok {
+				return "", false
+			}
+			return string(principal.Role), true
+		},
+		Audit: auditStore,
+		// A theme still selected by a site cannot be deleted: the site's public
+		// pages would fall back to the default renderer without warning.
+		Usage: siteService,
+		// The page builder inspects the active theme for one site; the membership
+		// check is the same one the site handler applies to design writes.
+		Sites: siteService,
+		CanManageSite: func(c *gin.Context, siteID string) bool {
+			resolved, ok := middleware.SiteFrom(c)
+			if !ok || resolved.ID != siteID {
+				return false
+			}
+			member, ok := middleware.MembershipFrom(c)
+			if !ok {
+				return false
+			}
+			return site.Can(member, site.ActionManageSite)
+		},
+	})
+	// The page server answers public content pages from the active HTML theme and
+	// falls through to the embedded SPA for every other route.
+	themePages := ginrouter.ThemePagesDependencies{
+		Themes:        themeStore,
+		Customization: siteService,
+		Content:       contentService,
+		Authors:       siteService,
+		IPPolicy:      safetyService,
+	}
+
 	// Operator console backends: a bounded request log ring buffer, the queue viewer
 	// and the automatic backup loop. All three are read only views over data the
 	// process already owns, so they live here rather than in their own services.
@@ -824,6 +884,11 @@ func run() error {
 				return string(principal.Role), true
 			},
 		}),
+		// File based themes: catalogue, zip import/export and (later) HTML pages,
+		// page-builder inspection and the sandboxed backend.
+		Themes:       themeHandler,
+		ThemePages:   themePages,
+		ThemeBackend: themeBackend,
 		// The plugin host serves the boot manifest, the namespaced plugin API and the
 		// browser bundles. It is wired through the manager so install/remove from the
 		// console and this runtime share one registry.

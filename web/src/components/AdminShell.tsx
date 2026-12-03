@@ -8,6 +8,8 @@ import { usePermissions } from '../lib/usePermissions';
 import { navigateWithTransition } from '../lib/themeTransition';
 import { normalizeAdminFontScale } from '../lib/adminFont';
 import { useT } from '../lib/i18n';
+import { useCustomization } from '../lib/customize';
+import { useThemeLibrary } from '../lib/themeLibrary';
 import {
   adminPageGroup,
   adminPageIcon,
@@ -336,11 +338,24 @@ export function AdminShell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [backend, location.pathname]);
 
+  const { customization } = useCustomization();
+  const { installed } = useThemeLibrary();
+  const activeInstalled = installed.find((item) => item.id === customization.active_theme);
+  const themeAdminItems: NavItem[] =
+    can('manage_site') && activeInstalled
+      ? (activeInstalled.admin_pages ?? []).map((page) => ({
+          to: `/admin/theme-pages/${activeInstalled.id}/${page.id}`,
+          label: page.label,
+          icon: 'layers' as IconName,
+          keyword: page.label,
+        }))
+      : [];
   const themeItems: NavItem[] = can('manage_site')
     ? ([
         { to: '/admin/themes/choose', label: t('选择主题'), icon: 'grid', keyword: '选择主题' },
         { to: '/admin/themes', label: t('主题设置'), icon: 'palette', end: true, keyword: '主题设置' },
         { to: '/admin/extensions', label: t('扩展'), icon: 'grid', keyword: '扩展' },
+        ...themeAdminItems,
       ] as NavItem[])
     : [];
 

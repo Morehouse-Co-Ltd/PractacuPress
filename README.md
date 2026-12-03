@@ -59,10 +59,12 @@
   以及后台可下载的 `sitemap.xml` / `robots.txt`。边界见
   [管理后台 → SEO](web/src/pages/admin/Seo.tsx) 里的说明：标签由前端写入 `<head>`，
   不执行 JS 的社交抓取器只能看到 `index.html` 的默认值。
-- **主题**：后台「主题设置」把配色、排版与单栏/卡片/双栏版式作为一套「大主题」整体切换。
-  内置原版（纸白单栏）、白昼（白底日报）与夜航（暖黑暗色双栏）；主题选择区可导入 / 导出
-  主题包（zip：主题清单 + 组件 + 页面编排，见 [主题开发文档](.github/readme/md/themes/README.md)）、
-  另存为自定义主题与删除自定义主题。页面编排、外观（品牌/页脚）与加载动画归入同一导航组；
+- **主题**：后台「主题设置」把配色、排版与版式作为一套「大主题」整体切换。
+  内置原版与夜航；文件主题是安装在服务器 `<data>/themes` 下的主题包（根级唯一
+  `theme.json` + `assets/html` 页面 + 可添加组件 / 后台页 / 可选 Go/WASM 后端），
+  平台管理员导入 zip，站点管理员选择、设置并在页面编排里自动识别可编辑组件；
+  旧的 JSON 令牌主题仍可导入导出。主题开发见 [主题开发文档](.github/readme/md/themes/README.md)。
+  页面编排、外观（品牌/页脚）与加载动画归入同一导航组；
   只有首页仍为默认编排时，切换主题才会同步替换默认组件。页脚的全部内容（品牌标题/副标题/简介、
   状态标签、栏目与条目、版权与底部说明）都可以在「主题设置 → 导航与页脚」里逐项自定义；
   顶部导航也完全可配：每个 Tab 可设内置图标与左右位置、自由排序，最多挂 8 个二级入口，
@@ -413,12 +415,13 @@ powershell -ExecutionPolicy Bypass -File scripts\package.ps1
 
 1. 构建前端（`web`，缺少 `node_modules` 时自动 `npm ci`）；
 2. 把前端同步进 API 的 `internal/web/dist`，并编译 Windows API（x64 或 arm64，纯 Go）；
-3. 组装 `.env`、`启动.cmd`、`data/`、`VERSION` 与 `README.txt`；
-4. **在临时端口实际启动打包产物做自检**：首页、SPA 回退、`/api/healthz`、`/api/readyz`、
-   注册、文章创建（验证内置清洗移除 `<script>`）与发布；
-5. 压缩成 zip，并同步 `release/PractacuPress`（保留用户已有的 `data/` 与 `.env`）。
+3. 组装 `.env`、`启动.cmd`、`data/`（含空的 `data/media`、`data/backups`）、`VERSION` 与 `README.txt`；
+4. 压缩成 zip（目录也写成 zip 条目，解压后不会丢 `data/`）；
+5. **解压刚生成的 zip，在临时端口真实启动解压出来的产物做自检**：首页、SPA 回退、
+   `/api/healthz`、`/api/readyz`、注册、文章创建（验证内置清洗移除 `<script>`）与发布；
+6. 自检通过后同步 `release/PractacuPress`（保留用户已有的 `data/` 与 `.env`）。
 
-任何一步失败都会立刻停下并打印原因；自检不通过不会产出新包。
+任何一步失败都会立刻停下并打印原因；自检不通过会删掉本次 zip 并以非零退出码结束。
 
 产物：
 

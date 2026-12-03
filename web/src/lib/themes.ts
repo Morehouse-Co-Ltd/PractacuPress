@@ -41,7 +41,7 @@ export interface BuiltinThemeDefinition {
   style?: Partial<ThemeSettings>;
   /**
    * 主题自带的预览。内置主题示范「主题自己写预览」：没有这段时，渲染器会按版式
-   * 画一张通用结构图。字段与限制见 `docs/themes/06-preview.md`。
+   * 画一张通用结构图。字段与限制见 `docs/themes/03-theme-json.md`。
    */
   preview?: ThemePreviewSpec;
 }

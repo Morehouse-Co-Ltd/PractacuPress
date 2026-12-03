@@ -7,10 +7,9 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path"
 	"path/filepath"
-	"strings"
 
+	"github.com/practacu/practacu-press/internal/platform/safezip"
 	"github.com/practacu/practacu-press/internal/plugins"
 )
 
@@ -162,21 +161,12 @@ func (m *Manager) moveAside(destination string) (string, error) {
 
 // readPackage bounds the upload before the zip reader ever sees it.
 func readPackage(reader io.Reader, maxBytes int64) ([]byte, error) {
-	if reader == nil {
-		return nil, fmt.Errorf("%w: the package is empty", ErrInvalidPackage)
-	}
-	if maxBytes <= 0 {
-		maxBytes = DefaultMaxPackageBytes
-	}
-	data, err := io.ReadAll(io.LimitReader(reader, maxBytes+1))
+	data, err := safezip.Read(reader, maxBytes)
 	if err != nil {
-		return nil, fmt.Errorf("%w: read package: %v", ErrInvalidPackage, err)
-	}
-	if int64(len(data)) > maxBytes {
-		return nil, fmt.Errorf("%w: package exceeds %d bytes", ErrPackageTooLarge, maxBytes)
-	}
-	if len(data) == 0 {
-		return nil, fmt.Errorf("%w: the package is empty", ErrInvalidPackage)
+		if errors.Is(err, safezip.ErrTooLarge) {
+			return nil, fmt.Errorf("%w: %v", ErrPackageTooLarge, err)
+		}
+		return nil, fmt.Errorf("%w: %v", ErrInvalidPackage, err)
 	}
 	return data, nil
 }
@@ -184,48 +174,14 @@ func readPackage(reader io.Reader, maxBytes int64) ([]byte, error) {
 // unpackArchive validates and extracts the archive into destination, then loads
 // the manifest so the declared files are checked as a set.
 func unpackArchive(archive *zip.Reader, destination string, maxFiles int, maxUnpacked int64) (plugins.Manifest, error) {
-	if maxFiles <= 0 {
-		maxFiles = DefaultMaxFiles
-	}
-	if maxUnpacked <= 0 {
-		maxUnpacked = DefaultMaxUnpackedBytes
-	}
-	files := 0
-	var unpacked int64
-	for _, entry := range archive.File {
-		name, isDir, err := safeArchiveName(entry.Name)
-		if err != nil {
-			return plugins.Manifest{}, err
+	if _, err := safezip.Extract(archive, destination, safezip.Limits{
+		MaxFiles:    maxFiles,
+		MaxUnpacked: maxUnpacked,
+	}); err != nil {
+		if errors.Is(err, safezip.ErrTooLarge) {
+			return plugins.Manifest{}, fmt.Errorf("%w: %v", ErrPackageTooLarge, err)
 		}
-		if isDir {
-			continue
-		}
-		files++
-		if files > maxFiles {
-			return plugins.Manifest{}, fmt.Errorf(
-				"%w: the package contains more than %d files", ErrInvalidPackage, maxFiles)
-		}
-		info := entry.FileInfo()
-		if info.Mode()&os.ModeSymlink != 0 {
-			return plugins.Manifest{}, fmt.Errorf("%w: %q is a symbolic link", ErrInvalidPackage, entry.Name)
-		}
-		if !info.Mode().IsRegular() {
-			return plugins.Manifest{}, fmt.Errorf("%w: %q is not a regular file", ErrInvalidPackage, entry.Name)
-		}
-		size := int64(entry.UncompressedSize64)
-		if size < 0 || unpacked+size > maxUnpacked {
-			return plugins.Manifest{}, fmt.Errorf(
-				"%w: the unpacked package would exceed %d bytes", ErrPackageTooLarge, maxUnpacked)
-		}
-		target := filepath.Join(destination, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return plugins.Manifest{}, fmt.Errorf("extensions: create package directory: %w", err)
-		}
-		written, err := writeArchiveEntry(entry, target, size)
-		if err != nil {
-			return plugins.Manifest{}, err
-		}
-		unpacked += written
+		return plugins.Manifest{}, fmt.Errorf("%w: %v", ErrInvalidPackage, err)
 	}
 
 	manifestPath := filepath.Join(destination, plugins.ManifestFileName)
@@ -239,101 +195,4 @@ func unpackArchive(archive *zip.Reader, destination string, maxFiles int, maxUnp
 		return plugins.Manifest{}, fmt.Errorf("%w: %v", ErrInvalidPackage, err)
 	}
 	return manifest, nil
-}
-
-// writeArchiveEntry writes one file with the declared size as both a limit and an
-// expectation, so a lying header is caught instead of trusted.
-func writeArchiveEntry(entry *zip.File, target string, size int64) (int64, error) {
-	source, err := entry.Open()
-	if err != nil {
-		return 0, fmt.Errorf("%w: open %q: %v", ErrInvalidPackage, entry.Name, err)
-	}
-	defer source.Close()
-
-	file, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-	if err != nil {
-		return 0, fmt.Errorf("extensions: create package file: %w", err)
-	}
-	written, copyErr := io.Copy(file, io.LimitReader(source, size+1))
-	closeErr := file.Close()
-	if copyErr != nil {
-		return 0, fmt.Errorf("%w: extract %q: %v", ErrInvalidPackage, entry.Name, copyErr)
-	}
-	if closeErr != nil {
-		return 0, fmt.Errorf("extensions: write package file: %w", closeErr)
-	}
-	if written != size {
-		return 0, fmt.Errorf("%w: %q has an inconsistent size", ErrInvalidPackage, entry.Name)
-	}
-	return written, nil
-}
-
-// reservedWindowsNames are the device names Windows refuses (or silently rewrites)
-// in any directory. A package extracted on a Windows host must not contain them.
-var reservedWindowsNames = map[string]struct{}{
-	"CON": {}, "PRN": {}, "AUX": {}, "NUL": {},
-	"COM1": {}, "COM2": {}, "COM3": {}, "COM4": {}, "COM5": {},
-	"COM6": {}, "COM7": {}, "COM8": {}, "COM9": {},
-	"LPT1": {}, "LPT2": {}, "LPT3": {}, "LPT4": {}, "LPT5": {},
-	"LPT6": {}, "LPT7": {}, "LPT8": {}, "LPT9": {},
-}
-
-// safeArchiveName normalises and validates one entry name. It returns the clean
-// slash-separated name and whether the entry is a directory.
-func safeArchiveName(raw string) (string, bool, error) {
-	invalid := func(reason string) (string, bool, error) {
-		return "", false, fmt.Errorf("%w: %q %s", ErrInvalidPackage, raw, reason)
-	}
-	if raw == "" {
-		return invalid("is empty")
-	}
-	if strings.ContainsRune(raw, 0) || strings.ContainsRune(raw, ':') {
-		return invalid("contains a forbidden character")
-	}
-	// Windows zippers (PowerShell's Compress-Archive among them) store directory
-	// separators as backslashes even though the zip spec says "/". Normalise first,
-	// then apply the same traversal and reserved-name checks as a POSIX name, so a
-	// package built on Windows installs identically on Linux and vice versa.
-	raw = strings.ReplaceAll(raw, `\`, "/")
-	if strings.HasPrefix(raw, "/") {
-		return invalid("is an absolute path")
-	}
-	isDir := strings.HasSuffix(raw, "/")
-	name := strings.TrimSuffix(raw, "/")
-	if name == "" {
-		return invalid("is empty")
-	}
-	clean := path.Clean(name)
-	if clean != name || clean == "." || clean == ".." || strings.HasPrefix(clean, "../") {
-		return invalid("escapes the package root")
-	}
-	for _, segment := range strings.Split(clean, "/") {
-		if err := validateArchiveSegment(segment); err != nil {
-			return invalid(err.Error())
-		}
-	}
-	return clean, isDir, nil
-}
-
-// validateArchiveSegment rejects one path element that Windows would reinterpret.
-func validateArchiveSegment(segment string) error {
-	if segment == "" || segment == "." || segment == ".." {
-		return errors.New("contains an empty or relative segment")
-	}
-	if strings.HasSuffix(segment, ".") || strings.HasSuffix(segment, " ") {
-		return errors.New("ends with a dot or a space")
-	}
-	base := segment
-	if index := strings.IndexByte(base, '.'); index >= 0 {
-		base = base[:index]
-	}
-	if _, reserved := reservedWindowsNames[strings.ToUpper(base)]; reserved {
-		return errors.New("uses a reserved device name")
-	}
-	for _, r := range segment {
-		if r < 0x20 || r == 0x7f {
-			return errors.New("contains a control character")
-		}
-	}
-	return nil
 }
