@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -89,6 +90,17 @@ func New(deps Dependencies) *gin.Engine {
 		}))
 	}
 
+	// Resolve the frontend per request rather than capturing it: main may still
+	// register a web/dist directory on disk (web.UseDir) after New ran in a
+	// development build, and tests wire their own tree instead of relying on a
+	// local build being present.
+	frontend := func() fs.FS {
+		if deps.StaticFS != nil {
+			return deps.StaticFS
+		}
+		return web.Dist()
+	}
+
 	if deps.Config.RateLimitPerMinute > 0 {
 		r.Use(middleware.RateLimit(
 			middleware.NewMemoryRateLimitStore(nil),
@@ -100,7 +112,7 @@ func New(deps Dependencies) *gin.Engine {
 				// reloads can exhaust the window and the browser gets a JSON 429
 				// instead of the SPA. API routes keep the full limiter.
 				Skip: func(c *gin.Context) bool {
-					if web.CanServe(web.Dist(), c.Request.Method, c.Request.URL.Path) {
+					if web.CanServe(frontend(), c.Request.Method, c.Request.URL.Path) {
 						return true
 					}
 					// Theme pages and their assets are page loads, not API calls.
@@ -423,7 +435,7 @@ func New(deps Dependencies) *gin.Engine {
 		deps.ThemePages.Content != nil && deps.ThemePages.SiteResolver != nil {
 		noRouteHandlers = append(noRouteHandlers, newThemePageHandler(deps.ThemePages, trusted).Middleware())
 	}
-	noRouteHandlers = append(noRouteHandlers, noRoute)
+	noRouteHandlers = append(noRouteHandlers, noRoute(deps.StaticFS))
 	r.NoRoute(noRouteHandlers...)
 
 	return r
@@ -595,15 +607,27 @@ func setupStatus(report InstallReporter, publicBaseURL string, trusted middlewar
 	}
 }
 
-func noRoute(c *gin.Context) {
-	// The API binary also carries the built SPA. Static files and client-side
-	// routes are answered here; API-looking paths and missing assets still fall
-	// through to the JSON problem response below.
-	if web.Serve(c) {
-		return
+// noRoute answers client-side routes from the frontend and everything else with
+// the API's problem+json 404.
+//
+// A nil static filesystem means the active frontend: the embedded build, or the
+// directory a development run registered with web.UseDir. A wired one is served
+// as is, which is how tests reproduce the browser-facing fallback without a
+// local web build.
+func noRoute(static fs.FS) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		served := false
+		if static != nil {
+			served = web.ServeFS(c, static)
+		} else {
+			served = web.Serve(c)
+		}
+		if served {
+			return
+		}
+		problem := apperr.NotFound("route").
+			WithDetail("path", c.Request.URL.Path).
+			WithRequestID(middleware.RequestIDFrom(c))
+		middleware.AbortProblem(c, problem)
 	}
-	problem := apperr.NotFound("route").
-		WithDetail("path", c.Request.URL.Path).
-		WithRequestID(middleware.RequestIDFrom(c))
-	middleware.AbortProblem(c, problem)
 }

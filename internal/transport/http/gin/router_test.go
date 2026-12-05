@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"testing/fstest"
 
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
@@ -80,6 +81,27 @@ func TestRouterOpenAPIAvailableWithoutSession(t *testing.T) {
 	require.Contains(t, document, `"/articles"`)
 	require.Contains(t, document, `"/sites/{siteID}/settings"`)
 	require.NotContains(t, document, `"paths":{}`)
+}
+
+func TestRouterServesTheWiredFrontend(t *testing.T) {
+	// The repository tracks no web build, so a test that expects the SPA to answer
+	// wires the tree itself. Without one the same navigation is the API-only 404
+	// that internal/web documents, not a failure.
+	r := testRouter(t, Dependencies{StaticFS: fstest.MapFS{
+		"index.html": &fstest.MapFile{Data: []byte(`<!doctype html><div id="spa-root"></div>`)},
+	}})
+
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/archive", nil))
+
+	require.Equal(t, http.StatusOK, w.Code)
+	require.Contains(t, w.Body.String(), `id="spa-root"`)
+
+	// The fallback must not swallow a missing asset: an extension means a real
+	// 404, otherwise a typo is cached as an HTML response with a script MIME type.
+	missing := httptest.NewRecorder()
+	r.ServeHTTP(missing, httptest.NewRequest(http.MethodGet, "/assets/missing.js", nil))
+	require.Equal(t, http.StatusNotFound, missing.Code)
 }
 
 func TestRouterUnknownRouteIsProblemJSON(t *testing.T) {

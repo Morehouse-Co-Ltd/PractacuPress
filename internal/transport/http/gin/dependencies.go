@@ -4,6 +4,7 @@ package ginrouter
 
 import (
 	"context"
+	"io/fs"
 	"log/slog"
 
 	"github.com/practacu/practacu-press/internal/analytics"
@@ -52,6 +53,13 @@ type Dependencies struct {
 	// SiteResolver resolves the request hostname to a site. Nil disables host
 	// resolution, which is correct until the site service exists.
 	SiteResolver middleware.SiteResolver
+	// StaticFS is the built frontend the router answers client-side routes from.
+	// Nil serves the copy embedded in the binary — and, in development, the
+	// directory main registers with web.UseDir. Tests inject a fixture because the
+	// repository tracks no web build: without it a fallback route is the API-only
+	// 404, which is the correct answer for an API-only binary and the wrong
+	// expectation for a frontend test.
+	StaticFS fs.FS
 	// Install reports whether the request hostname still has an installed site.
 	//
 	// It is the only site aware endpoint mounted outside the resolver group: the

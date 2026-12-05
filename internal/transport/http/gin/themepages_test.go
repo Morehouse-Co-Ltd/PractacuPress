@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -123,6 +124,16 @@ const articlePageHTML = `<!doctype html><html><head><title>文章</title></head>
 <main><h1 data-pp-zone="title"></h1><div data-pp-zone="meta"></div><article data-pp-zone="content"></article></main>
 </body></html>`
 
+// spaIndexHTML is the frontend the fallback tests expect to answer. The
+// repository tracks no web build (only a placeholder), so CI has no embedded
+// frontend: a test that asserts the SPA answered has to wire this fixture
+// instead of passing locally against a machine that ran `npm run build`.
+const spaIndexHTML = `<!doctype html><html><body><div id="spa-root"></div></body></html>`
+
+func themeSpa() fstest.MapFS {
+	return fstest.MapFS{"index.html": &fstest.MapFile{Data: []byte(spaIndexHTML)}}
+}
+
 func themeFixture(t *testing.T, extraFile string) (*stubThemeStore, []byte, *stubThemeContent) {
 	t.Helper()
 	root := t.TempDir()
@@ -167,6 +178,7 @@ func themePagesRouter(t *testing.T, store *stubThemeStore, document []byte, cont
 	return testRouter(t, Dependencies{
 		Config:       config.Config{AppEnv: config.EnvTest},
 		SiteResolver: &stubSiteResolver{site: resolved},
+		StaticFS:     themeSpa(),
 		ThemePages: ThemePagesDependencies{
 			Themes:        store,
 			Customization: &stubCustomization{document: document},
@@ -246,7 +258,8 @@ func TestThemePageFallsBackWhenNoThemeMatches(t *testing.T) {
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, requestFor("/"))
 	require.Equal(t, http.StatusOK, response.Code)
-	require.NotContains(t, response.Body.String(), "pp-theme-boot", "the SPA must answer")
+	require.Contains(t, response.Body.String(), "spa-root", "the SPA must answer")
+	require.NotContains(t, response.Body.String(), "pp-theme-boot")
 }
 
 func TestThemePageSkipsMembersOnlySites(t *testing.T) {
@@ -287,6 +300,7 @@ func TestThemePageLetsMembersOnlyArticleFallBack(t *testing.T) {
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, requestFor("/hello"))
 	require.Equal(t, http.StatusOK, response.Code)
+	require.Contains(t, response.Body.String(), "spa-root", "the SPA must own the members-only article")
 	require.NotContains(t, response.Body.String(), "pp-theme-boot")
 }
 
