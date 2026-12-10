@@ -32,16 +32,16 @@ const fragment: Dictionary = {
   '已导入 Markdown': 'Markdown imported',
   '已导出 Markdown': 'Markdown exported',
   文件太大: 'File too large',
-  'Markdown 文件不应超过 2 MB。': 'Markdown files must be 2 MB or smaller.',
+  'Markdown 文件不应超过 8 MB。': 'Markdown files must be 8 MB or smaller.',
   '无法读取这个 Markdown 文件。': 'This Markdown file could not be read.',
   '内容还没有保存，记得保存草稿。': 'The content is not saved yet; remember to save the draft.',
   '标题不能为空。': 'The title cannot be empty.',
   '标题不能超过 200 个字符。': 'The title cannot be longer than 200 characters.',
   '摘要不能超过 500 个字符。': 'The summary cannot be longer than 500 characters.',
   '正文不能为空。': 'The body cannot be empty.',
-  '正文不能超过 200000 个字符。': 'The body cannot be longer than 200000 characters.',
-  '路径只能使用小写字母、数字和连字符，例如 hello-world。':
-    'The path can only use lowercase letters, digits, and hyphens, for example hello-world.',
+  '正文不能超过 {max} 个字符。': 'The body cannot be longer than {max} characters.',
+  '路径只能使用文字、数字和连字符，例如 hello-world 或 中文标题。':
+    'The path can only use letters, digits, and hyphens, for example hello-world or my-title.',
   '草稿已保存，但状态切换失败': 'The draft was saved, but the status change failed',
   '内容已保存，但状态切换失败': 'The content was saved, but the status change failed',
   内容已保存: 'Content saved',
@@ -72,9 +72,9 @@ const fragment: Dictionary = {
   创建: 'Created',
   安全策略: 'Security policy',
   '路径（slug）': 'Path (slug)',
-  '创建后仍可修改，但旧链接会失效。':
-    'It can still be changed after creation, but old links will stop working.',
-  留空自动生成: 'Leave empty to generate one',
+  '留空会自动使用文章名；支持中文、数字和连字符，修改后旧链接会失效。':
+    'Leave it empty to use the article title; Chinese characters, digits, and hyphens are supported. Old links stop working after a change.',
+  留空自动使用文章名: 'Leave empty to use the article title',
   '分类用于归档，标签用于跨分类关联主题。':
     'Categories group content; tags connect topics across categories.',
   管理: 'Manage',
@@ -226,6 +226,12 @@ const fragment: Dictionary = {
   '源码缩进两格（HTML / Markdown）': 'Indent two spaces in source (HTML / Markdown)',
   '打开插入指令（富文本）': 'Open the insert menu (rich text)',
   左侧编辑源码: 'Edit the source on the left',
+  快捷插入: 'Quick insert',
+  源码快捷插入: 'Source quick insert',
+  '源码框上方的快捷插入栏可以插入提示卡片、警告卡片、折叠文本、引用与代码块。':
+    'The quick insert bar above the source box inserts tip cards, warning cards, collapsible text, quotes and code blocks.',
+  '行号只做索引，不会进入复制的源码。':
+    'Line numbers are an index only and never become part of copied source.',
   实时预览: 'Live preview',
   '与服务端同一套清洗规则': 'Same sanitizer as the server',
   '在这里写 HTML；右侧会实时预览。': 'Write HTML here; the right side previews it live.',

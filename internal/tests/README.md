@@ -11,7 +11,7 @@ in `go.mod`, and fails when:
 - the workflow loses a trigger, job, timeout, cache or failure-log artifact;
 - an action is unpinned, unknown, or points at a branch instead of a tag/SHA;
 - the Go matrix stops covering Linux or Windows, or the web job drifts from the
-  Node version in `../../Dockerfile`;
+  Node version in `Dockerfile`;
 - the migration job loses its MySQL/PostgreSQL service containers or DSNs;
 - a Compose build context references a Dockerfile that does not exist;
 - the local `scripts/ci/verify.sh`, `scripts/verify.ps1` or `Makefile` targets
@@ -73,7 +73,7 @@ running API; the checks above stay network-free.
 
 What one run covers, in order:
 
-1. the eight-step install wizard (live mode, first admin, site rules) and a real
+1. the seven-step install wizard (live mode, first admin, site rules) and a real
    logout → password login round trip;
 2. creating a draft, saving it twice, publishing, and saving a post-publish
    revision (version history grows, status stays `published`);
@@ -158,12 +158,10 @@ required CI: it needs Chrome, while `ci.yml` stays fast. It uploads `.tmp/e2e/ar
 
 | Command | What it runs |
 | --- | --- |
-| `bash scripts/ci/verify.sh all` | Go build/vet/test, web typecheck/build/vitest, SQLite migration round trip + `practacu-press migrate` idempotency, workflow/Compose validation |
+| `bash scripts/ci/verify.sh all` | Go build/vet/test, web typecheck/build/vitest, SQLite migration round trip + `cmd/migrate` idempotency, workflow/Compose validation |
 | `powershell -ExecutionPolicy Bypass -File scripts\verify.ps1 -Task all` | the same on Windows |
 | `make verify` | the same on Linux/macOS through the Makefile |
 | `go test ./internal/tests/...` | only the checks in this directory |
 
 MySQL/PostgreSQL round trips are included automatically when
 `PP_TEST_MYSQL_DSN` / `PP_TEST_POSTGRES_DSN` are exported.
-
-

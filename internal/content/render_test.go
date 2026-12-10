@@ -2,10 +2,12 @@ package content
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
+	securitygo "github.com/practacu/practacu-press/internal/security"
 	"github.com/practacu/practacu-press/internal/site"
 )
 
@@ -41,6 +43,49 @@ func TestMarkdownIsConvertedBeforeSanitization(t *testing.T) {
 	require.Contains(t, sanitizer.lastSource, "<h1")
 }
 
+func TestMaximumLengthMarkdownCanBeSanitizedAfterRendering(t *testing.T) {
+	source := strings.Repeat("长", MaxSourceLength)
+	rendered, err := renderMarkdown(source)
+	require.NoError(t, err)
+
+	_, err = securitygo.Sanitize("html", rendered)
+	require.NoError(t, err)
+}
+
+type localPolicySanitizer struct{}
+
+func (localPolicySanitizer) Sanitize(
+	_ context.Context,
+	format SourceFormat,
+	source string,
+) (Sanitized, error) {
+	result, err := securitygo.Sanitize(string(format), source)
+	if err != nil {
+		return Sanitized{}, err
+	}
+	return Sanitized{
+		HTML:          result.HTML,
+		PolicyVersion: result.PolicyVersion,
+		Violations:    result.Violations,
+	}, nil
+}
+
+func TestMaximumLengthMarkdownCanBePublished(t *testing.T) {
+	service := newService(t, newFakeRepo(), localPolicySanitizer{}, site.PublishModeOpen)
+	author := actor("author", site.RoleMember)
+	item, err := service.CreateDraft(context.Background(), author, KindArticle, DraftInput{
+		Title:        "Maximum length",
+		SourceFormat: FormatMarkdown,
+		SourceBody:   strings.Repeat("长", MaxSourceLength),
+	})
+	require.NoError(t, err)
+	require.Equal(t, StatusDraft, item.Status)
+
+	published, err := service.Apply(context.Background(), author, item.ID, ActionPublish, "")
+	require.NoError(t, err)
+	require.Equal(t, StatusPublished, published.Status)
+}
+
 // TestDiagramFenceSurvivesMarkdownRendering pins the article-diagram storage contract:
 // charts are drawn on the client from the JSON spec, so the server only has to preserve
 // a <pre><code class="language-pp-diagram"> fence — all three parts are in the
@@ -52,6 +97,17 @@ func TestDiagramFenceSurvivesMarkdownRendering(t *testing.T) {
 	require.Contains(t, out, `<pre><code class="language-pp-diagram">`)
 	require.Contains(t, out, "&quot;type&quot;")
 	require.Contains(t, out, "</code></pre>")
+}
+
+func TestRawCollapsibleSurvivesMarkdownRendering(t *testing.T) {
+	// The editor writes collapsible blocks as raw HTML inside Markdown. goldmark
+	// must pass them through (WithUnsafe) so the sanitizer can decide what stays.
+	source := "<details class=\"pp-collapse\" open><summary>更多说明</summary><p>正文</p></details>\n"
+	out, err := renderMarkdown(source)
+	require.NoError(t, err)
+	require.Contains(t, out, "<details")
+	require.Contains(t, out, "<summary>更多说明</summary>")
+	require.Contains(t, out, "open")
 }
 
 func TestHTMLAndPlainArePassedThrough(t *testing.T) {

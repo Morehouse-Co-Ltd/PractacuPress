@@ -425,3 +425,24 @@ type failingRepo struct{ *memoryRepo }
 func (r *failingRepo) ListWords(context.Context, string) ([]SensitiveWord, error) {
 	return nil, errors.New("db down")
 }
+
+// TestWriteAuthorizesTheManageSiteCapability mirrors the taxonomy rule for the
+// safety service: the capability, not the role alone, decides.
+func TestWriteAuthorizesTheManageSiteCapability(t *testing.T) {
+	service, _, _, _ := testService(t)
+	ctx := context.Background()
+
+	granted := Actor{
+		UserID: "user_member", SiteID: "site_1", Role: site.RoleMember,
+		Permissions: site.PermissionSet{site.CapabilityManageSite: true},
+	}
+	_, err := service.CreateWord(ctx, granted, "site_1", WordInput{Word: "capword", Mode: ModeReplace})
+	require.NoError(t, err)
+
+	revoked := Actor{
+		UserID: "user_admin", SiteID: "site_1", Role: site.RoleSiteAdmin,
+		Permissions: site.PermissionSet{site.CapabilityViewLog: true},
+	}
+	_, err = service.CreateWord(ctx, revoked, "site_1", WordInput{Word: "another", Mode: ModeReplace})
+	require.ErrorIs(t, err, ErrPermissionDenied)
+}

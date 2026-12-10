@@ -37,6 +37,8 @@ import type {
   ExtensionSummary,
   FollowEntry,
   ImportConflictStrategy,
+  InstalledTheme,
+  ThemeInspection,
   InteractionEntry,
   LocalCaptchaAnswer,
   LocalCaptchaChallenge,
@@ -72,10 +74,10 @@ import type {
   ProbeResult,
   ProfileInput,
   PublicProfile,
-  QueueStatus,
   ReadingHistoryEntry,
   RedirectRule,
   ResolveResult,
+  RestoreBackupResult,
   Role,
   SafetyPolicy,
   SafetyRateLimit,
@@ -88,6 +90,8 @@ import type {
   SiteDomainVerificationResult,
   SiteImportReport,
   SiteIPRule,
+  StorageApplyRequest,
+  StorageStatus,
   Subscriber,
   SystemLogEntry,
   SystemMetrics,
@@ -146,14 +150,14 @@ export type {
   PhoneCodeResult,
   PhonePolicy,
   PreviewGrant,
-  QueueEventItem,
-  QueueStatus,
   RedirectRule,
   RedirectSource,
   RedirectStatusCode,
   ResolveKind,
   ResolveResult,
   SiteActivityItem,
+  StorageApplyRequest,
+  StorageStatus,
   Subscriber,
   SubscriberStatus,
   SystemLogEntry,
@@ -171,6 +175,8 @@ export interface Backend {
     password: string;
     display_name: string;
     captcha_token?: string;
+    /** 用户已确认使用弱密码。 */
+    confirm_weak_password?: boolean;
   }): Promise<Session>;
   /**
    * 密码登录。开启了两步验证的账户不会直接拿到会话，而是返回第二步挑战
@@ -230,7 +236,12 @@ export interface Backend {
   /** 请求重置链接。无论邮箱是否存在，返回都一样。 */
   requestPasswordReset(email: string, captchaToken?: string): Promise<PasswordResetTicket>;
   /** 用链接里的令牌设置新密码。 */
-  resetPassword(input: { token: string; password: string }): Promise<void>;
+  resetPassword(input: {
+    token: string;
+    password: string;
+    /** 用户已确认使用弱密码。 */
+    confirm_weak_password?: boolean;
+  }): Promise<void>;
   /**
    * 人机验证的真实状态：表单据此决定是否渲染组件，设置页据此显示服务端状态。
    *
@@ -691,6 +702,8 @@ export interface Backend {
   /** 实例备份：只有真实后端实现，且服务端要求平台管理员。 */
   createBackup?(): Promise<BackupArtifact>;
   backups?(): Promise<BackupArtifact[]>;
+  /** 用已保存的备份在线覆盖本机 SQLite 数据库；需要平台管理员 + 二次验证。 */
+  restoreBackup?(backupID: string): Promise<RestoreBackupResult>;
   downloadBackup?(id: string): Promise<{ blob: Blob; filename: string }>;
   /** 全站内容导出；演示后端没有真实文件可导。 */
   exportSite?(
@@ -717,15 +730,25 @@ export interface Backend {
    */
   effectiveConfig(): Promise<EffectiveConfig>;
   /**
+   * 运行期储存状态（可选，Beta 1.2）。
+   *
+   * 旧后端没有 `/system/storage`，页面据此退回 `effectiveConfig()`；演示后端有
+   * 一份内存实现，但不落盘、也不会真的切换存储。响应里不含任何密钥。
+   */
+  storageStatus?(): Promise<StorageStatus>;
+  /**
+   * 立即应用储存设置（可选，仅平台管理员）。
+   *
+   * 返回应用后的状态；服务端拒绝时抛 `ApiError`（problem JSON）。不支持的后端
+   * 只保留本地保存，页面不显示「立即应用」。
+   */
+  applyStorage?(request: StorageApplyRequest): Promise<StorageStatus>;
+  /**
    * 请求日志查看器（Beta 1.2，契约 K 节）：服务端环形缓冲的最近请求元数据。
    */
   systemLogs(
     query?: { limit?: number; status?: number; path?: string; method?: string },
   ): Promise<SystemLogEntry[]>;
-  /** 队列监控（契约 K 节）：outbox 积压、最近事件与邮件发送队列。 */
-  systemQueue(): Promise<QueueStatus>;
-  /** 重试 outbox 投递；`eventIds` 为空表示重试最近 50 条失败事件。 */
-  retryQueue(eventIds?: string[]): Promise<{ retried: number }>;
   /** 自动备份计划（契约 L 节，平台管理员）。 */
   backupSchedule(): Promise<BackupSchedule>;
   /**
@@ -742,6 +765,19 @@ export interface Backend {
   setExtensionEnabled?(id: string, enabled: boolean): Promise<ExtensionSummary>;
   /** 删除已安装的扩展包。 */
   deleteExtension?(id: string): Promise<void>;
+  /**
+   * 文件主题：服务器 `<data>/themes` 下的主题包。
+   *
+   * 全部可选：演示模式没有服务器主题目录，页面据此显示「演示模式没有文件主题」。
+   * 导入 / 删除需要平台管理员；目录读取是公开的。
+   */
+  listThemes?(): Promise<InstalledTheme[]>;
+  getTheme?(id: string): Promise<InstalledTheme | null>;
+  importTheme?(file: File): Promise<InstalledTheme>;
+  deleteTheme?(id: string): Promise<void>;
+  downloadTheme?(id: string): Promise<{ blob: Blob; filename: string }>;
+  /** 读取当前主题某一页的可编排结构。 */
+  inspectThemePage?(siteId: string, page: string): Promise<ThemeInspection>;
 }
 
 export function loadConfig(): WebConfig | null {
@@ -790,7 +826,7 @@ export interface ProbeSetupStatusOptions {
 /**
  * 读取服务端公开的安装状态。
  *
- * `base` 为空时按同源相对地址请求（开发代理与启动器都走同源）。网络错误、非 2xx、
+ * `base` 为空时按同源相对地址请求（开发代理与静态服务都走同源）。网络错误、非 2xx、
  * 响应不是对象一律返回 null：安装校验与匿名访客引导各自决定回退策略（前者保留
  * 本地配置，后者回退安装引导）。
  */

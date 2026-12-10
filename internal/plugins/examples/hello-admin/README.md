@@ -31,4 +31,4 @@ hello-admin/
 - 页面用 `ctx.admin.registerPage(...)` 注册；`path` 会成为 `/admin/ext/<path>`，
   `group: 'extensions'` 表示放在「扩展页面」导航组（`'overview'` 会排在仪表盘下方）。
 - 前端扩展与页面同源、拥有页面权限：只安装可信来源的扩展。详见
-  [`docs/extensions/06-install-and-package.md`](../../../docs/extensions/06-install-and-package.md)。
+  [`扩展开发与安装`](../../../../.github/readme/md/extensions/README.md)。

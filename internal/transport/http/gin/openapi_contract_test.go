@@ -41,8 +41,10 @@ import (
 	"github.com/practacu/practacu-press/internal/redirect"
 	"github.com/practacu/practacu-press/internal/safety"
 	"github.com/practacu/practacu-press/internal/site"
+	"github.com/practacu/practacu-press/internal/storageadmin"
 	"github.com/practacu/practacu-press/internal/system"
 	"github.com/practacu/practacu-press/internal/taxonomy"
+	"github.com/practacu/practacu-press/internal/themes"
 	ginrouter "github.com/practacu/practacu-press/internal/transport/http/gin"
 	"github.com/practacu/practacu-press/internal/transport/ws"
 )
@@ -126,9 +128,14 @@ type routeKey struct {
 }
 
 // buildRouter mounts every handler. The services are nil on purpose: mounting only
-// registers routes, so no database or security service is needed to inspect them.
+// registers routes, so no database or handler dependencies are needed to inspect them.
 func buildRouter() *gin.Engine {
 	gin.SetMode(gin.TestMode)
+
+	themeBackend, err := themes.NewBackend(nil)
+	if err != nil {
+		panic(err)
+	}
 
 	return ginrouter.New(ginrouter.Dependencies{
 		Config:       config.Config{AppEnv: config.EnvTest},
@@ -163,6 +170,10 @@ func buildRouter() *gin.Engine {
 		// Extension administration is documented, so the contract router mounts the
 		// routes with an inert service. No request reaches it here either.
 		Extensions: extensions.NewHandler(contractExtensionsService{}, extensions.HandlerConfig{}),
+		// File based themes are documented, so the partial router mounts the
+		// catalogue and package routes with an inert service.
+		Themes:       themes.NewHandler(contractThemesService{}, themes.HandlerConfig{}),
+		ThemeBackend: themeBackend,
 		// The root syndication routes are part of the contract, so the partial router
 		// this test inspects has to mount them. The readers are inert stubs: no request
 		// reaches them here.
@@ -175,7 +186,10 @@ func buildRouter() *gin.Engine {
 		Redirect:       redirect.NewHandler(nil, redirect.HandlerConfig{}),
 		Ops:            system.NewOpsHandler(nil, nil, system.OpsHandlerConfig{}),
 		BackupSchedule: backup.NewScheduleHandler(nil, backup.ScheduleHandlerConfig{}),
-		Newsletter:     newsletter.NewHandler(nil, newsletter.HandlerConfig{}),
+		// Runtime storage is documented, so the partial router mounts both routes with
+		// a nil manager (they answer 500, no request reaches them here).
+		StorageAdmin: storageadmin.NewHandler(nil, storageadmin.HandlerConfig{}),
+		Newsletter:   newsletter.NewHandler(nil, newsletter.HandlerConfig{}),
 	})
 }
 
@@ -222,6 +236,32 @@ func (contractExtensionsService) SetEnabled(string, bool) (extensions.Extension,
 
 func (contractExtensionsService) Remove(string) error { return nil }
 
+// contractThemesService mounts the theme routes without a package directory: the
+// contract test only inspects the route set.
+type contractThemesService struct{}
+
+func (contractThemesService) List() []themes.CatalogTheme { return nil }
+
+func (contractThemesService) Catalog(string) (themes.CatalogTheme, bool) {
+	return themes.CatalogTheme{}, false
+}
+
+func (contractThemesService) Get(string) (themes.InstalledTheme, bool) {
+	return themes.InstalledTheme{}, false
+}
+
+func (contractThemesService) ReadFile(string, string) ([]byte, error) {
+	return nil, themes.ErrNotFound
+}
+
+func (contractThemesService) Import(io.Reader, int64) (themes.CatalogTheme, error) {
+	return themes.CatalogTheme{}, nil
+}
+
+func (contractThemesService) Remove(string) error { return nil }
+
+func (contractThemesService) WriteArchive(io.Writer, string) error { return nil }
+
 // registeredRoutes returns the routes the router actually serves.
 func registeredRoutes(engine *gin.Engine) map[routeKey]struct{} {
 	routes := make(map[routeKey]struct{})
@@ -246,7 +286,7 @@ func documentedRoutes(doc document) map[routeKey]struct{} {
 }
 
 // ginParam matches a gin path parameter, for example ":contentID".
-var ginParam = regexp.MustCompile(`:([A-Za-z_][A-Za-z0-9_]*)`)
+var ginParam = regexp.MustCompile(`[:*]([A-Za-z_][A-Za-z0-9_]*)`)
 
 // normalizeGinPath rewrites gin's ":param" syntax into the OpenAPI "{param}" form so
 // the two route sets are comparable.

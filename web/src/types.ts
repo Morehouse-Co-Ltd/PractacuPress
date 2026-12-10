@@ -78,6 +78,8 @@ export interface ProfileInput {
 export interface ChangePasswordInput {
   current_password: string;
   new_password: string;
+  /** 用户已在弱密码弹窗中确认继续使用当前弱密码。 */
+  confirm_weak_password?: boolean;
 }
 
 export interface Session {
@@ -201,6 +203,7 @@ export interface Site {
   slug: string;
   name: string;
   domain: string;
+  created_at?: string;
   visibility_mode: VisibilityMode;
   publish_mode: PublishMode;
   disabled: boolean;
@@ -250,6 +253,8 @@ export interface CreateSiteOwnerInput {
   email: string;
   display_name: string;
   password: string;
+  /** 用户已在弱密码弹窗中确认继续使用当前弱密码。 */
+  confirm_weak_password?: boolean;
 }
 
 /** 新建站点。主域名必填，创建后仍需完成 TXT 归属验证。 */
@@ -549,6 +554,8 @@ export interface NewMemberInput {
   email: string;
   display_name: string;
   password: string;
+  /** 管理员已在弱密码弹窗中确认继续使用当前弱密码。 */
+  confirm_weak_password?: boolean;
   /** 个人博客忽略该字段：所有账户都是最高管理员。 */
   role?: Role;
 }
@@ -1234,7 +1241,7 @@ export interface ThemePreviewBlock {
  * 主题作者自己写的预览画面。
  *
  * 主题可以只声明标题与副标题，也可以加导航、内容块与配色覆盖；缺省字段由渲染器
- * 按主题令牌与版式补齐。字段级限制见 `docs/themes/06-preview.md`。
+ * 按主题令牌与版式补齐。字段级限制见 `docs/themes/03-theme-json.md`。
  */
 export interface ThemePreviewSpec {
   /** 预览顶栏的品牌字，缺省用主题名。 */
@@ -1263,8 +1270,31 @@ export interface SiteTheme {
   id: string;
   name: string;
   note: string;
-  variant: LayoutVariant;
-  theme: ThemeSettings;
+  /**
+   * 文件主题的主配色（theme.json 的 `primary_color`）。
+   *
+   * 只在没有完整 `theme` 令牌时生效：切到这套主题只换强调色，其余配色保持站点当前值。
+   * 旧版内置/自定义主题没有这个字段。
+   */
+  primaryColor?: string;
+  /**
+   * 版式变体。空白主题不写这个字段，渲染时回落到内置「原版」的单栏版式。
+   * 内置主题与导入/另存的主题始终带完整值。
+   */
+  variant?: LayoutVariant;
+  /**
+   * 主题令牌。空白主题不写这个字段，渲染时回落到内置「原版」主题的组件样式；
+   * 读取时不要用默认值把它填满，否则「未设置」会被伪装成一套显式配置。
+   */
+  theme?: ThemeSettings;
+  /**
+   * 主题自带的首页 / 文章页编排，是这套主题的「原始定义」。
+   *
+   * 用户之后的编辑另存于 `customization.theme_layouts[themeId]`；恢复主题默认时
+   * 清掉覆盖即可回到这里。内置主题有自己的默认编排，导入主题来自主题包，
+   * 另存主题来自保存时的快照。
+   */
+  layout?: ThemeLayoutEntry;
   /** 主题制作者声明的外观功能；缺省时按内置全集处理。 */
   appearance?: ThemeAppearance;
   /** 主题作者自己写的预览；缺省时按版式画一张通用预览。 */
@@ -1276,6 +1306,18 @@ export interface SiteTheme {
    * 主题放弃内置的配色/排版微调，用自己的设置接口取代那部分界面。
    */
   settings?: ThemeSettingsSchema;
+}
+
+/**
+ * 一套主题自己的页面编排。
+ *
+ * 首页与文章页跟着主题走：切换主题时整套切换，切回来能恢复；自定义页面、导航与
+ * 页脚仍然是站点级的。字段缺失表示「这套主题没有自己的编排，沿用站点级旧值」，
+ * 显式的 `{ blocks: [] }` 才是「空白画布」。
+ */
+export interface ThemeLayoutEntry {
+  home?: ScreenLayout;
+  article?: ScreenLayout;
 }
 
 /** 主题自定义设置里的一个字段。 */
@@ -1304,6 +1346,131 @@ export interface ThemeSettingsSchema {
   tabs: ThemeSettingTab[];
   /** true 时主题放弃默认的主题设置界面，使用这里声明的字段。 */
   replace_default: boolean;
+}
+
+/**
+ * 一套安装在服务器上的文件主题（theme.json schema 3）。
+ *
+ * 主题包保存在 `<data>/themes/<id>/`，数据库里只有站点选择的 id、设置值与页面覆盖。
+ * `capabilities` 是服务端按实际文件算出来的能力：声明了但文件缺失的可选页面会回退到
+ * 默认 React 架构，而不是让整站报错。
+ */
+export interface ThemeCapabilities {
+  home: boolean;
+  article: boolean;
+  article_edit: boolean;
+  page_templates?: string[];
+  extra_pages?: ThemeExtraPage[];
+  components: boolean;
+  admin_pages: boolean;
+  backend: boolean;
+}
+
+export interface ThemeExtraPage {
+  id: string;
+  path?: string;
+  prefix?: string;
+  file?: string;
+  dir?: string;
+  title?: string;
+}
+
+/** 主题声明的可添加组件。 */
+export interface ThemeComponentDefinition {
+  id: string;
+  name: string;
+  description?: string;
+  group?: string;
+  file: string;
+  schema?: ThemeSettingField[];
+}
+
+/** 主题注册到后台的一个页面。 */
+export interface ThemeAdminPageDefinition {
+  id: string;
+  label: string;
+  file: string;
+  icon?: string;
+  order?: number;
+}
+
+/** 主题 Go/WASM 后端声明（路由由宿主持有，前端只展示与服务端调用）。 */
+export interface ThemeBackendDefinition {
+  entry?: string;
+  timeout_ms?: number;
+  max_memory_mb?: number;
+  routes?: { method: string; path: string; auth: 'public' | 'member' | 'admin' }[];
+}
+
+export interface InstalledTheme {
+  id: string;
+  name: string;
+  description: string;
+  primary_color: string;
+  version?: string;
+  author?: string;
+  homepage?: string;
+  license?: string;
+  schema: number;
+  installed_at?: string;
+  checksum?: string;
+  source: 'disk';
+  state: 'installed' | 'failed';
+  last_error?: string;
+  variant?: LayoutVariant;
+  tokens?: Partial<ThemeSettings>;
+  preview?: ThemePreviewSpec;
+  settings?: ThemeSettingTab[];
+  components?: ThemeComponentDefinition[];
+  admin_pages?: ThemeAdminPageDefinition[];
+  backend?: ThemeBackendDefinition;
+  /** 后台页的静态目录前缀（服务端计算），例如 /themes/aurora/assets/admin_page。 */
+  admin_page_base?: string;
+  capabilities: ThemeCapabilities;
+}
+
+/** 页面编排对 HTML 主题的一次修改。 */
+export type ThemeEditOp =
+  | { op: 'set_text'; target: string; value: string }
+  | { op: 'set_attr'; target: string; attr: string; value: string }
+  | { op: 'set_image'; target: string; value: string; alt?: string }
+  | { op: 'hide'; target: string; hidden?: boolean }
+  | { op: 'move'; target: string; before?: string; after?: string }
+  | { op: 'insert_component'; component: string; zone?: string; index?: number };
+
+export interface ThemeEditDocument {
+  version: number;
+  ops: ThemeEditOp[];
+}
+
+/** 服务端对一页 HTML 主题的组件识别结果。 */
+export interface InspectedField {
+  key: string;
+  label: string;
+  type: 'text' | 'textarea' | 'url' | 'image' | 'boolean' | string;
+  value: string;
+  target: string;
+  attr?: string;
+}
+
+export interface InspectedComponent {
+  id: string;
+  name: string;
+  target: string;
+  fields: InspectedField[];
+  children?: InspectedComponent[];
+}
+
+export interface ThemeInspection {
+  theme: string;
+  page: string;
+  supported: boolean;
+  /** no_theme / no_html_page / no_components / parse_failed */
+  reason?: string;
+  components: InspectedComponent[];
+  zones?: string[];
+  page_bytes?: number;
+  source_hash?: string;
 }
 
 export type ExtensionId =
@@ -1444,6 +1611,12 @@ export interface SitePage {
   updated_at: string;
   /** 页面模板（关于页 Bento / 友链墙 / 时间线 / 空白）。 */
   template?: string;
+  /**
+   * 文件主题的页面模板 id（`page/<id>.html`）。
+   *
+   * 非空表示这个页面由主题渲染而不是块编排；页面内容通过 `theme_edits` 按页覆盖。
+   */
+  theme_template?: string;
   /** 页面内容的组件编排；页面内容全部来自这里。 */
   layout?: ScreenLayout;
 }
@@ -2115,6 +2288,13 @@ export interface SiteCustomization {
   active_theme?: string;
   /** 导入或另存的自定义大主题。 */
   themes?: SiteTheme[];
+  /**
+   * 按主题 id 保存的首页 / 文章页编排。
+   *
+   * 读取时会把当前主题的条目投影到 `home` / `article`；没有条目的主题沿用站点级
+   * 旧值（兼容 Beta 1.2 之前的设计文档，不需要迁移）。
+   */
+  theme_layouts?: Record<string, ThemeLayoutEntry>;
   /** 首页组件编排。空数组表示按布局变体使用默认编排。 */
   home: ScreenLayout;
   /** 文章详情页附加区块编排；在文章正文之后、评论区之前渲染。 */
@@ -2139,6 +2319,14 @@ export interface SiteCustomization {
    * 跟着站点设计一起同步到服务端。
    */
   theme_settings?: Record<string, Record<string, Record<string, string | number | boolean>>>;
+  /**
+   * HTML 主题的页面编排覆盖：`theme_edits[themeId][pageKey] = { version, ops }`。
+   *
+   * 页面 key 与主题清单的页面注册同构：`home`、`article`、`article_edit`、
+   * `page:<pageID>`、`template:<templateID>`、`extra:<extraID>`。它是站点数据，
+   * 跟着设计文档同步，不写进主题包。
+   */
+  theme_edits?: Record<string, Record<string, ThemeEditDocument>>;
   /** 评论开关、先审后发与评论须知。 */
   comments: CommentSettings;
   /** 分类与标签；当前契约没有分类端点，因此与外观一起保存在本地配置。 */
@@ -2204,11 +2392,35 @@ export interface SeoSettings {
   canonical_base: string;
   /** 发布者名称，写入结构化数据。 */
   publisher: string;
+  permalinks: PermalinkSettings;
   verification: {
     google: string;
     baidu: string;
     bing: string;
   };
+}
+
+export type PermalinkStructure =
+  | 'legacy'
+  | 'date_name'
+  | 'month_name'
+  | 'numeric'
+  | 'post_name'
+  | 'custom';
+
+export interface PermalinkSettings {
+  article_structure: PermalinkStructure;
+  article_custom: string;
+  article_aliases?: PermalinkPattern[];
+  posts_follow_articles: boolean;
+  post_structure: PermalinkStructure;
+  post_custom: string;
+  post_aliases?: PermalinkPattern[];
+}
+
+export interface PermalinkPattern {
+  structure: PermalinkStructure;
+  custom?: string;
 }
 
 /**
@@ -2387,9 +2599,10 @@ export interface StorageScopeAllocation {
 /**
  * 一套命名的储存策略。
  *
- * 浏览器只能记录部署意图：真正用到哪种存储由 API 进程启动时的 `STORAGE_*`
- * 环境变量决定。后台把「策略 + 用途分配」翻译成可直接粘贴的 `.env` 片段，
- * 切换后需要重启 API，已有文件不会自动搬家。云对象存储兼容任何 S3 实现
+ * 平台管理员在后台保存后会立即应用：API 把设置写进 `data/storage-settings.json`
+ * 并马上换用，无需重启；这个文件优先于 `.env` 里的 `STORAGE_*` 变量。没有运行期
+ * 应用权限（或旧后端）时，后台仍能把「策略 + 用途分配」翻译成可粘贴的 `.env`
+ * 片段，但需要部署方自己重启。已有文件不会自动搬家。云对象存储兼容任何 S3 实现
  * （AWS S3、MinIO、阿里云 OSS、腾讯云 COS 等）；公开读权限与防盗链由桶策略
  * 或 CDN 决定。
  */
@@ -2411,8 +2624,9 @@ export interface StorageStrategy {
   /** 区域；SDK 对 MinIO 也要求一个值，留空时按 us-east-1 处理。 */
   s3_region: string;
   /**
-   * 访问密钥 ID。可以保存在本地安装配置里；密钥（secret）不保存，
-   * 只存在于页面的组件状态，用于生成 `.env` 片段。
+   * 访问密钥 ID。可以保存在本地安装配置里，也会随「立即应用」请求提交；
+   * 密钥（secret）不保存：只存在于页面的组件状态，用于一次应用请求或生成
+   * `.env` 片段，应用成功后立即清空，也不会回显。
    */
   s3_access_key: string;
   /**
@@ -2441,8 +2655,114 @@ export interface StorageSettings {
   scopes: Record<StorageScope, string>;
   /** 每个用途的完整分配；旧配置缺省时由 `scopes` 迁移成单策略。 */
   allocations?: Record<StorageScope, StorageScopeAllocation>;
-  /** 仅前端提示：期望的单文件上限（MB）。真正的上限由 API 与安全服务决定。 */
-  max_upload_mb: number;
+  /** 单个用户的媒体总量上限（字节）；0 表示不限。 */
+  media_user_quota_bytes: number;
+  /** 单个用户单次文章可引用的媒体总量（字节）；0 表示不限。 */
+  media_user_article_bytes: number;
+  /** 单个用户单次媒体上传上限（字节）；0 表示不限。 */
+  media_user_upload_bytes: number;
+  /** 正文输入与发布的 Unicode 字符上限，由 API 实时执行。 */
+  max_content_chars: number;
+}
+
+/**
+ * 服务端返回的一套策略的运行时状态（`GET /system/storage`）。
+ *
+ * 只说明「有没有保存 Access Key / 密钥」，永远不回传密钥值本身；页面上的密钥
+ * 输入框只存在于组件状态里。
+ */
+export interface StorageRuntimeStrategy {
+  id: string;
+  name: string;
+  driver: StorageDriver;
+  local_dir: string;
+  s3_bucket: string;
+  s3_prefix: string;
+  s3_endpoint: string;
+  s3_region: string;
+  has_access_key: boolean;
+  has_secret: boolean;
+}
+
+/**
+ * 服务端某个用途里的一套策略分配。
+ *
+ * `used_bytes` 是服务端统计到的已用容量（页面只展示，不参与判断）；
+ * `current` 标记当前写入实际落在这套策略上（写满后会按 `overflow` 移动）。
+ */
+export interface StorageRuntimeAllocationEntry {
+  strategy_id: string;
+  quota_gb: number;
+  used_bytes: number;
+  current: boolean;
+}
+
+/** 服务端某个用途的完整分配：模式、写入顺序与服务端实测用量。 */
+export interface StorageRuntimeAllocation {
+  mode: StorageAllocationMode;
+  entries: StorageRuntimeAllocationEntry[];
+  overflow: StorageOverflowPolicy;
+}
+
+/**
+ * `GET /system/storage` 的响应。
+ *
+ * `live` 表示后台保存的策略是否已经在当前 API 进程里生效；`source` 说明生效值
+ * 来自运行期保存（`saved`，优先于 `.env`）还是部署环境变量（`env`）。旧后端
+ * 不返回这个端点，页面会退回 `/system/effective-config`。响应里没有任何密钥。
+ */
+export interface StorageStatus {
+  live: boolean;
+  source: 'env' | 'saved';
+  /** 最近一次把后台设置应用到进程的时间（RFC 3339）；`env` 来源时为 null。 */
+  updated_at?: string | null;
+  /** 正文 Unicode 字符上限；旧后端可能不返回。 */
+  max_content_chars?: number;
+  /** 单个用户媒体总量上限（字节）；0 表示不限；旧后端可能不返回。 */
+  media_user_quota_bytes?: number;
+  /** 单个用户单次文章媒体额度上限（字节）；0 表示不限。 */
+  media_user_article_bytes?: number;
+  /** 单个用户单次媒体上传上限（字节）；0 表示不限。 */
+  media_user_upload_bytes?: number;
+  /** 被最多用途使用的那套策略 id（部署片段里的全局策略）。 */
+  global_strategy_id: string;
+  strategies: StorageRuntimeStrategy[];
+  scopes: Record<string, string>;
+  /** 每个用途的服务端分配与实测用量；旧后端缺省。 */
+  allocations?: Record<string, StorageRuntimeAllocation>;
+  /** 当前进程实际生效的位置：`global` 一行 + 四个用途各一行。 */
+  effective: EffectiveStorageScope[];
+}
+
+/** 应用储存设置时提交的一套策略；`s3_secret_key` 只在本次输入了新密钥时出现。 */
+export interface StorageApplyStrategy {
+  id: string;
+  name: string;
+  driver: StorageDriver;
+  local_dir: string;
+  s3_bucket: string;
+  s3_prefix: string;
+  s3_endpoint: string;
+  s3_region: string;
+  s3_access_key: string;
+  s3_secret_key?: string;
+}
+
+/**
+ * `PUT /system/storage` 的请求体（平台管理员）。
+ *
+ * `allocations` 必须包含全部四个用途：服务端按它执行容量切换，配额、顺序与
+ * `overflow` 都在写入时真正生效，不再只是页面上的计划。
+ */
+export interface StorageApplyRequest {
+  max_content_chars: number;
+  media_user_quota_bytes: number;
+  media_user_article_bytes: number;
+  media_user_upload_bytes: number;
+  global_strategy_id: string;
+  strategies: StorageApplyStrategy[];
+  scopes: Record<string, string>;
+  allocations: Record<StorageScope, StorageScopeAllocation>;
 }
 
 export type LoadingPreset =
@@ -2564,14 +2884,19 @@ export type SiteUpdateStyle = 'stable' | 'beta' | 'local';
 /**
  * 版本清单（仓库里的 `web/public/version.json`）。
  *
- * 四个核心字段：标题、说明、版本号与发布渠道。前端与服务端用同一套规则解析它，
- * 任何一项缺失或非法都按「清单无效」处理，不会当成新版本。
+ * 新清单写 `version`、`channel` 与整数 `version_code`；`style` 只为读取旧清单保留。
+ * `version_code` 是比较的唯一依据；任何字段与版本号不自洽都按「清单无效」处理。
  */
 export interface SiteUpdateManifest {
   title: string;
   describe: string;
   version: string;
-  style: SiteUpdateStyle;
+  /** 新清单必填；旧清单缺失时由版本号推断。 */
+  channel?: SiteUpdateChannel;
+  /** 新清单必填；旧清单缺失时由版本号计算。 */
+  version_code?: number;
+  /** @deprecated 仅用于读取旧清单与现有页面展示。 */
+  style?: SiteUpdateStyle;
 }
 
 /**
@@ -2612,6 +2937,19 @@ export interface BackupArtifact {
   driver: string;
   dialect: string;
   includes_media: boolean;
+  warnings?: string[];
+}
+
+/** 数据与备份：页面内在线恢复的结果。 */
+export interface RestoreBackupResult {
+  safety_backup_id: string;
+  database_path: string;
+  media_files: number;
+  sites: number;
+  users: number;
+  content: number;
+  schema_version: string;
+  migrated: boolean;
   warnings?: string[];
 }
 
@@ -2710,6 +3048,10 @@ export interface SystemMetrics {
     cpu_percent: number;
     memory_bytes: number;
     storage: SystemStorageFootprint;
+    /** 本次 API 进程启动至今的秒数；旧后端没有这个字段。 */
+    uptime_seconds?: number;
+    /** 跨启停累计的软件运行秒数（含本次会话）；旧后端没有这个字段。 */
+    total_uptime_seconds?: number;
   };
   others: {
     cpu_percent: number;
@@ -2737,23 +3079,6 @@ export interface SystemLogEntry {
   duration_ms: number;
   site_id: string;
   user_id: string;
-}
-
-/** 队列最近一条事件。 */
-export interface QueueEventItem {
-  event_id: string;
-  event_type: string;
-  status: 'pending' | 'published' | 'failed';
-  attempts: number;
-  last_error: string;
-  occurred_at: string;
-}
-
-/** 队列监控（`GET /system/queue`）：outbox 积压、最近事件与邮件发送队列。 */
-export interface QueueStatus {
-  outbox: { pending: number; failed: number; oldest_age_seconds: number };
-  recent: QueueEventItem[];
-  mail: { queued: number; failed: number };
 }
 
 /** 自动备份产物（`GET /system/backup-schedule` 的 `artifacts`）。 */
@@ -3014,9 +3339,9 @@ export interface ExtensionSummary {
 /**
  * 服务端「真实生效」的部署配置快照（Beta 1.2）。
  *
- * 后台的储存策略与访问/域名页面记录的是部署意图，真正生效的是 API 进程启动时读到的
- * 环境变量。这个结构让页面能同时显示「计划值」与「生效值」，用户不会再以为改了设置
- * 就立刻生效。任何密钥都不在这里出现。
+ * 对访问/域名这类只能部署时决定的配置，生效值来自 API 进程启动时读到的环境变量；
+ * 储存策略则可能来自运行期保存并立即应用的值（`storage_source`）。这个结构让页面
+ * 能同时显示「计划值」与「生效值」。任何密钥都不在这里出现。
  */
 export interface EffectiveStorageScope {
   /** `global` 或四个用途之一。 */
@@ -3035,5 +3360,15 @@ export interface EffectiveConfig {
   mail: { configured: boolean; encryption?: string; from?: string };
   /** 进程内的生效值与站点配置里的计划值不一致时为 true。 */
   restart_required: boolean;
+  /**
+   * 储存设置是否已经在当前进程生效（Beta 1.2 运行期应用）。
+   *
+   * 旧后端不返回这三个字段，页面把 `undefined` 当作「无法判断」处理。
+   */
+  storage_live?: boolean;
+  /** 储存生效值的来源：后台保存的 `data/storage-settings.json`，或部署环境变量。 */
+  storage_source?: 'env' | 'saved';
+  /** 最近一次应用储存设置的时间（RFC 3339）；来自环境变量时为 null。 */
+  storage_updated_at?: string | null;
   captured_at: string;
 }

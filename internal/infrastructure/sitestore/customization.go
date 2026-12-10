@@ -22,6 +22,21 @@ func (s *Store) Customization(ctx context.Context, siteID string) (site.Customiz
 	return toCustomization(row), nil
 }
 
+// ListCustomizations returns every stored design document keyed by site id.
+func (s *Store) ListCustomizations(ctx context.Context) (map[string][]byte, error) {
+	rows, err := s.client.SiteCustomization.Query().
+		Select(sitecustomization.FieldSiteID, sitecustomization.FieldDocument).
+		All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string][]byte, len(rows))
+	for _, row := range rows {
+		out[row.SiteID] = []byte(row.Document)
+	}
+	return out, nil
+}
+
 // SaveCustomization upserts the design document and records the audit entry in the same
 // transaction.
 //

@@ -48,6 +48,7 @@ import type {
   PhonePolicy,
   PreviewGrant,
   ReadingHistoryEntry,
+  RestoreBackupResult,
   Member,
   MediaQuotaBytes,
   Message,
@@ -72,7 +73,6 @@ import type {
   ProblemBody,
   ProfileInput,
   PublicProfile,
-  QueueStatus,
   RedirectRule,
   Report,
   ReportAction,
@@ -95,6 +95,8 @@ import type {
   Subscriber,
   SystemLogEntry,
   SystemMetrics,
+  StorageApplyRequest,
+  StorageStatus,
   EffectiveConfig,
   StepUpSettings,
   StepUpSettingsUpdate,
@@ -117,6 +119,7 @@ import { readCaptchaStatus, readLocalCaptchaChallenge } from './captcha';
 import type { ContactPayload } from './contactForm';
 import { t } from './i18n';
 import { currentPerformance } from './performance';
+import { clampRequestLogLimit } from './requestLogs';
 import { RequestCache } from './requestCache';
 import { withRefreshLock } from './sessionSync';
 import type { SiteConfigSaved, SiteConfigSnapshot } from './siteConfig';
@@ -148,7 +151,7 @@ const FALLBACK_MESSAGE: Record<number, { code: string; message: () => string }> 
   404: { code: 'not_found', message: () => t('资源不存在，或不在当前站点内。') },
   409: { code: 'conflict', message: () => t('资源状态已变化，请刷新后重试。') },
   429: { code: 'rate_limited', message: () => t('操作过于频繁，请稍后再试。') },
-  503: { code: 'security_unavailable', message: () => t('安全服务暂不可用，操作已被暂存。') },
+  503: { code: 'security_unavailable', message: () => t('安全检查暂不可用，操作已被暂存。') },
 };
 
 export function fallbackProblem(status: number): ProblemBody {
@@ -611,6 +614,8 @@ export class HttpBackend {
     password: string;
     display_name: string;
     captcha_token?: string;
+    /** 用户已确认使用弱密码。 */
+    confirm_weak_password?: boolean;
   }): Promise<Session> {
     const session = await this.request<Session>('/auth/register/email', {
       method: 'POST',
@@ -990,7 +995,12 @@ export class HttpBackend {
     });
   }
 
-  async resetPassword(input: { token: string; password: string }): Promise<void> {
+  async resetPassword(input: {
+    token: string;
+    password: string;
+    /** 用户已确认使用弱密码。 */
+    confirm_weak_password?: boolean;
+  }): Promise<void> {
     await this.request<void>('/auth/password-reset/confirm', {
       method: 'POST',
       body: JSON.stringify(input),
@@ -1354,6 +1364,31 @@ export class HttpBackend {
     return this.performRequest<EffectiveConfig>('/system/effective-config');
   }
 
+  /**
+   * 运行期储存状态（`GET /system/storage`，site_admin+）。
+   *
+   * 与 `effectiveConfig` 的区别：它同时返回「保存的策略 + 每个用途的服务端分配与
+   * 实测用量」以及「当前进程真正生效的位置」，并说明保存值是否已经应用。响应里
+   * 没有任何密钥。走 `performRequest` 而不是 `request`：一次应用就会改变状态，
+   * 不能读短缓存。
+   */
+  async storageStatus(): Promise<StorageStatus> {
+    return this.performRequest<StorageStatus>('/system/storage');
+  }
+
+  /**
+   * 立即应用储存设置（`PUT /system/storage`，仅平台管理员）。
+   *
+   * 服务端把设置写进 `data/storage-settings.json` 并马上换用；配额、写入顺序与
+   * `overflow` 也一起生效，不再需要重启。返回应用后的状态，页面直接用它刷新。
+   */
+  async applyStorage(request: StorageApplyRequest): Promise<StorageStatus> {
+    return this.performRequest<StorageStatus>('/system/storage', {
+      method: 'PUT',
+      body: JSON.stringify(request),
+    });
+  }
+
   /* ------------------------- 日志查看器 / 队列监控 / 自动备份（Beta 1.2） ------------------------- */
 
   /**
@@ -1366,7 +1401,7 @@ export class HttpBackend {
     query: { limit?: number; status?: number; path?: string; method?: string } = {},
   ): Promise<SystemLogEntry[]> {
     const params = new URLSearchParams();
-    params.set('limit', String(query.limit ?? 100));
+    params.set('limit', String(clampRequestLogLimit(query.limit)));
     if (query.status !== undefined) params.set('status', String(query.status));
     if (query.path) params.set('path', query.path);
     if (query.method) params.set('method', query.method);
@@ -1374,23 +1409,6 @@ export class HttpBackend {
       `/system/logs?${params.toString()}`,
     );
     return res.items ?? [];
-  }
-
-  /** 队列监控（`GET /system/queue`，site_admin）：outbox 积压、最近事件与邮件队列。 */
-  async systemQueue(): Promise<QueueStatus> {
-    return this.performRequest<QueueStatus>('/system/queue');
-  }
-
-  /**
-   * 重试 outbox 投递（`POST /system/queue/retry`，site_admin）。
-   *
-   * `eventIds` 为空表示重试最近 50 条失败事件；返回实际重试的条数。
-   */
-  async retryQueue(eventIds: string[] = []): Promise<{ retried: number }> {
-    return this.request<{ retried: number }>('/system/queue/retry', {
-      method: 'POST',
-      body: JSON.stringify({ event_ids: eventIds }),
-    });
   }
 
   /** 自动备份计划（`GET /system/backup-schedule`，platform_admin，契约 L 节）。 */
@@ -2414,6 +2432,19 @@ export class HttpBackend {
 
   async downloadBackup(id: string): Promise<{ blob: Blob; filename: string }> {
     return this.download(`/platform/backups/${encodeURIComponent(id)}/download`);
+  }
+
+  /**
+   * 页面内快速恢复：用已保存的备份覆盖本机 SQLite 数据库。
+   *
+   * 服务端要求平台管理员并强制 `X-PP-Step-Up`，调用方必须先走一次二次验证；
+   * 恢复耗时可能较长，调用方应有独立的进行中状态，不能复用列表加载状态。
+   */
+  async restoreBackup(id: string): Promise<RestoreBackupResult> {
+    return this.request<RestoreBackupResult>(
+      `/platform/backups/${encodeURIComponent(id)}/restore`,
+      { method: 'POST' },
+    );
   }
 
   /** 全站导出：默认包含草稿，publishedOnly 为真时只导出已发布内容。 */

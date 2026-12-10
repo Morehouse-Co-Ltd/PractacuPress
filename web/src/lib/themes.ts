@@ -1,7 +1,9 @@
 import type {
   AppearanceSectionId,
   LayoutVariant,
+  ScreenLayout,
   SiteTheme,
+  ThemeLayoutEntry,
   ThemePreviewSpec,
   ThemeSettings,
 } from '../types';
@@ -39,7 +41,7 @@ export interface BuiltinThemeDefinition {
   style?: Partial<ThemeSettings>;
   /**
    * 主题自带的预览。内置主题示范「主题自己写预览」：没有这段时，渲染器会按版式
-   * 画一张通用结构图。字段与限制见 `docs/themes/06-preview.md`。
+   * 画一张通用结构图。字段与限制见 `docs/themes/03-theme-json.md`。
    */
   preview?: ThemePreviewSpec;
 }
@@ -197,13 +199,55 @@ function themeSignature(theme: ThemeSettings, variant: LayoutVariant): string {
   return JSON.stringify({ theme, variant });
 }
 
+/**
+ * 空白主题回落的默认版式：内置「原版」的单栏。
+ *
+ * 主题不写版式时，组件库与站点版式都按这一档解析；这也是「组件走默认主题的组件
+ * 样式」里“默认主题”的定义。
+ */
+export const DEFAULT_THEME_VARIANT: LayoutVariant = 'classic';
+
+/** 内置「原版」的完整令牌；空白主题的组件样式都回落到这里。 */
+function defaultThemeSettings(): ThemeSettings {
+  const bundle = builtinThemeBundle('default');
+  return bundle?.theme ? { ...bundle.theme } : { ...DEFAULT_THEME };
+}
+
+/**
+ * 解析一套主题最终生效的令牌。
+ *
+ * 空白主题没有 `theme` 字段：返回内置「原版」的完整令牌，而不是把默认值写回主题
+ * 记录。显式保存过令牌的主题仍走归一化，坏数据不会漏进渲染层。
+ */
+export function resolveThemeSettings(bundle: SiteTheme): ThemeSettings {
+  return bundle.theme ? normalizeThemeSettings(bundle.theme) : defaultThemeSettings();
+}
+
+/** 解析一套主题最终生效的版式；空白主题回落到 `DEFAULT_THEME_VARIANT`。 */
+export function resolveThemeVariant(bundle: SiteTheme): LayoutVariant {
+  return bundle.variant ?? DEFAULT_THEME_VARIANT;
+}
+
+/** 这套主题是否显式保存过令牌（用于详情页显示「未设置」）。 */
+export function themeHasSettings(bundle: SiteTheme): boolean {
+  return !!bundle.theme;
+}
+
+/** 这套主题是否显式保存过版式（用于详情页显示「未设置」）。 */
+export function themeHasVariant(bundle: SiteTheme): boolean {
+  return !!bundle.variant;
+}
+
 /** 当前配色/字体/变体是否仍然等于某套主题的原始定义。 */
 export function themeMatches(
   theme: ThemeSettings,
   variant: LayoutVariant,
   bundle: SiteTheme,
 ): boolean {
-  return themeSignature(theme, variant) === themeSignature(bundle.theme, bundle.variant);
+  return (
+    themeSignature(theme, variant) ===
+    themeSignature(resolveThemeSettings(bundle), resolveThemeVariant(bundle))
+  );
 }
 
 /**
@@ -221,6 +265,22 @@ export function inferActiveTheme(
 
 export function newThemeId(): string {
   return `theme_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+}
+
+/**
+ * 一套真正的空白主题：只有名字与备注。
+ *
+ * 不写 `theme` / `variant` / `appearance` / `preview`：渲染时令牌与版式分别回落到
+ * 内置「原版」主题与单栏版式；详情页据此显示「未设置」。原始编排是空白画布，
+ * 之后用户的编辑才写进 `theme_layouts`。
+ */
+export function blankTheme(name: string, note = ''): SiteTheme {
+  return {
+    id: newThemeId(),
+    name,
+    note,
+    layout: { home: { blocks: [] }, article: { blocks: [] } },
+  };
 }
 
 /**
@@ -260,6 +320,20 @@ function themeText(value: unknown, fallback: string, max: number): string {
   return typeof value === 'string' ? value.slice(0, max) : fallback;
 }
 
+/** 主题原始编排的结构收敛；深层的区块归一化由 `customize.ts` 完成。 */
+function themeLayoutValue(value: unknown): ThemeLayoutEntry | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const raw = value as Record<string, unknown>;
+  const entry: ThemeLayoutEntry = {};
+  if (raw.home && typeof raw.home === 'object' && !Array.isArray(raw.home)) {
+    entry.home = raw.home as ScreenLayout;
+  }
+  if (raw.article && typeof raw.article === 'object' && !Array.isArray(raw.article)) {
+    entry.article = raw.article as ScreenLayout;
+  }
+  return entry.home || entry.article ? entry : undefined;
+}
+
 /**
  * 把配置里读到的自定义主题收敛成合法结构。
  *
@@ -279,12 +353,20 @@ export function normalizeCustomTheme(value: unknown): SiteTheme | null {
   const appearance = normalizeAppearance(raw.appearance);
   const settings = normalizeThemeSettingsSchema(raw.settings);
   const preview = normalizeThemePreview(raw.preview);
+  const layout = themeLayoutValue(raw.layout);
+  // 空白主题的关键：字段缺失就保持缺失，不能在读取路径上补成一套默认令牌，
+  // 否则「未设置」会被伪装成显式配置，导出时也会写成一份默认主题的副本。
+  const theme =
+    raw.theme && typeof raw.theme === 'object' ? normalizeThemeSettings(raw.theme) : undefined;
+  const variant =
+    raw.variant === undefined || raw.variant === null ? undefined : normalizeVariant(raw.variant);
   return {
     id,
     name,
     note: themeText(raw.note, '', 160),
-    variant: normalizeVariant(raw.variant),
-    theme: normalizeThemeSettings(raw.theme),
+    ...(variant ? { variant } : {}),
+    ...(theme ? { theme } : {}),
+    ...(layout ? { layout } : {}),
     ...(appearance ? { appearance } : {}),
     ...(settings ? { settings } : {}),
     ...(preview ? { preview } : {}),
@@ -348,8 +430,8 @@ export function downloadThemeFile(theme: SiteTheme): void {
     exported_at: new Date().toISOString(),
     name: theme.name,
     note: theme.note,
-    variant: theme.variant,
-    theme: theme.theme,
+    ...(theme.variant ? { variant: theme.variant } : {}),
+    ...(theme.theme ? { theme: theme.theme } : {}),
     ...(theme.appearance ? { appearance: theme.appearance } : {}),
     ...(theme.settings ? { settings: theme.settings } : {}),
     ...(theme.preview ? { preview: theme.preview } : {}),

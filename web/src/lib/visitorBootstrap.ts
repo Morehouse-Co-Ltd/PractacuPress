@@ -1,6 +1,6 @@
 import type { SiteCustomization, WebConfig } from '../types';
 import { probeSetupStatus, type SetupStatus } from './backend';
-import { readCustomization } from './customize';
+import { readStoredCustomization } from './customize';
 import { readSiteConfig } from './siteConfig';
 
 /**
@@ -67,7 +67,7 @@ function requestSignal(timeoutMs: number): AbortSignal | undefined {
 export async function probeServerInstall(
   options: VisitorBootstrapOptions = {},
 ): Promise<SetupStatusProbe | null> {
-  // `origin` 为空时 probeSetupStatus 用同源相对地址（Vite 代理与启动器都支持）。
+  // `origin` 为空时 probeSetupStatus 用同源相对地址（Vite 代理与静态服务都支持）。
   const origin = options.origin ? resolveOrigin(options.origin) : '';
   return probeSetupStatus(origin, {
     fetchImpl: options.fetchImpl,
@@ -102,7 +102,9 @@ async function loadVisitorCustomization(
     }
     return {
       outcome: 'applied',
-      customization: readCustomization({
+      // 访客引导拿到的是「已存形状」：渲染时仍会经 `readCustomization` 投影当前主题
+      // 的编排；若把投影结果放进配置，之后保存/复用会把站点级兜底覆盖掉。
+      customization: readStoredCustomization({
         customization: body.customization as unknown as SiteCustomization,
       }),
     };

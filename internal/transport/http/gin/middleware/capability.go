@@ -56,6 +56,11 @@ func requiredCapability(c *gin.Context) (site.Capability, bool) {
 			return site.CapabilityViewLog, true
 		case "redirects", "newsletter":
 			return site.CapabilityManageSite, true
+		case "subscribers", "newsletter-stats", "email-templates", "email-logs", "newsletters":
+			// The newsletter handler predates the capability matrix; classify its
+			// admin paths here as well so a custom group cannot reach them through a
+			// route the guard does not know.
+			return site.CapabilityManageSite, true
 		}
 		return "", false
 	}

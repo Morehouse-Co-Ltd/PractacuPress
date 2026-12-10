@@ -1,6 +1,5 @@
 import { Link } from 'react-router-dom';
 import { useBackend } from '../../lib/backend';
-import { APP_VERSION_LABEL } from '../../lib/appVersion';
 import { useAuth } from '../../lib/session';
 import { useTitle } from '../../lib/hooks';
 import { Badge, Callout, CopyButton } from '../../components/ui';
@@ -27,7 +26,7 @@ interface EndpointGroup {
  * 标识，保持原样，不随语言变化。
  *
  * 这份表按「前端实际调用」整理，不是 openapi.yaml 的镜像：契约规模在页头单独
- * 标注（当前 83 条路径 / 100 个操作），站点根路径的 sitemap / robots 与内置
+ * 标注（当前 159 条路径 / 191 个操作），站点根路径的 sitemap / robots 与内置
  * `/api/v1/docs` 不在契约路径表里。
  */
 function endpointGroups(t: (text: string) => string): EndpointGroup[] {
@@ -484,7 +483,7 @@ function DocsWorkspace() {
           <h1>{t('调用接口')}</h1>
           <p>
             {t(
-              '前端严格按当前 OpenAPI 契约实现；本页按当前代码分档记录已接入端点、仅演示能力与已知限制。',
+              '前端严格按 OpenAPI 0.1.0 实现；本页按当前代码分档记录已接入端点、仅演示能力与已知限制。',
             )}
           </p>
         </div>
@@ -547,14 +546,8 @@ function DocsWorkspace() {
                 <span className="mini-value">{t('UTC ISO 8601 · 小写蛇形')}</span>
               </div>
               <div className="mini-row">
-                <span className="mini-label">{t('契约版本')}</span>
-                <span className="mini-value mono" style={{ fontSize: 11 }}>
-                  {APP_VERSION_LABEL}
-                </span>
-              </div>
-              <div className="mini-row">
                 <span className="mini-label">{t('契约规模')}</span>
-                <span className="mini-value">{t('83 条路径 / 100 个操作')}</span>
+                <span className="mini-value">{t('159 条路径 / 191 个操作（OpenAPI 0.1.0）')}</span>
               </div>
               <div className="mini-row">
                 <span className="mini-label">{t('站点文件')}</span>

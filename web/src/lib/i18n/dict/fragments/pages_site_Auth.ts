@@ -68,6 +68,11 @@ const fragment: Dictionary = {
   '忘记密码？': 'Forgot your password?',
   隐藏: 'Hide',
   显示: 'Show',
+  记住密码: 'Remember password',
+  '只保存在这台设备的浏览器里；公用电脑请勿勾选。':
+    'Saved only in this browser on this device. Leave it off on a shared computer.',
+  '当前地址不是安全上下文（需要 https 或 localhost），浏览器不允许加密保存凭据。':
+    'This address is not a secure context (https or localhost is required), so the browser will not store the encrypted credential.',
   确认密码: 'Confirm password',
   '这个站点还没有配置发信服务（SMTP），找回密码暂时不可用。请联系站长。':
     'This site has not set up outgoing email (SMTP) yet, so password recovery is unavailable. Please contact the site owner.',

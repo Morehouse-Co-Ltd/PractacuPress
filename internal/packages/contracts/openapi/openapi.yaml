@@ -563,13 +563,21 @@ paths:
                 email: { type: string, format: email, maxLength: 320 }
                 password:
                   type: string
-                  minLength: 12
+                  minLength: 1
                   maxLength: 128
                   description: |
-                    12–128 characters combining at least two of lowercase, uppercase,
-                    digits and symbols; classic weak passwords are refused with
-                    `details.rule: too_common`. The rule only gates passwords being
-                    created or changed, so older stored passwords keep logging in.
+                    Passwords shorter than 12 characters or failing the strength policy
+                    are refused unless `confirm_weak_password` is true. Empty,
+                    whitespace-only and over-128-character passwords are always refused.
+                    The rule only gates passwords being created or changed, so older
+                    stored passwords keep logging in.
+                confirm_weak_password:
+                  type: boolean
+                  default: false
+                  description: |
+                    Explicit acknowledgement that the person accepted the weak password
+                    warning. It only relaxes the strength policy; the hard bounds above
+                    still apply.
                 display_name: { type: string, maxLength: 120 }
                 captcha_token:
                   type: string
@@ -893,12 +901,16 @@ paths:
                 token: { type: string, description: The `token` query parameter of the reset link. }
                 password:
                   type: string
-                  minLength: 12
+                  minLength: 1
                   maxLength: 128
                   description: |
-                    12–128 characters combining at least two of lowercase, uppercase,
-                    digits and symbols; classic weak passwords are refused with
-                    `details.rule: too_common`.
+                    Weak passwords are refused unless `confirm_weak_password` is true.
+                    Empty, whitespace-only and over-128-character passwords are always
+                    refused.
+                confirm_weak_password:
+                  type: boolean
+                  default: false
+                  description: Explicit acknowledgement that the person accepted the weak password warning.
       responses:
         '204':
           description: Password replaced and sessions revoked
@@ -984,12 +996,16 @@ paths:
                 current_password: { type: string, maxLength: 128 }
                 new_password:
                   type: string
-                  minLength: 12
+                  minLength: 1
                   maxLength: 128
                   description: |
-                    12–128 characters combining at least two of lowercase, uppercase,
-                    digits and symbols; classic weak passwords are refused with
-                    `details.rule: too_common`.
+                    Weak passwords are refused unless `confirm_weak_password` is true.
+                    Empty, whitespace-only and over-128-character passwords are always
+                    refused.
+                confirm_weak_password:
+                  type: boolean
+                  default: false
+                  description: Explicit acknowledgement that the caller accepted the weak password warning.
       responses:
         '204':
           description: Password replaced and other sessions revoked
@@ -1871,6 +1887,53 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /platform/backups/{backupID}/restore:
+    post:
+      tags: [platform]
+      summary: Restore a stored SQLite backup in place
+      description: |
+        Requires a platform administrator seat and **always** a valid
+        `X-PP-Step-Up` grant minted by `POST /auth/step-up`, even when the site's
+        high-threat operation protection is switched off. Restoring an instance is
+        destructive, so the check is not delegated to the site switch.
+
+        The package manifest and every SHA-256 are verified before the database is
+        touched. The server then creates a safety backup, copies the dump into the
+        live SQLite connection with SQLite's online backup API, applies the additive
+        schema pass, restores local media roots, and verifies the core tables. A
+        failure after the database copy rolls the database back from the safety
+        backup; media files are not rolled back. The response names the safety
+        backup so an operator can retry even if the rollback fails.
+
+        SQLite only. MySQL and PostgreSQL deployments must restore with their native
+        dump tools. The live SQLite pool must use the default single connection;
+        otherwise the endpoint answers 422 `restore_unsupported`.
+      parameters:
+        - name: backupID
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/StepUpTokenRequired'
+      responses:
+        '200':
+          description: Restored and verified
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackupRestoreResult' }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: |
+            Not a platform administrator (`details.reason: platform_admin_required`)
+            or no valid step-up grant (`details.reason: step_up_required`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
   /sites/{siteID}/export:
     get:
       tags: [backups]
@@ -2145,6 +2208,12 @@ paths:
         custom group whose base role must be `member`, `editor` or `site_admin`;
         its capabilities must be a subset of that role's capabilities, so a custom
         group can narrow a role but never exceed it.
+
+        A non-platform administrator may rename the group they belong to, but may
+        not change its capabilities, base role or dashboard switch. That is a
+        deliberate self-lock: holding `manage_permission` must not let an admin
+        widen or narrow the matrix that decides their own access. The platform
+        administrator is exempt and can always repair the admin group.
       parameters:
         - $ref: '#/components/parameters/SiteID'
         - name: groupKey
@@ -2954,7 +3023,7 @@ paths:
       tags: [content]
       summary: Create a draft
       description: |
-        The body is sanitized by the security service. If that service is unavailable the
+        The body is sanitized by the in-process security checks. If those checks cannot run the
         draft is stored in `pending_security_check` and the response is 503: content is
         preserved but cannot be published.
       requestBody:
@@ -5085,6 +5154,281 @@ paths:
           $ref: '#/components/responses/NotFound'
 
   # ---------------------------------------------------------------------------
+  # File based themes (schema 3). A package is a directory under <data>/themes;
+  # the database only stores the site's chosen id, its settings and its page edits.
+  # Reading the catalogue is public — a theme is downloadable code once installed.
+  # ---------------------------------------------------------------------------
+
+  /themes:
+    get:
+      tags: [themes]
+      summary: List installed theme packages
+      description: |
+        The catalogue is rebuilt from `<data>/themes` at boot; packages are never
+        stored in the database. `capabilities` reports which pages the package can
+        actually render: a missing optional page falls back to the default React
+        renderer instead of failing the whole theme.
+      responses:
+        '200':
+          description: Installed themes sorted by name
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Theme' }
+
+  /themes/import:
+    post:
+      tags: [themes]
+      summary: Import a theme package
+      description: |
+        Requires a platform administrator seat. Accepts a zip whose root contains
+        `theme.json` (schema 3) and no other root level JSON. The archive is stored
+        verbatim under `<data>/themes/.archives/` and extracted to
+        `<data>/themes/<id>/`; no package bytes are written to the database.
+        Re-importing the same id upgrades it and replaces the stored archive.
+        Legacy v1 JSON themes are still imported by the browser; v2 zips are
+        refused with a migration hint because the package layout changed.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [package]
+              properties:
+                package:
+                  type: string
+                  format: binary
+                  description: The zip theme package. `file` is accepted as an alias.
+      responses:
+        '201':
+          description: Theme installed or upgraded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [theme]
+                properties:
+                  theme: { $ref: '#/components/schemas/Theme' }
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+
+  /themes/{themeID}:
+    get:
+      tags: [themes]
+      summary: Read one installed theme
+      parameters:
+        - name: themeID
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[a-z0-9][a-z0-9_-]{1,63}$' }
+      responses:
+        '200':
+          description: The catalogue entry
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [theme]
+                properties:
+                  theme: { $ref: '#/components/schemas/Theme' }
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [themes]
+      summary: Delete an installed theme
+      description: |
+        Requires a platform administrator seat. Refused with 409 while any site
+        still selects the theme; `used_by` lists those site ids so the operator can
+        switch them first. The package directory and its stored archive are removed.
+      parameters:
+        - name: themeID
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[a-z0-9][a-z0-9_-]{1,63}$' }
+      responses:
+        '204':
+          description: Theme deleted
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /sites/{siteID}/theme-inspection:
+    get:
+      tags: [themes]
+      summary: Inspect the active theme page for the page builder
+      description: |
+        Requires the `manage_site` capability. Parses the source file of one page
+        of the site's active theme and returns the components and editable fields
+        the page builder detected. Host owned zones (`data-pp-zone`) are excluded.
+        When the theme has no such page, or the markup contains no recognizable
+        component, the response has `supported: false` and a machine readable
+        `reason` (`no_theme`, `no_html_page`, `no_components`, `parse_failed`).
+      parameters:
+        - name: siteID
+          in: path
+          required: true
+          schema: { type: string }
+        - name: page
+          in: query
+          required: false
+          schema: { type: string }
+          description: |
+            `home`, `article`, `article_edit`, `page:<pageID>`, `template:<id>` or
+            `extra:<id>`. Defaults to `home`.
+      responses:
+        '200':
+          description: Detected page structure
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [inspection]
+                properties:
+                  inspection:
+                    type: object
+                    required: [theme, page, supported, components]
+                    properties:
+                      theme: { type: string }
+                      page: { type: string }
+                      supported: { type: boolean }
+                      reason: { type: string }
+                      page_bytes: { type: integer }
+                      source_hash: { type: string }
+                      zones:
+                        type: array
+                        items: { type: string }
+                      components:
+                        type: array
+                        items: { type: object }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+
+  /themes/{themeID}/api/{path}:
+    get:
+      tags: [themes]
+      summary: Call a theme WebAssembly backend route
+      description: |
+        Requires the route to be declared in the theme's `theme.json` backend
+        routes, and the theme to be installed. The route's declared auth level
+        (`public` / `member` / `admin`) is enforced by the sandbox host before the
+        module runs.
+      parameters:
+        - $ref: '#/components/parameters/ThemeID'
+        - name: path
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: The backend response }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/PermissionDenied' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { description: The theme backend failed or returned an invalid response }
+    post:
+      tags: [themes]
+      summary: Call a theme backend route with a JSON body
+      description: Same contract as GET; the body is limited to 1 MiB.
+      parameters:
+        - $ref: '#/components/parameters/ThemeID'
+        - name: path
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: The backend response }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/PermissionDenied' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { description: The theme backend failed or returned an invalid response }
+    put:
+      tags: [themes]
+      summary: Call a theme backend route with a JSON body
+      parameters:
+        - $ref: '#/components/parameters/ThemeID'
+        - name: path
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: The backend response }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/PermissionDenied' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { description: The theme backend failed or returned an invalid response }
+    patch:
+      tags: [themes]
+      summary: Call a theme backend route with a JSON body
+      parameters:
+        - $ref: '#/components/parameters/ThemeID'
+        - name: path
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: The backend response }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/PermissionDenied' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { description: The theme backend failed or returned an invalid response }
+    delete:
+      tags: [themes]
+      summary: Call a theme backend route
+      parameters:
+        - $ref: '#/components/parameters/ThemeID'
+        - name: path
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: The backend response }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/PermissionDenied' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { description: The theme backend failed or returned an invalid response }
+  /themes/{themeID}/archive:
+    get:
+      tags: [themes]
+      summary: Download a theme package
+      description: |
+        Requires a platform administrator seat. Streams the original uploaded zip
+        when it is still stored; a package dropped into the directory by hand is
+        zipped on demand. The body is `application/zip`.
+      parameters:
+        - name: themeID
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[a-z0-9][a-z0-9_-]{1,63}$' }
+      responses:
+        '200':
+          description: The theme package zip
+          content:
+            application/zip:
+              schema: { type: string, format: binary }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ---------------------------------------------------------------------------
   # Beta 1.2 extension set. Grouped at the end of the path map on purpose: these
   # operations were added in one batch across several modules, and keeping them
   # together makes the contract review of that batch a single contiguous read.
@@ -5339,10 +5683,10 @@ paths:
       tags: [sites]
       summary: Resolve a public path to its canonical URL
       description: |
-        The static server calls this before serving a page: an id style URL is answered
-        with its slug form and a 301 so the canonical URL wins, a hit in the redirect
-        table answers with the rule, and an unknown path answers 404. It is public and
-        cached for a minute, because it sits in front of every page view.
+        Resolves legacy paths and the site's current or previously configured permalink
+        structures. A noncanonical content path is answered with its current canonical
+        path and a 301. Explicit redirect rules take precedence, and unknown paths answer
+        404. It is public and cached for a minute.
       security: []
       parameters:
         - name: path
@@ -5541,6 +5885,59 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/BackupSchedule' }
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+
+  /system/storage:
+    get:
+      tags: [system]
+      summary: Read the runtime media storage configuration
+      description: |
+        Returns the strategy document the process is actually serving, including the
+        server measured usage and the entry a new write would use. Secrets are never
+        returned: `has_access_key` and `has_secret` only say whether a value is saved.
+        A site administrator may read it; only the platform administrator may apply it.
+      responses:
+        '200':
+          description: The runtime storage view
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StorageStatus' }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '500':
+          description: The handler was mounted without a storage manager.
+    put:
+      tags: [system]
+      summary: Apply media storage strategies at runtime
+      description: |
+        Requires a platform administrator seat. The server validates the document,
+        builds every referenced target, persists `data/storage-settings.json` and only
+        then swaps the adapters, so a failure leaves the previous storage serving. No
+        restart is required and existing objects are not migrated.
+
+        Capacity switching is enforced on upload: `single` ignores the quota of the
+        first entry; `quota` writes in entry order with `quota_gb` per entry (0 means
+        unlimited); `overflow: stop` refuses once the first entry is full and
+        `overflow: switch` continues to the next. When every entry is full the upload
+        fails with `507 storage_quota_exceeded`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/StorageUpdateRequest' }
+      responses:
+        '200':
+          description: The newly applied runtime storage view
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StorageStatus' }
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/PermissionDenied'
 
@@ -5855,6 +6252,11 @@ components:
       in: path
       required: true
       schema: { type: string }
+    ThemeID:
+      name: themeID
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[a-z0-9][a-z0-9_-]{1,63}$' }
     StepUpToken:
       name: X-PP-Step-Up
       in: header
@@ -5866,6 +6268,16 @@ components:
         repeated actions in that session. Required only while the site has high threat
         operation protection enabled; a missing, expired or foreign grant then answers
         `403` with `details.reason: step_up_required`.
+      schema: { type: string }
+    StepUpTokenRequired:
+      name: X-PP-Step-Up
+      in: header
+      required: true
+      description: |
+        A grant returned by `POST /auth/step-up`, bound to the caller's account and to
+        the site of the access token. This operation requires it unconditionally,
+        even when the site's high threat operation protection is disabled. A missing,
+        expired or foreign grant answers `403` with `details.reason: step_up_required`.
       schema: { type: string }
     FeedSlug:
       name: slug
@@ -6046,7 +6458,7 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
     SecurityUnavailable:
-      description: The security service could not run, so the operation was held rather than allowed
+      description: The in-process security checks could not run, so the operation was held rather than allowed
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
@@ -6090,6 +6502,7 @@ components:
             - invalid_database_driver
             - email_not_configured
             - quota_exceeded
+            - storage_quota_exceeded
         message: { type: string, description: Localised, may change. Clients branch on `code`. }
         details:
           type: object
@@ -6386,12 +6799,13 @@ components:
 
     Site:
       type: object
-      required: [id, slug, name, domain, visibility_mode, publish_mode, disabled, media_quota_bytes]
+      required: [id, slug, name, domain, created_at, visibility_mode, publish_mode, disabled, media_quota_bytes]
       properties:
         id: { type: string }
         slug: { type: string }
         name: { type: string }
         domain: { type: string }
+        created_at: { type: string, format: date-time }
         domain_verified:
           type: boolean
           description: True when a DNS TXT challenge has proven the primary domain.
@@ -6571,12 +6985,15 @@ components:
         display_name: { type: string, minLength: 1, maxLength: 120 }
         password:
           type: string
-          minLength: 12
+          minLength: 1
           maxLength: 128
           description: |
-            12–128 characters combining at least two character classes. Validated
-            against the deployment password policy before creation; classic weak
-            passwords are refused with `details.rule: too_common`.
+            Weak passwords are refused unless `confirm_weak_password` is true. Empty,
+            whitespace-only and over-128-character passwords are always refused.
+        confirm_weak_password:
+          type: boolean
+          default: false
+          description: Explicit acknowledgement that the platform administrator accepted the weak password warning.
 
     CreateSiteInput:
       type: object
@@ -6946,10 +7363,18 @@ components:
       required: [title, source_body]
       properties:
         title: { type: string, maxLength: 200 }
-        slug: { type: string, maxLength: 120, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$' }
+        slug:
+          type: string
+          maxLength: 120
+          pattern: '^[\p{L}\p{N}\p{M}]+(?:-[\p{L}\p{N}\p{M}]+)*$'
+          description: >-
+            URL path segment. When omitted or empty the server derives it from the
+            title; Unicode letters, digits and combining marks are kept, spaces and
+            punctuation collapse to one hyphen, and Latin letters are lowercased.
+            A title without letters or digits keeps the id based fallback address.
         summary: { type: string, maxLength: 500 }
         source_format: { type: string, enum: [markdown, html, plain], default: markdown }
-        source_body: { type: string, maxLength: 200000 }
+        source_body: { type: string, maxLength: 1000000 }
         category_id: { type: string }
         tags:
           type: array
@@ -7038,7 +7463,7 @@ components:
             `rendered_html`, which is the sanitized representation.
         rendered_html:
           type: string
-          description: The only representation a client may render. Produced by the security service.
+          description: The only representation a client may render. Produced by the in-process HTML sanitizer.
         policy_version: { type: string }
         author_id:
           type: string
@@ -7282,12 +7707,15 @@ components:
         display_name: { type: string, maxLength: 120 }
         password:
           type: string
-          minLength: 12
+          minLength: 1
           maxLength: 128
           description: |
-            12–128 characters combining at least two of lowercase, uppercase, digits
-            and symbols; classic weak passwords are refused with
-            `details.rule: too_common`.
+            Weak passwords are refused unless `confirm_weak_password` is true. Empty,
+            whitespace-only and over-128-character passwords are always refused.
+        confirm_weak_password:
+          type: boolean
+          default: false
+          description: Explicit acknowledgement that the administrator accepted the weak password warning.
         role:
           $ref: '#/components/schemas/Role'
 
@@ -7766,6 +8194,37 @@ components:
           type: array
           items: { type: string }
 
+    BackupRestoreResult:
+      type: object
+      description: Outcome of an in-place instance restore.
+      required:
+        - safety_backup_id
+        - database_path
+        - media_files
+        - sites
+        - users
+        - content
+        - schema_version
+        - migrated
+      properties:
+        safety_backup_id:
+          type: string
+          description: Package created immediately before the restore; keep it for retries.
+        database_path:
+          type: string
+          description: Local SQLite path that was restored in place.
+        media_files: { type: integer, minimum: 0 }
+        sites: { type: integer, minimum: 0 }
+        users: { type: integer, minimum: 0 }
+        content: { type: integer, minimum: 0 }
+        schema_version: { type: string }
+        migrated:
+          type: boolean
+          description: True when the package schema was older and the additive pass ran.
+        warnings:
+          type: array
+          items: { type: string }
+
     SiteImportItem:
       type: object
       description: One file's outcome in an import run.
@@ -7849,12 +8308,145 @@ components:
             configured: { type: boolean }
             encryption: { type: string }
             from: { type: string, description: Envelope sender only; the password is never returned. }
+        storage_live:
+          type: boolean
+          description: True when the storage rows below come from the runtime manager.
+        storage_source:
+          type: string
+          enum: [env, saved]
+          description: Saved means data/storage-settings.json is in force; env means the deployment variables.
+        storage_updated_at:
+          type: string
+          format: date-time
+          description: When the running storage document was applied; null for .env.
         restart_required:
           type: boolean
           description: |
-            True when the recorded intent differs from what the process loaded, which is
-            the cue for the dashboard to say "write the .env and restart the API".
+            True for the deployment values that still come from .env (CORS, domains, mail).
+            Storage is reported separately because it can be applied at runtime.
         captured_at: { type: string, format: date-time }
+
+    StorageStatus:
+      type: object
+      description: |
+        The runtime media storage document. Strategy secrets are absent by
+        construction; usage is server measured and refreshed on every request.
+      required: [live, source, max_content_chars, media_user_quota_bytes, media_user_upload_bytes, media_user_article_bytes, global_strategy_id, strategies, scopes, allocations, effective]
+      properties:
+        live: { type: boolean, description: True when adapters can be swapped without a restart. }
+        source: { type: string, enum: [env, saved] }
+        updated_at: { type: string, format: date-time, description: Null when the running document came from .env. }
+        max_content_chars: { type: integer, minimum: 1, maximum: 1000000 }
+        media_user_quota_bytes:
+          type: integer
+          minimum: 0
+          description: Default total media budget per user; 0 means unlimited.
+        media_user_upload_bytes:
+          type: integer
+          minimum: 0
+          description: Per-user single-upload ceiling; 0 means only the 1 GiB hard ceiling applies.
+        media_user_article_bytes:
+          type: integer
+          minimum: 0
+          description: Per-user media bytes one article may reference; 0 means unlimited.
+        global_strategy_id: { type: string }
+        strategies:
+          type: array
+          items: { $ref: '#/components/schemas/StorageStrategyStatus' }
+        scopes:
+          type: object
+          additionalProperties: { type: string }
+        allocations:
+          type: object
+          additionalProperties: { $ref: '#/components/schemas/StorageAllocationStatus' }
+        effective:
+          type: array
+          items: { $ref: '#/components/schemas/EffectiveStorage' }
+
+    StorageStrategyStatus:
+      type: object
+      required: [id, name, driver, local_dir, s3_bucket, s3_prefix, s3_endpoint, s3_region, has_access_key, has_secret]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        driver: { type: string, enum: [local, s3] }
+        local_dir: { type: string }
+        s3_bucket: { type: string }
+        s3_prefix: { type: string }
+        s3_endpoint: { type: string }
+        s3_region: { type: string }
+        has_access_key: { type: boolean }
+        has_secret: { type: boolean }
+
+    StorageAllocationStatus:
+      type: object
+      required: [mode, entries, overflow]
+      properties:
+        mode: { type: string, enum: [single, quota] }
+        overflow: { type: string, enum: [switch, stop] }
+        entries:
+          type: array
+          items: { $ref: '#/components/schemas/StorageAllocationEntryStatus' }
+
+    StorageAllocationEntryStatus:
+      type: object
+      required: [strategy_id, quota_gb, used_bytes, current]
+      properties:
+        strategy_id: { type: string }
+        quota_gb: { type: integer, minimum: 0, maximum: 1000000 }
+        used_bytes: { type: integer, minimum: 0 }
+        current: { type: boolean, description: True for the entry a new write would use now. }
+
+    StorageUpdateRequest:
+      type: object
+      required: [global_strategy_id, strategies, scopes, allocations, max_content_chars]
+      properties:
+        max_content_chars: { type: integer, minimum: 1, maximum: 1000000 }
+        media_user_quota_bytes: { type: integer, minimum: 0, description: Omit to keep the current value. }
+        media_user_upload_bytes: { type: integer, minimum: 0, description: Omit to keep the current value. }
+        media_user_article_bytes: { type: integer, minimum: 0, description: Omit to keep the current value. }
+        global_strategy_id: { type: string }
+        strategies:
+          type: array
+          maxItems: 8
+          items: { $ref: '#/components/schemas/StorageStrategyInput' }
+        scopes:
+          type: object
+          additionalProperties: { type: string }
+        allocations:
+          type: object
+          additionalProperties: { $ref: '#/components/schemas/StorageAllocationInput' }
+
+    StorageStrategyInput:
+      type: object
+      required: [id, name, driver]
+      properties:
+        id: { type: string, pattern: '^[a-z0-9_-]+$' }
+        name: { type: string, maxLength: 40 }
+        driver: { type: string, enum: [local, s3] }
+        local_dir: { type: string }
+        s3_bucket: { type: string }
+        s3_prefix: { type: string }
+        s3_endpoint: { type: string, format: uri }
+        s3_region: { type: string }
+        s3_access_key: { type: string }
+        s3_secret_key: { type: string, description: Write only; omitted from every response and never persisted in the browser. }
+
+    StorageAllocationInput:
+      type: object
+      required: [mode, entries, overflow]
+      properties:
+        mode: { type: string, enum: [single, quota] }
+        overflow: { type: string, enum: [switch, stop] }
+        entries:
+          type: array
+          maxItems: 8
+          items:
+            type: object
+            required: [strategy_id, quota_gb]
+            properties:
+              strategy_id: { type: string }
+              quota_gb: { type: integer, minimum: 0, maximum: 1000000 }
 
     SystemMetrics:
       type: object
@@ -7899,7 +8491,7 @@ components:
         app:
           type: object
           description: Everything attributed to this installation.
-          required: [processes, cpu_percent, memory_bytes, storage]
+          required: [processes, cpu_percent, memory_bytes, storage, uptime_seconds, total_uptime_seconds]
           properties:
             processes:
               type: array
@@ -7907,6 +8499,20 @@ components:
             cpu_percent: { type: number, minimum: 0, maximum: 100 }
             memory_bytes: { type: integer, minimum: 0 }
             storage: { $ref: '#/components/schemas/SystemStorage' }
+            uptime_seconds:
+              type: integer
+              minimum: 0
+              description: |
+                How long this API process has been running. This is neither the site's age
+                nor the host's uptime (the latter is platform.uptime_seconds).
+            total_uptime_seconds:
+              type: integer
+              minimum: 0
+              description: |
+                Accumulated running time of this installation across restarts, including the
+                current session. Persisted at data/runtime/uptime.json and written at most
+                once every 60 seconds, so a crash can lose up to one minute. Deleting the
+                data directory resets it; backups do not carry it.
         others:
           type: object
           description: The rest of the machine, aggregated by executable name.
@@ -8060,6 +8666,74 @@ components:
         auth:
           type: string
           enum: [public, member, admin]
+
+    Theme:
+      type: object
+      description: |
+        One installed file based theme (manifest schema 3). The package itself lives
+        on disk; this projection never contains server paths. `capabilities` is
+        derived from the files that actually exist, so a declared but absent
+        optional page simply falls back to the default renderer.
+      required: [id, name, description, primary_color, schema, source, state, capabilities]
+      properties:
+        id: { type: string, pattern: '^[a-z0-9][a-z0-9_-]{1,63}$' }
+        name: { type: string }
+        description: { type: string }
+        primary_color:
+          type: string
+          description: '#RRGGBB; injected as --pp-primary and used as the accent when the manifest declares no tokens.'
+        version: { type: string }
+        author: { type: string }
+        homepage: { type: string }
+        license: { type: string }
+        schema: { type: integer, enum: [3] }
+        installed_at: { type: string, format: date-time }
+        checksum:
+          type: string
+          description: 'sha256:<hex> of the uploaded archive.'
+        source: { type: string, enum: [disk] }
+        state: { type: string, enum: [installed, failed] }
+        last_error: { type: string }
+        variant: { type: string, enum: [classic, bento, daylight] }
+        tokens:
+          type: object
+          description: Optional ThemeSettings override applied on activation.
+        preview:
+          type: object
+          description: Declarative preview used by the theme picker.
+        settings:
+          type: array
+          description: Theme setting tabs rendered on the theme settings page.
+          items: { type: object }
+        components:
+          type: array
+          description: Addable components declared in theme.json.
+          items: { type: object }
+        admin_pages:
+          type: array
+          description: Pages the theme contributes to the admin console.
+          items: { type: object }
+        backend:
+          type: object
+          description: WebAssembly backend declaration (routes, timeout, memory).
+        capabilities:
+          type: object
+          required: [home, article, article_edit, components, admin_pages, backend]
+          properties:
+            home: { type: boolean }
+            article: { type: boolean }
+            article_edit: { type: boolean }
+            page_templates:
+              type: array
+              description: Template ids discovered in the theme's page directory.
+              items: { type: string }
+            extra_pages:
+              type: array
+              description: Extra page or directory mounts declared in theme.json.
+              items: { type: object }
+            components: { type: boolean }
+            admin_pages: { type: boolean }
+            backend: { type: boolean }
 
     # -------------------------------------------------------------------------
     # Beta 1.2 extension schemas.

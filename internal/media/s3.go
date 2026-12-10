@@ -1,11 +1,11 @@
 package media
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"sort"
 	"strings"
 
@@ -97,6 +97,56 @@ func NewS3Storage(ctx context.Context, cfg S3Config) (*S3Storage, error) {
 // Bucket returns the bucket name.
 func (s *S3Storage) Bucket() string { return s.bucket }
 
+// Size returns one object's size.
+func (s *S3Storage) Size(ctx context.Context, key string) (int64, error) {
+	objectKey, err := s.objectKey(key)
+	if err != nil {
+		return 0, err
+	}
+	out, err := s.client.HeadObject(ctx, &s3.HeadObjectInput{
+		Bucket: aws.String(s.bucket),
+		Key:    aws.String(objectKey),
+	})
+	if err != nil {
+		if isMissing(err) {
+			return 0, ErrStorageObjectMissing
+		}
+		return 0, err
+	}
+	if out.ContentLength == nil {
+		return 0, nil
+	}
+	return *out.ContentLength, nil
+}
+
+// Usage sums every object under this target's prefix.
+//
+// The listing is only performed at boot and when a target changes; quota
+// accounting after that is incremental, so an upload never lists the bucket.
+func (s *S3Storage) Usage(ctx context.Context) (int64, error) {
+	prefix := s.prefix
+	if prefix != "" {
+		prefix += "/"
+	}
+	paginator := s3.NewListObjectsV2Paginator(s.client, &s3.ListObjectsV2Input{
+		Bucket: aws.String(s.bucket),
+		Prefix: aws.String(prefix),
+	})
+	var total int64
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(ctx)
+		if err != nil {
+			return 0, err
+		}
+		for _, object := range page.Contents {
+			if object.Size != nil {
+				total += *object.Size
+			}
+		}
+	}
+	return total, nil
+}
+
 func (s *S3Storage) ensureBucket(ctx context.Context) error {
 	_, err := s.client.HeadBucket(ctx, &s3.HeadBucketInput{Bucket: aws.String(s.bucket)})
 	if err == nil {
@@ -121,22 +171,36 @@ func (s *S3Storage) Put(ctx context.Context, key string, reader io.Reader, size 
 		return err
 	}
 
-	// Signature version 4 hashes the payload, which requires a re-readable body, so the
-	// bytes are staged. The bound is safe: validation already rejects anything above the
-	// attachment ceiling, so this cannot become an unbounded allocation.
-	if size <= 0 || size > MaxAttachmentBytes {
+	// Signature version 4 hashes the payload, which requires a re-readable body.
+	// Stage to a temporary file instead of RAM: videos are routinely hundreds of
+	// megabytes and buffering one would exhaust the process.
+	if size <= 0 || size > MaxUploadHardBytes {
 		return errors.New("media: object size is out of range")
 	}
 
-	buffer := make([]byte, size)
-	if _, err := io.ReadFull(reader, buffer); err != nil {
-		return fmt.Errorf("media: read upload body: %w", err)
+	temp, err := os.CreateTemp("", "practacu-upload-*")
+	if err != nil {
+		return fmt.Errorf("media: stage upload: %w", err)
+	}
+	tempName := temp.Name()
+	defer os.Remove(tempName)
+	defer temp.Close()
+
+	written, copyErr := io.Copy(temp, io.LimitReader(reader, size+1))
+	if copyErr != nil {
+		return fmt.Errorf("media: read upload body: %w", copyErr)
+	}
+	if written != size {
+		return fmt.Errorf("media: upload body has %d bytes, want %d", written, size)
+	}
+	if _, err := temp.Seek(0, io.SeekStart); err != nil {
+		return fmt.Errorf("media: rewind staged upload: %w", err)
 	}
 
 	_, err = s.client.PutObject(ctx, &s3.PutObjectInput{
 		Bucket:        aws.String(s.bucket),
 		Key:           aws.String(objectKey),
-		Body:          bytes.NewReader(buffer),
+		Body:          temp,
 		ContentLength: aws.Int64(size),
 	})
 	if err != nil {

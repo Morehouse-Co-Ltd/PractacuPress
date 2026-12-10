@@ -88,10 +88,49 @@ type Plugin struct {
 	compiled wazero.CompiledModule
 	wasm     []byte
 	memoryMB int
+	// virtual marks a package the host synthesized from another manifest (a theme
+	// backend). It has no plugin.json to verify, so Enable skips the sidecar check.
+	virtual bool
 	// runMu serialises invocations of this plugin. A timeout closes the shared
 	// runtime, so it must not run while another call is inside it; the same lock
 	// guards the lazy rebuild after such a close.
 	runMu sync.Mutex
+}
+
+// compileBackend reads and compiles the WebAssembly entry of one manifest. A
+// manifest without a backend yields nil artifacts.
+func compileBackend(dir string, manifest Manifest) (wazero.Runtime, wazero.CompiledModule, []byte, int, error) {
+	if manifest.Backend == nil {
+		return nil, nil, nil, 0, nil
+	}
+	entry := filepath.Join(dir, filepath.FromSlash(manifest.Backend.Entry))
+	absoluteDir, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, nil, nil, 0, fmt.Errorf("plugins: resolve directory: %w", err)
+	}
+	absoluteEntry, err := filepath.Abs(entry)
+	if err != nil {
+		return nil, nil, nil, 0, fmt.Errorf("plugins: resolve backend: %w", err)
+	}
+	relative, err := filepath.Rel(absoluteDir, absoluteEntry)
+	if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+		return nil, nil, nil, 0, fmt.Errorf("%w: backend entry escapes the package", ErrInvalidManifest)
+	}
+	binary, err := os.ReadFile(absoluteEntry)
+	if err != nil {
+		return nil, nil, nil, 0, fmt.Errorf("plugins: read backend: %w", err)
+	}
+	memoryMB := manifest.Backend.MaxMemoryMB
+	runtime, err := newPluginRuntime(memoryMB)
+	if err != nil {
+		return nil, nil, nil, 0, err
+	}
+	compiled, err := runtime.CompileModule(context.Background(), binary)
+	if err != nil {
+		_ = runtime.Close(context.Background())
+		return nil, nil, nil, 0, fmt.Errorf("plugins: compile %s: %w", manifest.ID, err)
+	}
+	return runtime, compiled, binary, memoryMB, nil
 }
 
 // PublicPlugin is the browser boot record of an enabled plugin. It contains no
@@ -283,26 +322,9 @@ func (h *Host) Install(dir string) (Status, error) {
 		return Status{}, fmt.Errorf("plugins: %s is already installed", manifest.ID)
 	}
 
-	var runtime wazero.Runtime
-	var compiled wazero.CompiledModule
-	var wasmBytes []byte
-	memoryMB := 0
-	if manifest.Backend != nil {
-		binary, readErr := os.ReadFile(filepath.Join(absolute, filepath.FromSlash(manifest.Backend.Entry)))
-		if readErr != nil {
-			return Status{}, fmt.Errorf("plugins: read backend: %w", readErr)
-		}
-		wasmBytes = binary
-		memoryMB = manifest.Backend.MaxMemoryMB
-		runtime, err = newPluginRuntime(memoryMB)
-		if err != nil {
-			return Status{}, err
-		}
-		compiled, err = runtime.CompileModule(context.Background(), binary)
-		if err != nil {
-			_ = runtime.Close(context.Background())
-			return Status{}, fmt.Errorf("plugins: compile %s: %w", manifest.ID, err)
-		}
+	runtime, compiled, wasmBytes, memoryMB, err := compileBackend(absolute, manifest)
+	if err != nil {
+		return Status{}, err
 	}
 
 	now := time.Now().UTC()
@@ -340,8 +362,76 @@ func (h *Host) Install(dir string) (Status, error) {
 	return statusOf(plugin), nil
 }
 
-// Enable makes an installed plugin live. It is idempotent.
+// InstallVirtual registers a backend the host synthesized from another manifest.
 //
+// Theme packages carry their backend declaration in theme.json instead of a
+// plugin.json, so there is no manifest file to load or verify. The caller (the
+// theme manager) owns package integrity; this method only validates the backend
+// entry, compiles it and registers the plugin. Enable skips the sidecar check for
+// virtual plugins, because there is no sidecar to check.
+func (h *Host) InstallVirtual(manifest Manifest, dir string) (Status, error) {
+	absolute, err := filepath.Abs(dir)
+	if err != nil {
+		return Status{}, fmt.Errorf("plugins: resolve directory: %w", err)
+	}
+	if strings.TrimSpace(manifest.ID) == "" {
+		return Status{}, fmt.Errorf("%w: a virtual plugin needs an id", ErrInvalidManifest)
+	}
+	if manifest.Backend == nil {
+		return Status{}, fmt.Errorf("%w: a virtual plugin needs a backend", ErrInvalidManifest)
+	}
+	if strings.TrimSpace(manifest.Backend.Entry) == "" {
+		return Status{}, fmt.Errorf("%w: backend.entry is required", ErrInvalidManifest)
+	}
+
+	h.mu.RLock()
+	_, duplicate := h.plugins[manifest.ID]
+	h.mu.RUnlock()
+	if duplicate {
+		return Status{}, fmt.Errorf("plugins: %s is already installed", manifest.ID)
+	}
+
+	runtime, compiled, wasmBytes, memoryMB, err := compileBackend(absolute, manifest)
+	if err != nil {
+		return Status{}, err
+	}
+
+	now := time.Now().UTC()
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.closed {
+		if runtime != nil {
+			_ = runtime.Close(context.Background())
+		}
+		return Status{}, errors.New("plugins: host is closed")
+	}
+	if _, exists := h.plugins[manifest.ID]; exists {
+		if runtime != nil {
+			_ = runtime.Close(context.Background())
+		}
+		return Status{}, fmt.Errorf("plugins: %s is already installed", manifest.ID)
+	}
+	plugin := &Plugin{
+		Manifest:   manifest,
+		Dir:        absolute,
+		State:      StateInstalled,
+		Installed:  now,
+		Integrity:  IntegrityUnsigned,
+		VerifiedAt: now,
+		runtime:    runtime,
+		compiled:   compiled,
+		wasm:       wasmBytes,
+		memoryMB:   memoryMB,
+		virtual:    true,
+	}
+	h.plugins[manifest.ID] = plugin
+	h.order = append(h.order, manifest.ID)
+	h.dirty = true
+	h.logger.Info("virtual plugin installed", "plugin", manifest.ID)
+	return statusOf(plugin), nil
+}
+
+// Enable makes an installed plugin live. It is idempotent.
 // Beta 1.2: the manifest is re-verified before the state changes, so a package
 // whose manifest was edited after install (or after the last enable) cannot be
 // turned on. The mismatch is sticky: the plugin is marked failed and the reason
@@ -354,20 +444,27 @@ func (h *Host) Enable(id string) (Status, error) {
 	if err != nil {
 		return Status{}, err
 	}
-	verification, err := VerifyManifest(plugin.Dir)
-	if err != nil {
-		return Status{}, fmt.Errorf("plugins: verify %s: %w", id, err)
-	}
-	plugin.ManifestHash = reportedManifestHash(verification)
-	plugin.Integrity = verification.Integrity
-	plugin.VerifiedAt = verification.VerifiedAt
-	if verification.Integrity == IntegrityMismatch {
-		plugin.State = StateFailed
-		plugin.LastError = "manifest integrity mismatch: " + verification.Reason
-		h.dirty = true
-		h.logger.Warn("refusing to enable a plugin with a modified manifest",
-			"plugin", id, "reason", verification.Reason)
-		return Status{}, fmt.Errorf("%w: %s: %s", ErrIntegrityMismatch, id, verification.Reason)
+	if plugin.virtual {
+		// A virtual plugin has no manifest sidecar; the theme manager already
+		// verified the package it was built from.
+		plugin.Integrity = IntegrityUnsigned
+		plugin.VerifiedAt = time.Now().UTC()
+	} else {
+		verification, err := VerifyManifest(plugin.Dir)
+		if err != nil {
+			return Status{}, fmt.Errorf("plugins: verify %s: %w", id, err)
+		}
+		plugin.ManifestHash = reportedManifestHash(verification)
+		plugin.Integrity = verification.Integrity
+		plugin.VerifiedAt = verification.VerifiedAt
+		if verification.Integrity == IntegrityMismatch {
+			plugin.State = StateFailed
+			plugin.LastError = "manifest integrity mismatch: " + verification.Reason
+			h.dirty = true
+			h.logger.Warn("refusing to enable a plugin with a modified manifest",
+				"plugin", id, "reason", verification.Reason)
+			return Status{}, fmt.Errorf("%w: %s: %s", ErrIntegrityMismatch, id, verification.Reason)
+		}
 	}
 	if plugin.State == StateEnabled {
 		return statusOf(plugin), nil

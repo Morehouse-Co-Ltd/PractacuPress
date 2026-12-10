@@ -11,7 +11,7 @@ import (
 	"github.com/practacu/practacu-press/internal/site"
 )
 
-// ScanInput is what the security service inspects.
+// ScanInput is what upload inspection looks at.
 type ScanInput struct {
 	FileName     string
 	DeclaredMIME string
@@ -23,8 +23,8 @@ type ScanInput struct {
 
 // Scanner inspects an uploaded object.
 //
-// It is a narrow port so this package does not depend on gRPC, and so tests can make
-// inspection fail on demand.
+// It is a narrow port so this package does not depend on the scanner implementation,
+// and so tests can make inspection fail on demand.
 type Scanner interface {
 	Inspect(ctx context.Context, in ScanInput) (ScanResult, error)
 }
@@ -85,15 +85,24 @@ type Repository interface {
 	DeleteAsset(ctx context.Context, siteID, assetID string) error
 }
 
+// StorageResolver resolves the adapter for a purpose at request time. The runtime
+// storage manager implements it, so a strategy switch is visible to the next byte
+// without rebuilding the media service.
+type StorageResolver interface {
+	StorageFor(purpose Purpose) Storage
+}
+
 // Service implements the two phase upload flow.
 type Service struct {
 	repo          Repository
 	quotaRepo     QuotaReservationRepository
 	quota         QuotaOverrideReader
 	quotaDefaults QuotaDefaults
+	settings      SettingsReader
 	scanner       Scanner
 	storage       Storage
 	storages      map[Purpose]Storage
+	resolver      StorageResolver
 	references    PublishedReferenceChecker
 	design        DesignReferenceChecker
 	now           func() time.Time
@@ -124,6 +133,9 @@ type ServiceConfig struct {
 	// Storages optionally routes each purpose to its own adapter. A missing entry
 	// falls back to Storage, which keeps old deployments unchanged.
 	Storages map[Purpose]Storage
+	// Resolver, when set, wins over Storage and Storages: it is the runtime
+	// switching path. The fields above remain for the CLI and tests.
+	Resolver StorageResolver
 	// References lets the read path serve a content image anonymously once it is
 	// referenced by published content. Nil denies that case altogether.
 	References PublishedReferenceChecker
@@ -132,7 +144,10 @@ type ServiceConfig struct {
 	Design         DesignReferenceChecker
 	QuotaDefaults  QuotaDefaults
 	QuotaOverrides QuotaOverrideReader
-	Now            func() time.Time
+	// Settings, when set, overrides QuotaDefaults and the upload ceiling with the
+	// live storage settings on every request. Tests and CLI paths can omit it.
+	Settings SettingsReader
+	Now      func() time.Time
 	// Usage guards a delete: content that still mentions the asset keeps it alive. Nil
 	// falls back to the repository when that can answer the question, and otherwise
 	// leaves deletion unrestricted, which is the behaviour before the guard existed.
@@ -167,9 +182,11 @@ func NewService(cfg ServiceConfig) (*Service, error) {
 		quotaRepo:       quotaRepo,
 		quota:           cfg.QuotaOverrides,
 		quotaDefaults:   cfg.QuotaDefaults,
+		settings:        cfg.Settings,
 		scanner:         cfg.Scanner,
 		storage:         cfg.Storage,
 		storages:        storages,
+		resolver:        cfg.Resolver,
 		references:      cfg.References,
 		design:          cfg.Design,
 		usage:           usageChecker(cfg),
@@ -203,10 +220,24 @@ func usageChecker(cfg ServiceConfig) AssetUsageChecker {
 // must agree on the adapter, and the only reliable key is the purpose recorded with
 // the upload or asset. Nil means no adapter is configured at all.
 func (s *Service) storageFor(purpose Purpose) Storage {
+	if s.resolver != nil {
+		if storage := s.resolver.StorageFor(purpose); storage != nil {
+			return storage
+		}
+	}
 	if storage, ok := s.storages[purpose]; ok {
 		return storage
 	}
 	return s.storage
+}
+
+// uploadLimitBytes returns the live single-upload ceiling, or zero when only the
+// hard safety ceiling applies.
+func (s *Service) uploadLimitBytes() int64 {
+	if s.settings == nil {
+		return 0
+	}
+	return s.settings.MediaUploadLimitBytes()
 }
 
 // CreateUpload opens an upload session.
@@ -218,6 +249,9 @@ func (s *Service) CreateUpload(ctx context.Context, actor Actor, req UploadReque
 	validated, err := ValidateRequest(req)
 	if err != nil {
 		return Upload{}, err
+	}
+	if limit := s.uploadLimitBytes(); limit > 0 && validated.Size > limit {
+		return Upload{}, ErrUploadTooLarge
 	}
 
 	now := s.now()
@@ -235,6 +269,9 @@ func (s *Service) CreateUpload(ctx context.Context, actor Actor, req UploadReque
 	}
 
 	userLimit, siteLimit := s.quotaDefaults.UserBytes, s.quotaDefaults.SiteBytes
+	if s.settings != nil {
+		userLimit, siteLimit = s.settings.MediaQuotaDefaults()
+	}
 	if s.quota != nil {
 		overrides, err := s.quota.MediaQuotaOverrides(ctx, actor.SiteID, actor.UserID)
 		if err != nil {
@@ -252,6 +289,9 @@ func (s *Service) CreateUpload(ctx context.Context, actor Actor, req UploadReque
 	}
 	if userLimit == 0 && siteLimit == 0 {
 		return s.repo.InsertUpload(ctx, upload)
+	}
+	if s.quotaRepo == nil {
+		return Upload{}, ErrQuotaUnavailable
 	}
 	return s.quotaRepo.InsertUploadWithinQuota(ctx, upload, userLimit, siteLimit)
 }
@@ -286,6 +326,9 @@ func (s *Service) StoreContent(
 	}
 	if size != upload.Size {
 		return Upload{}, ErrInvalidInput
+	}
+	if limit := s.uploadLimitBytes(); limit > 0 && size > limit {
+		return Upload{}, ErrUploadTooLarge
 	}
 
 	if putErr := storage.Put(ctx, upload.StorageKey, body, upload.Size); putErr != nil {

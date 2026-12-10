@@ -4,6 +4,7 @@ package ginrouter
 
 import (
 	"context"
+	"io/fs"
 	"log/slog"
 
 	"github.com/practacu/practacu-press/internal/analytics"
@@ -28,8 +29,10 @@ import (
 	"github.com/practacu/practacu-press/internal/redirect"
 	"github.com/practacu/practacu-press/internal/safety"
 	"github.com/practacu/practacu-press/internal/site"
+	"github.com/practacu/practacu-press/internal/storageadmin"
 	"github.com/practacu/practacu-press/internal/system"
 	"github.com/practacu/practacu-press/internal/taxonomy"
+	"github.com/practacu/practacu-press/internal/themes"
 	"github.com/practacu/practacu-press/internal/transport/http/gin/middleware"
 	"github.com/practacu/practacu-press/internal/transport/ws"
 )
@@ -50,6 +53,13 @@ type Dependencies struct {
 	// SiteResolver resolves the request hostname to a site. Nil disables host
 	// resolution, which is correct until the site service exists.
 	SiteResolver middleware.SiteResolver
+	// StaticFS is the built frontend the router answers client-side routes from.
+	// Nil serves the copy embedded in the binary — and, in development, the
+	// directory main registers with web.UseDir. Tests inject a fixture because the
+	// repository tracks no web build: without it a fallback route is the API-only
+	// 404, which is the correct answer for an API-only binary and the wrong
+	// expectation for a frontend test.
+	StaticFS fs.FS
 	// Install reports whether the request hostname still has an installed site.
 	//
 	// It is the only site aware endpoint mounted outside the resolver group: the
@@ -128,6 +138,17 @@ type Dependencies struct {
 	// management routes out of the process; the host above still serves whatever it
 	// already has installed.
 	Extensions *extensions.Handler
+	// Themes is the optional file based theme catalogue and package administration
+	// endpoint. Nil keeps the theme routes out of the process.
+	Themes *themes.Handler
+	// ThemePages renders public content pages from the active HTML theme. All three
+	// readers must be set for the page server to mount: a theme page without a site
+	// design or content reader would be a guess, and falling through to the SPA is
+	// the correct default.
+	ThemePages ThemePagesDependencies
+	// ThemeBackend runs the WebAssembly half of installed themes. Nil keeps the
+	// theme backend routes out of the process.
+	ThemeBackend *themes.BackendHost
 	// System mounts the optional resource panel (host and per-process metrics) when
 	// non nil. Nil leaves the whole module — route and sampler — out of the process.
 	System *system.Handler
@@ -148,6 +169,9 @@ type Dependencies struct {
 	Ops *system.OpsHandler
 	// BackupSchedule mounts the automatic backup status endpoint.
 	BackupSchedule *backup.ScheduleHandler
+	// StorageAdmin mounts the runtime storage read/apply endpoints. Nil keeps them
+	// out of the process for partial routers that do not own deployment storage.
+	StorageAdmin *storageadmin.Handler
 	// Newsletter mounts the public subscription endpoints, the account preference and
 	// the site level subscriber, template, log and send endpoints.
 	Newsletter *newsletter.Handler

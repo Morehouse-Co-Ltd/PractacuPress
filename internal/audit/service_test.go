@@ -92,7 +92,6 @@ func TestListRejectsAMatrixWithoutViewLog(t *testing.T) {
 	require.ErrorIs(t, err, audit.ErrPermissionDenied)
 	require.False(t, repo.calledWith)
 }
-
 func TestListRejectsAnotherSite(t *testing.T) {
 	repo := &fakeRepo{}
 	service, _ := audit.NewService(repo)

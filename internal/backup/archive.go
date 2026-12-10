@@ -139,12 +139,16 @@ func (b *zipBuilder) close() error { return b.writer.Close() }
 
 // CreateBackup builds a whole instance backup package on explicit operator request.
 func (s *Service) CreateBackup(ctx context.Context) (Artifact, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	return s.createBackup(ctx, OriginManual)
 }
 
 // CreateAutomaticBackup builds a package for the scheduled retention loop. Its
 // origin is what keeps prune from deleting manual packages.
 func (s *Service) CreateAutomaticBackup(ctx context.Context) (Artifact, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	return s.createBackup(ctx, OriginAuto)
 }
 
@@ -347,8 +351,9 @@ func (s *Service) addMedia(
 	builder *zipBuilder,
 	createdAt time.Time,
 ) (MediaInfo, error) {
-	info := MediaInfo{Included: false, Roots: make([]MediaRootInfo, 0, len(s.mediaRoots))}
-	for _, root := range s.mediaRoots {
+	roots := s.mediaRootList()
+	info := MediaInfo{Included: false, Roots: make([]MediaRootInfo, 0, len(roots))}
+	for _, root := range roots {
 		rootInfo := MediaRootInfo{Alias: root.Alias, Driver: root.Driver}
 		if root.Driver != "local" {
 			info.Roots = append(info.Roots, rootInfo)

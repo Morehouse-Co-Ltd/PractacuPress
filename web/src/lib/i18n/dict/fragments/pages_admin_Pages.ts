@@ -27,6 +27,9 @@ const fragment: Dictionary = {
   '删除页面': 'Delete page',
   '页面内容会从本地配置里移除，无法撤销。已经发给读者的链接会变成 404。':
     'The page content is removed from the local configuration and cannot be undone. Links already sent to readers will return 404.',
+  '来自当前主题的页面模板；内容由主题 HTML 提供，可在页面编排里修改。':
+    'A page template from the active theme; its content comes from the theme HTML and can be edited in the page builder.',
+  '使用主题模板': 'Use theme template',
 };
 
 export default fragment;

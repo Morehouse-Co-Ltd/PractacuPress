@@ -16,6 +16,7 @@ import { useSaveSiteConfig } from '../../lib/siteConfigSave';
 import { defaultHomeLayout } from '../../lib/blocks';
 import { templateById } from '../../lib/templates';
 import { APPEARANCE_SECTIONS, activeTheme, themeSections, variantLabel } from '../../lib/themes';
+import { useThemeLibrary } from '../../lib/themeLibrary';
 import { DEFAULT_LOADING } from '../../lib/loading';
 import { DEFAULT_PERFORMANCE } from '../../lib/performance';
 import { DEFAULT_ACCESS } from '../../lib/access';
@@ -116,7 +117,10 @@ export function AppearancePage({ embedded = false }: { embedded?: boolean } = {}
   const layout = customization.layout;
   const bento = layout.variant === 'bento';
   const daylight = layout.variant === 'daylight';
-  const themeBundle = activeTheme(customization.active_theme, customization.themes ?? []);
+  const { themes: library } = useThemeLibrary();
+  const themeBundle =
+    library.find((item) => item.id === customization.active_theme) ??
+    activeTheme(customization.active_theme, customization.themes ?? []);
   const themeName = themeBundle?.name ?? t('自定义主题');
   const sections = themeSections(themeBundle);
   const hiddenSections = APPEARANCE_SECTIONS.filter((item) => !sections.includes(item.id));

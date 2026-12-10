@@ -53,5 +53,4 @@ func main() {
 ```
 
 清单 `plugin.json` 里声明 `runtime: "wasm"`、`backend.entry`、路由与所需权限。
-ABI、超时与权限细节见 [`docs/extensions/04-backend-api.md`](../../../docs/extensions/04-backend-api.md)
-和 [`06-install-and-package.md`](../../../docs/extensions/06-install-and-package.md)。
+ABI、超时与权限细节见 [`扩展开发与安装`](../../../../.github/readme/md/extensions/README.md)。

@@ -233,7 +233,7 @@ func (s *Service) importOne(
 	if !ok {
 		return item, fmt.Errorf("%w: content file %q is missing", ErrInvalidArchive, ref.Path)
 	}
-	raw, err := readZipEntry(file, int64(content.MaxSourceLength*4)+(1<<16))
+	raw, err := readZipEntry(file, int64(content.MaxSourceLength*6)+(1<<16))
 	if err != nil {
 		return item, err
 	}
@@ -350,7 +350,7 @@ func (s *Service) importOne(
 			importer.cleanup(mediaCreated)
 			return item, saveErr
 		}
-		// The security service can be down while the row is already committed;
+		// The security checks can fail while the row is already committed;
 		// the content is held for review, which is a successful import with a
 		// warning rather than a failed one.
 		reportWarning(importer, fmt.Sprintf("%s: saved but held for a security retry: %v", ref.Path, saveErr))

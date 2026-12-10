@@ -39,8 +39,12 @@ const fragment: Dictionary = {
   '没有可用的登录会话，请返回上一步重新登录。':
     'No active sign-in session. Go back one step and sign in again.',
   '请填写数据库主机。': 'Enter the database host.',
+  '请填写数据库端口。': 'Enter the database port.',
+  '数据库端口必须是 1 到 65535 之间的整数。':
+    'The database port must be a whole number between 1 and 65535.',
   '请填写数据库名称。': 'Enter the database name.',
   '请填写数据库用户。': 'Enter the database user.',
+  '请填写数据库密码。': 'Enter the database password.',
   '请填写管理员邮箱。': 'Enter the administrator email.',
   '请填写密码。': 'Enter the password.',
   '请填写有效的邮箱地址。': 'Enter a valid email address.',
@@ -64,6 +68,8 @@ const fragment: Dictionary = {
   '演示模式不调用 内置安全清洗；真实发布与上传需要它可用。':
     'Demo mode does not call the built-in security checks; live publishing and uploads need it.',
   '演示站点将在此浏览器内立即生效。': 'The demo site takes effect in this browser immediately.',
+  '接口契约版本 0.1.0（演示模式不提供在线文档）。':
+    'Contract version 0.1.0 (demo mode offers no online docs).',
   '无法连接': 'Cannot connect',
   '数据库与迁移': 'Database and migrations',
   '就绪检查覆盖数据库连接；迁移由安装脚本执行。':
@@ -92,6 +98,7 @@ const fragment: Dictionary = {
   '管理后台': 'Admin',
   'API 根路径': 'API base path',
   '演示模式 · 无远程 API': 'Demo mode · no remote API',
+  '契约 0.1.0 · 演示模式': 'Contract 0.1.0 · demo mode',
   '站点形态': 'Site type',
   '仅站长可登录': 'Owner sign-in only',
   '开放注册': 'Registration open',
@@ -145,8 +152,6 @@ const fragment: Dictionary = {
     'No backend needed. Ships with articles, members, comments, and notifications to explore the full interface and review flow.',
   '推荐 · 立即可用': 'Recommended · ready now',
   '真实环境': 'Live environment',
-  '程序已经在本机跑起 Go API 与 SQLite，直接连接同源接口，不需要填写地址。':
-    'The local app runs the Go API and SQLite on this machine; it connects to the same-origin API, so no address is needed.',
   '自动连接同源接口或本机 8080 的 Go API，不需要填写地址。':
     'Connects automatically to the same-origin API or the Go API on local 8080; no address is needed.',
   '本机 API 已就绪 · 零配置': 'Local API ready · zero config',
@@ -162,23 +167,10 @@ const fragment: Dictionary = {
   '重新检测': 'Check again',
   '更换地址': 'Change address',
   '连接': 'Connect',
-  '本机 API 没有通过就绪检查': 'The local API did not pass the readiness check',
-  '程序已经把 API 拉起来了，但接口还没准备好。程序窗口里有退出原因，完整日志在':
-    'The app started the API, but the endpoints are not ready yet. The window shows why it exited; the full log is in',
   '。': '.',
-  '这个程序没有运行本机 API': 'The local app is not running an API',
-  '程序尝试启动本机 API 失败了，原因如下：':
-    'The local app failed to start the API. The reason is below:',
-  '程序以静态方式运行，没有找到 PractacuPress.exe，所以同源与 8080 都没有后端。':
-    'The app is running statically and could not find PractacuPress.exe, so neither the same origin nor 8080 has a backend.',
-  '请使用完整的 Windows 压缩包重新解压（里面应同时有':
-    'Unzip the complete Windows archive again (it should contain both',
   '与': 'and',
-  '），或按下面的命令手动启动 Go API。': '), or start the Go API manually with the commands below.',
   '不用填地址，但后端需要先启动': 'No address needed, but start the backend first',
-  '前端会自动尝试同源与': 'The front end automatically tries the same origin and',
-  '。在仓库根目录启动 Go API 后点「重试」即可；如果只是想先看界面，可以直接切到演示数据。 后端已启动仍失败时，多半是跨域限制：开发时用':
-    '. Start the Go API from the repository root and click Retry; if you only want to look at the interface, switch to demo data. If it still fails with the backend running, it is usually CORS: in development use',
+  '前端会自动尝试同源接口与本机': 'The front end automatically tries the same-origin API and',
   '（': '(',
   '会代理到 8080），生产用同域反向代理。':
     'proxies to 8080), and use a same-domain reverse proxy in production.',
@@ -299,6 +291,9 @@ const fragment: Dictionary = {
   '邮箱与密码': 'Email and password',
   '已启用': 'Enabled',
   '配置完成后会出现在登录页': 'Configured methods appear on the sign-in page',
+  '填写完整的方式会显示在': 'Fully configured methods appear on',
+  '的邮箱表单下方。演示模式可以模拟这些入口； 连接真实后端时，需要服务端实现对应的短信或 OAuth 端点——契约 v0.1.0 尚未包含它们。':
+    'below the email form. Demo mode can simulate these entries; with a live backend the server must implement the matching SMS or OAuth endpoints — contract v0.1.0 does not include them yet.',
   '在开门之前，先绕房子走一圈。': 'Before opening the door, walk around the house.',
   '安全检查已编译进 API 进程；发布与上传失败时按设计 fail-closed。':
     'Security checks are compiled into the API process; publishing and uploads fail closed by design when a check fails.',
@@ -380,7 +375,7 @@ const fragment: Dictionary = {
   '仪表盘 · 内容库 · 媒体库 · 站点设置':
     'Dashboard · Content · Media library · Site settings',
   '两步上传：先开会话，再传字节，最后由内置安全检查。':
-    'Two-step upload: open a session, send the bytes, then the security service checks them.',
+    'Two-step upload: open a session, send the bytes, then the in-process security checks inspect them.',
   '只影响这台电脑上的管理后台，不影响访客看到的页面。':
     'Only affects the dashboard on this computer; visitors do not see this change.',
   前台正文字号: 'Frontend body text size',

@@ -7,10 +7,10 @@
  *   node scripts/package-linux.mjs --arch arm64 --skip-web --version v1.0.1-beta1
  *
  * What it does
- *   1. builds the frontend (unless --skip-web) and the single Go binary with GOOS=linux;
- *   2. assembles PractacuPress-Linux-<arch>/ from deploy/linux templates + artifacts;
- *   3. runs static self-checks (ELF arch, single binary, LF-only scripts);
- *   4. writes a deterministic-ish tar.gz (ustar + gzip) and its sha256.
+ *   1. builds the frontend (unless --skip-web) and the Go binaries with GOOS=linux;
+ *   3. assembles PractacuPress-Linux-<arch>/ from deploy/linux templates + artifacts;
+ *   4. runs static self-checks (ELF arch, frontend presence, LF-only scripts);
+ *   5. writes a deterministic-ish tar.gz (ustar + gzip) and its sha256.
  *
  * The .deb/.rpm wrappers are produced separately from the assembled tree with
  * deploy/package/nfpm.yaml (see .github/workflows/release.yml).
@@ -26,7 +26,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { syncEmbeddedWeb } from './lib/embed-web.mjs';
-import { goVersionLdflags, normalizeVersion, readProjectVersion } from './lib/project-version.mjs';
+import { parseVersion } from './lib/version.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_OUT = path.join(ROOT, 'release');
@@ -42,15 +42,15 @@ const option = (name, fallback = '') => {
 const SKIP_WEB = flag('--skip-web');
 const ARCH = option('--arch', 'amd64');
 const OUT_DIR = path.resolve(option('--out', DEFAULT_OUT));
-let RELEASE_VERSION;
-try {
-  RELEASE_VERSION = normalizeVersion(option('--version') || readProjectVersion(ROOT)).version;
-} catch (err) {
-  fail(`unsupported --version ${option('--version')}: ${err.message}`);
-}
+// 版本口径（含 -beta/-betaN 规范化）只由 scripts/lib/version.mjs 实现。
+const RELEASE_INPUT = option('--version', '');
+const RELEASE = RELEASE_INPUT ? parseVersion(RELEASE_INPUT) : null;
 
 if (!['amd64', 'arm64'].includes(ARCH)) {
   fail(`unsupported --arch ${ARCH} (use amd64 or arm64)`);
+}
+if (RELEASE_INPUT && !RELEASE) {
+  fail(`unsupported --version ${RELEASE_INPUT} (want X.Y.Z or X.Y.Z-beta[.N])`);
 }
 const ARCH_LABEL = ARCH === 'amd64' ? 'x64' : 'arm64';
 const ELF_MACHINE = ARCH === 'amd64' ? 0x3e : 0xb7;
@@ -183,6 +183,10 @@ function buildWeb() {
     return;
   }
   log('构建前端');
+  // Stamp the source manifest before the build: appVersion.ts imports it, so
+  // stamping only dist/ afterwards would leave the bundle reporting an older
+  // version than the served /version.json.
+  stampWebVersion(path.join(ROOT, 'web', 'public'));
   const temp = path.join(ROOT, '.tmp', 'eb');
   fs.mkdirSync(temp, { recursive: true });
   run(npmCommand(), ['run', 'build'], {
@@ -195,38 +199,49 @@ function buildWeb() {
 // ---- 2. Go ----------------------------------------------------------------
 function buildGo(binDir) {
   const go = goCommand();
-  log(`构建 Go 二进制（linux/${ARCH}，纯静态，内嵌前端与运维子命令）`);
+  log(`构建 Go 二进制（linux/${ARCH}，纯静态，内嵌前端）`);
   syncEmbeddedWeb({ root: ROOT, dist: path.join(ROOT, 'web', 'dist') });
-  // The release ships one executable. migrate / seed / backup / media-gc /
-  // searchindex are subcommands of this file, so the package never carries a
-  // second binary that could drift from the API it maintains.
-  const out = path.join(binDir, 'practacu-press');
-  run(go, ['build', '-trimpath', '-ldflags', goVersionLdflags(RELEASE_VERSION), '-o', out, './cmd/server'], {
-    env: { GOOS: 'linux', GOARCH: ARCH, CGO_ENABLED: '0', GOFLAGS: '' },
-  });
-  assertElf(out, 'practacu-press');
+  const targets = [
+    { pkg: './cmd/server', name: 'practacu-press' },
+    { pkg: './cmd/migrate', name: 'practacu-migrate' },
+    { pkg: './cmd/seed', name: 'practacu-seed' },
+    { pkg: './cmd/backup', name: 'practacu-backup' },
+    { pkg: './cmd/media-gc', name: 'practacu-media-gc' },
+    { pkg: './cmd/searchindex', name: 'practacu-searchindex' },
+  ];
+  for (const target of targets) {
+    const out = path.join(binDir, target.name);
+    run(go, ['build', '-trimpath', '-ldflags', '-s -w', '-o', out, target.pkg], {
+      env: { GOOS: 'linux', GOARCH: ARCH, CGO_ENABLED: '0', GOFLAGS: '' },
+    });
+    assertElf(out, target.name);
+  }
 }
 
 // ---- 4. 组装 --------------------------------------------------------------
-// Version stamped into the package. The repository VERSION is the default; a
-// release passes --version so CI tag builds and local packages stay aligned.
+// Version stamped into the package. Release builds must pass --version; local
+// builds fall back to the frontend manifest plus the commit.
 function packageVersion() {
-  return RELEASE_VERSION;
+  if (RELEASE) return RELEASE.version;
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'web', 'package.json'), 'utf8'));
+  const git = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: ROOT, encoding: 'utf8' });
+  const commit = git.status === 0 ? git.stdout.trim() : 'unknown';
+  return `${pkg.version}+${commit}`;
 }
 
-// The frontend reads /version.json for the footer and the update screen. Stamp it
-// with the package version so the shipped UI matches the binary.
+// The frontend reads /version.json for the footer and the update screen. Leave the
+// repository's development value in place unless a release version was supplied.
 function stampWebVersion(webDir) {
+  if (!RELEASE) return;
   const file = path.join(webDir, 'version.json');
   const current = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
-  const beta = /-beta/i.test(RELEASE_VERSION);
   const next = {
     title: current.title || 'Practacu Press',
     describe:
       current.describe ||
       '自托管内容站点：文章、页面、主题与扩展都在你自己的机器上。',
-    version: RELEASE_VERSION,
-    style: beta ? 'beta' : 'stable',
+    version: RELEASE.version,
+    style: RELEASE.channel,
   };
   fs.writeFileSync(file, `${JSON.stringify(next, null, 2)}\n`, 'utf8');
 }
@@ -253,7 +268,17 @@ function assemble() {
   // tree into internal/web/dist, and the package no longer ships web/.
   stampWebVersion(path.join(ROOT, 'web', 'dist'));
   buildGo(builtBin);
-  copyFile(path.join(builtBin, 'practacu-press'), path.join(binDir, 'practacu-press'), 0o755);
+  const binaries = [
+    'practacu-press',
+    'practacu-migrate',
+    'practacu-seed',
+    'practacu-backup',
+    'practacu-media-gc',
+    'practacu-searchindex',
+  ];
+  for (const name of binaries) {
+    copyFile(path.join(builtBin, name), path.join(binDir, name), 0o755);
+  }
 
   fs.writeFileSync(path.join(PACKAGE, 'VERSION'), `${packageVersion()}\n`, 'utf8');
   fs.writeFileSync(path.join(PACKAGE, 'ARCH'), `${ARCH}\n`, 'utf8');
@@ -274,6 +299,11 @@ function selfCheck() {
     'VERSION',
     'ARCH',
     'bin/practacu-press',
+    'bin/practacu-migrate',
+    'bin/practacu-seed',
+    'bin/practacu-backup',
+    'bin/practacu-media-gc',
+    'bin/practacu-searchindex',
     'deploy/nginx/site.conf.in',
     'deploy/nginx/tls.conf.in',
     'deploy/nginx/locations.conf.in',
@@ -296,6 +326,7 @@ function selfCheck() {
   ok('安装脚本为 LF bash 脚本');
 
   assertElf(path.join(PACKAGE, 'bin', 'practacu-press'), 'bin/practacu-press');
+  assertElf(path.join(PACKAGE, 'bin', 'practacu-seed'), 'bin/practacu-seed');
 }
 
 // ---- 5. tar.gz ------------------------------------------------------------

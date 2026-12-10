@@ -32,7 +32,7 @@ const fragment: Dictionary = {
   访问与域名: 'Access & domains',
   人机验证: 'Bot protection',
   性能优化: 'Performance',
-  储存策略: 'Storage strategies',
+  储存与媒体: 'Storage and media',
 
   // 顶栏标题（面包屑右侧的页面名）
   管理后台: 'Admin',
@@ -67,10 +67,18 @@ const fragment: Dictionary = {
   '演示数据（浏览器本地）': 'Demo data (browser local)',
   '展开「{group}」': 'Expand “{group}”',
   '收起「{group}」': 'Collapse “{group}”',
-  // Beta 1.2: the permanent link, traffic insight and operator console entries.
+  // Beta 1.2: the permanent link and traffic insight entries.
   永久链接: 'Permalinks',
   访问洞察: 'Traffic insights',
-  运行观察: 'Observability',
+
+  // 顶栏功能搜索与命令面板（AdminShell.tsx / AdminCommandPalette.tsx）
+  '搜索功能…': 'Search features…',
+  搜索功能: 'Search features',
+  '搜索功能（{shortcut}）': 'Search features ({shortcut})',
+  快捷操作: 'Quick actions',
+  功能与页面: 'Features and pages',
+  '没有找到与「{query}」匹配的功能。': 'No matching feature for “{query}”.',
+  '↑/↓ 选择 · Enter 打开 · Esc 关闭': '↑/↓ to select · Enter to open · Esc to close',
 };
 
 export default fragment;

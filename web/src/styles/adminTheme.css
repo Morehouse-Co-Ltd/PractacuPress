@@ -234,3 +234,100 @@ html[data-surface='admin'][data-admin-theme='dark'] .builder-fullscreen .builder
   border-color: var(--admin-border);
   background: var(--admin-glass);
 }
+
+/* ---------- 下拉框：后台只补暗色与密度，几何全部来自 styles.css ----------
+   亮色后台复用全局下拉框（--bg / --line-strong / --accent 在后台令牌下已经是
+   纸白与墨绿）；深色下需要更暗的渐变、更强的阴影与更亮的状态色，否则黑底上的
+   控件会糊成一块。工具栏与时间线里的紧凑变体在 styles.css 里已经按高度收窄
+   内边距，这里不再重复。 */
+html[data-surface='admin'][data-admin-theme='dark'] .admin-shell .select {
+  border-color: var(--admin-border-soft);
+  background: linear-gradient(
+    180deg,
+    var(--admin-panel) 0%,
+    color-mix(in srgb, var(--admin-panel-alt) 55%, var(--admin-panel)) 100%
+  );
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.28);
+}
+html[data-surface='admin'][data-admin-theme='dark'] .admin-shell .select:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 58%, var(--admin-border-soft));
+  background: var(--admin-panel-alt);
+}
+html[data-surface='admin'][data-admin-theme='dark'] .admin-shell .select:focus,
+html[data-surface='admin'][data-admin-theme='dark'] .admin-shell .select:focus-visible {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent),
+    0 1px 3px rgb(0 0 0 / 0.28);
+}
+html[data-surface='admin'][data-admin-theme='dark'] .admin-shell .select:disabled {
+  border-color: var(--admin-border);
+  background: var(--admin-panel-alt);
+  color: var(--muted);
+}
+html[data-surface='admin'][data-admin-theme='dark'] .admin-shell .select option {
+  background: var(--admin-panel);
+  color: var(--ink);
+}
+html[data-surface='admin'][data-admin-theme='dark'] .admin-shell .select-wrap > svg {
+  color: color-mix(in srgb, var(--ink) 52%, var(--muted));
+}
+html[data-surface='admin'][data-admin-theme='dark'] .admin-shell .select:hover:not(:disabled) + svg,
+html[data-surface='admin'][data-admin-theme='dark'] .admin-shell .select:focus + svg,
+html[data-surface='admin'][data-admin-theme='dark'] .admin-shell .select:focus-visible + svg {
+  color: var(--accent);
+}
+
+/* ---------- 用户组名称：内联编辑卡片的暗色层次 ---------- */
+html[data-surface='admin'][data-admin-theme='dark'] .admin-shell .perm-rename {
+  border-color: var(--admin-border-soft);
+  background: var(--admin-panel-alt);
+  box-shadow: 0 6px 18px -6px rgb(0 0 0 / 0.55);
+}
+html[data-surface='admin'][data-admin-theme='dark'] .admin-shell .perm-rename:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 62%, var(--admin-border-soft));
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent),
+    0 6px 18px -6px rgb(0 0 0 / 0.55);
+}
+html[data-surface='admin'][data-admin-theme='dark'] .admin-shell .perm-rename .perm-rename-input {
+  border-color: var(--admin-border);
+  background: var(--admin-panel);
+}
+html[data-surface='admin'][data-admin-theme='dark'] .admin-shell .perm-rename .perm-rename-input:focus,
+html[data-surface='admin'][data-admin-theme='dark'] .admin-shell .perm-rename .perm-rename-input:focus-visible {
+  border-color: var(--accent);
+  background: var(--admin-panel);
+}
+html[data-surface='admin'][data-admin-theme='dark'] .admin-shell .perm-rename-btn {
+  border-color: var(--admin-border);
+  background: var(--admin-panel);
+  color: var(--ink-soft);
+}
+html[data-surface='admin'][data-admin-theme='dark'] .admin-shell .perm-rename-btn:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--admin-border) 55%, var(--muted));
+  background: var(--admin-hover);
+  color: var(--ink);
+}
+html[data-surface='admin'][data-admin-theme='dark'] .admin-shell .perm-rename-save {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink, #08101f);
+}
+html[data-surface='admin'][data-admin-theme='dark'] .admin-shell .perm-rename-save:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 84%, var(--ink));
+  color: var(--accent-ink, #08101f);
+}
+html[data-surface='admin'][data-admin-theme='dark'] .admin-shell .perm-rename.is-busy .perm-rename-input {
+  border-color: var(--admin-border);
+  background: var(--admin-panel);
+  color: var(--muted);
+}
+html[data-surface='admin'][data-admin-theme='dark'] .admin-shell .perm-group-name {
+  color: var(--ink);
+}
+html[data-surface='admin'][data-admin-theme='dark'] .admin-shell .perm-group-name:hover:not(:disabled) {
+  border-color: var(--admin-border-soft);
+  background: var(--admin-hover);
+}

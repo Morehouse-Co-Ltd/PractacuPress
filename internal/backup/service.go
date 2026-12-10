@@ -8,8 +8,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/practacu/practacu-press/internal/audit"
 	"github.com/practacu/practacu-press/internal/content"
 	"github.com/practacu/practacu-press/internal/infrastructure/db"
 	"github.com/practacu/practacu-press/internal/media"
@@ -102,9 +104,17 @@ type Config struct {
 	Driver      string
 	DSN         string
 	Snapshotter Snapshotter
-	MediaRoots  []MediaRoot
-	Designs     DesignSource
-	BackupDir   string
+	// Online enables whole-instance restores through the live SQLite handle.
+	// Nil keeps the CLI file-replacement path available but disables the HTTP
+	// restore endpoint.
+	Online     OnlineRestorer
+	MediaRoots []MediaRoot
+	// MediaRootsProvider, when set, is read at the start of every archive. The
+	// runtime storage manager uses it so a strategy switch is reflected without a
+	// process restart. MediaRoots stays as the static CLI/test form.
+	MediaRootsProvider func() []MediaRoot
+	Designs            DesignSource
+	BackupDir          string
 	// SchemaVersion is the migration level this binary expects.
 	SchemaVersion string
 	// EncryptionKey enables at-rest encryption of whole-instance packages. It
@@ -114,6 +124,9 @@ type Config struct {
 
 	AppVersion string
 	Now        func() time.Time
+	// Audit records destructive restores. Nil keeps the service usable in CLI
+	// and unit-test setups without an audit store.
+	Audit audit.Recorder
 
 	Sites    SiteReader
 	Content  ContentStore
@@ -123,16 +136,23 @@ type Config struct {
 
 // Service owns package creation, verification, restore and site transfer.
 type Service struct {
-	driver        string
-	dsn           string
-	snapshotter   Snapshotter
-	mediaRoots    []MediaRoot
-	designs       DesignSource
-	backupDir     string
-	schemaVersion string
-	appVersion    string
-	now           func() time.Time
-	encryptionKey []byte
+	driver             string
+	dsn                string
+	snapshotter        Snapshotter
+	mediaRoots         []MediaRoot
+	mediaRootsProvider func() []MediaRoot
+	designs            DesignSource
+	backupDir          string
+	schemaVersion      string
+	appVersion         string
+	now                func() time.Time
+	encryptionKey      []byte
+	online             OnlineRestorer
+	audit              audit.Recorder
+
+	// mu serializes whole-instance restores against backup creation. Restore takes
+	// the write lock; backups and scheduled runs take the read lock.
+	mu sync.RWMutex
 
 	sites    SiteReader
 	content  ContentStore
@@ -162,20 +182,23 @@ func NewService(cfg Config) (*Service, error) {
 		return nil, err
 	}
 	return &Service{
-		driver:        cfg.Driver,
-		dsn:           cfg.DSN,
-		snapshotter:   cfg.Snapshotter,
-		mediaRoots:    append([]MediaRoot(nil), cfg.MediaRoots...),
-		designs:       cfg.Designs,
-		backupDir:     cfg.BackupDir,
-		schemaVersion: cfg.SchemaVersion,
-		appVersion:    cfg.AppVersion,
-		now:           cfg.Now,
-		encryptionKey: key,
-		sites:         cfg.Sites,
-		content:       cfg.Content,
-		taxonomy:      cfg.Taxonomy,
-		media:         cfg.Media,
+		driver:             cfg.Driver,
+		dsn:                cfg.DSN,
+		snapshotter:        cfg.Snapshotter,
+		mediaRoots:         append([]MediaRoot(nil), cfg.MediaRoots...),
+		mediaRootsProvider: cfg.MediaRootsProvider,
+		designs:            cfg.Designs,
+		backupDir:          cfg.BackupDir,
+		schemaVersion:      cfg.SchemaVersion,
+		appVersion:         cfg.AppVersion,
+		now:                cfg.Now,
+		encryptionKey:      key,
+		online:             cfg.Online,
+		audit:              cfg.Audit,
+		sites:              cfg.Sites,
+		content:            cfg.Content,
+		taxonomy:           cfg.Taxonomy,
+		media:              cfg.Media,
 	}, nil
 }
 
@@ -197,6 +220,15 @@ func normalizeEncryptionKey(key []byte) ([]byte, error) {
 // BackupDir returns the directory packages are written to.
 func (s *Service) BackupDir() string { return s.backupDir }
 
+// mediaRootList resolves the roots for one archive. The provider is read on every
+// call so a runtime strategy switch is visible to the next backup.
+func (s *Service) mediaRootList() []MediaRoot {
+	if s.mediaRootsProvider != nil {
+		return s.mediaRootsProvider()
+	}
+	return s.mediaRoots
+}
+
 // requirePlatformAdmin guards deployment wide data.
 func requirePlatformAdmin(actor Actor) error {
 	if actor.Role != site.RolePlatformAdmin {
@@ -205,10 +237,10 @@ func requirePlatformAdmin(actor Actor) error {
 	return nil
 }
 
-// requireSiteAdmin guards a site's own export/import with the same manage_site
-// capability the route guard uses, honouring an operator-edited matrix.
+// requireSiteAdmin guards a site's own export/import.
 func requireSiteAdmin(actor Actor, siteID string) error {
-	if actor.SiteID != siteID || !site.CanWithMatrix(actor.Role, actor.Permissions, site.CapabilityManageSite) {
+	if actor.SiteID != siteID ||
+		!site.CanWithMatrix(actor.Role, actor.Permissions, site.CapabilityManageSite) {
 		return fmt.Errorf("%w: site administrator required", ErrPermissionDenied)
 	}
 	return nil

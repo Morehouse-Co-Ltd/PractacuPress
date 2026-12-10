@@ -1,19 +1,22 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type {
-  EffectiveConfig,
-  EffectiveStorageScope,
+  MediaQuotaBytes,
+  StorageRuntimeAllocationEntry,
   StorageScope,
   StorageScopeAllocation,
   StorageSettings,
+  StorageStatus,
   StorageStrategy,
 } from '../../types';
 import { useAuth } from '../../lib/session';
-import { useBackend } from '../../lib/backend';
+import { isDemo, useBackend } from '../../lib/backend';
 import {
   DEFAULT_LOCAL_DIR,
   MAX_ALLOCATION_ENTRIES,
   MAX_ALLOCATION_QUOTA_GB,
+  MAX_CONTENT_SOURCE_CHARS,
+  MAX_MEDIA_LIMIT_MB,
   MAX_STRATEGIES,
   MAX_STRATEGY_NAME,
   STORAGE_SCOPES,
@@ -29,13 +32,16 @@ import {
   scopeAllocation,
   scopeLabel,
   scopesUsingStrategy,
+  storageApplyPayload,
+  storageApplySignature,
   storageDriverLabel,
+  storageSettingsFromStatus,
   storageUrlError,
   strategyLocation,
   usedStrategies,
 } from '../../lib/storage';
-import { formatDateTime } from '../../lib/format';
-import { useAsync, useTitle } from '../../lib/hooks';
+import { formatBytes } from '../../lib/format';
+import { errorText, useAsync, useTitle } from '../../lib/hooks';
 import { noteActivity } from '../../lib/activity';
 import { useToast } from '../../lib/toast';
 import { useT } from '../../lib/i18n';
@@ -48,12 +54,12 @@ import {
   Input,
   Modal,
   Select,
-  Skeleton,
   Tabs,
   cx,
 } from '../../components/ui';
 import { Icon, type IconName } from '../../components/Icon';
 import { NumberField } from '../../components/NumberField';
+import { MediaQuotaField } from '../../components/MediaQuotaField';
 import { RoleGate } from '../../components/Guards';
 import { AutoSaveStatus, type AutoSaveState } from '../../components/AutoSaveStatus';
 
@@ -118,37 +124,20 @@ function strategyOptionLabel(strategy: StorageStrategy): string {
     : strategyName(strategy);
 }
 
-/**
- * 生效快照里的用途键。
- *
- * 服务端在「用途」之外还多一行 `global`（部署默认，其余用途没覆盖时继承它），
- * 它不在 `STORAGE_SCOPES` 里，所以这里单独给一个名字。
- */
-function effectiveScopeLabel(scope: string, t: ReturnType<typeof useT>): string {
-  if (scope === 'global') return t('全局（部署默认）');
-  const known = STORAGE_SCOPES.find((item) => item === scope);
-  return known ? scopeLabel(known) : scope;
-}
-
-/** 生效快照里一行的位置：本地给目录，云存储给桶 / 区域 / 前缀。 */
-function effectiveLocation(row: EffectiveStorageScope, t: ReturnType<typeof useT>): string {
-  if (row.driver === 's3') {
-    const parts = [
-      row.s3_bucket?.trim()
-        ? t('桶：{bucket}', { bucket: row.s3_bucket.trim() })
-        : t('桶未设置'),
-    ];
-    if (row.s3_region?.trim()) parts.push(t('区域：{region}', { region: row.s3_region.trim() }));
-    if (row.s3_prefix?.trim()) parts.push(t('前缀：{prefix}', { prefix: row.s3_prefix.trim() }));
-    return parts.join(' · ');
-  }
-  return row.local_dir?.trim() || t('跟随服务器默认目录');
+/** 某个用途当前写入条目的用量；用于用途卡片的一行摘要。 */
+function currentUsage(
+  status: StorageStatus | null,
+  scope: StorageScope,
+): StorageRuntimeAllocationEntry | null {
+  const entries = status?.allocations?.[scope]?.entries;
+  if (!entries?.length) return null;
+  return entries.find((entry) => entry.current) ?? entries[0];
 }
 
 export function StoragePage() {
   const t = useT();
-  useTitle(t('储存策略'));
-  const { config, site, me, updateConfig } = useAuth();
+  useTitle(t('储存与媒体'));
+  const { config, site, me, updateConfig, applySite } = useAuth();
   const backend = useBackend();
   const toast = useToast();
   const saved = useMemo(() => readStorage(config), [config]);
@@ -157,11 +146,31 @@ export function StoragePage() {
   const [editing, setEditing] = useState<EditorState | null>(null);
   /** 正在弹窗里调整分配方式的用途；null 表示弹窗关闭。 */
   const [allocationScope, setAllocationScope] = useState<StorageScope | null>(null);
+  /**
+   * 弹窗自己的分配草稿。
+   *
+   * 弹窗是手工保存的：里面的切换、选择与输入只改这份副本，点「完成」才写回页面
+   * 草稿；直接关闭（X / 遮罩 / Esc）丢弃。否则每次输入都会触发页面的 700ms
+   * 自动保存并在右下角弹「已自动保存」。
+   */
+  const [allocationDraft, setAllocationDraft] = useState<StorageScopeAllocation | null>(null);
   const [form, setForm] = useState<StorageStrategy>(() => emptyStrategy());
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [deleteTarget, setDeleteTarget] = useState<StorageStrategy | null>(null);
   const [saveState, setSaveState] = useState<AutoSaveState>('idle');
   const [saveError, setSaveError] = useState('');
+  /**
+   * S3 Secret Key 草稿：只存在于组件状态。
+   *
+   * 密钥从不写进本地安装配置（`updateConfig` 只收 `StorageSettings`），只在
+   * 「立即应用」那一次请求里作为 `s3_secret_key` 提交，成功后立即清空。
+   */
+  const [secretDrafts, setSecretDrafts] = useState<Record<string, string>>({});
+  const secretDraftsRef = useRef(secretDrafts);
+  secretDraftsRef.current = secretDrafts;
+  /** 最近一次「立即应用」失败的原因；成功后清空，失败时保留旧状态等用户重试。 */
+  const [applyError, setApplyError] = useState('');
+  const [applying, setApplying] = useState(false);
   /** 草稿归一化后的真正写入值；签名相同就不再重复保存。 */
   const payload = useMemo(() => normalizeStorage(draft), [draft]);
   const payloadKey = JSON.stringify(payload);
@@ -176,20 +185,67 @@ export function StoragePage() {
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   /** 上一次同步过的服务端签名；挂载时只记下，不同步也不保存。 */
   const syncedKey = useRef(savedKey);
+  /** 服务端运行期设置只接管草稿一次，避免后续刷新冲掉正在编辑的内容。 */
+  const hydratedServerRef = useRef(false);
+
+  /** 当前草稿的部署签名；与上次应用成功的签名不同就说明还需要应用。 */
+  const desiredSig = useMemo(() => storageApplySignature(payload), [payload]);
+  /** 上次应用成功的签名：state 驱动徽标刷新，ref 给串行队列读最新值。 */
+  const appliedSigRef = useRef(desiredSig);
+  const [appliedSig, setAppliedSig] = useState(desiredSig);
+  const markApplied = (sig: string) => {
+    appliedSigRef.current = sig;
+    setAppliedSig(sig);
+  };
+
+  /** 演示模式：可以保存，但不冒充真的换了服务端存储，所以不自动应用。 */
+  const demo = isDemo(backend);
+  /**
+   * 谁能立刻应用：平台管理员 + 真实后端 + 有 `applyStorage`。
+   *
+   * 旧后端没有这个端点、站点管理员没有权限、演示模式不真的切换，这三种情况都只
+   * 写本地安装配置，并在页面上解释原因。
+   */
+  const canApply =
+    me?.role === 'platform_admin' && !demo && typeof backend.applyStorage === 'function';
+  const canApplyRef = useRef(canApply);
+  canApplyRef.current = canApply;
+  /** 应用串行队列：一次应用完成后再开始下一次，避免相互覆盖。 */
+  const applyQueue = useRef<Promise<void>>(Promise.resolve());
 
   /**
-   * 服务端真正生效的部署配置。
+   * 服务端运行期储存状态。
    *
-   * 本页保存的策略只写这台电脑的安装配置，API 进程读的是它自己的环境变量；这块
-   * 只读面板才是「服务器现在真的在用哪套存储」。旧后端没有这个端点，拿不到就返回
-   * null，页面其余部分照常可用。
+   * 新端点同时给出「保存值是否已生效」与每个用途的服务端分配 / 用量；旧后端没有
+   * 这个端点就返回 null，页面其余部分照常可用。
    */
-  const effective = useAsync<EffectiveConfig | null>(async () => {
-    if (typeof backend.effectiveConfig !== 'function') return null;
-    return backend.effectiveConfig();
+  const runtime = useAsync<StorageStatus | null>(async () => {
+    if (typeof backend.storageStatus === 'function') return backend.storageStatus();
+    return null;
   }, [backend]);
 
-  /** `.env` 片段反映本页草稿：与生效值并排，方便看出还差哪几步。 */
+  // 服务端已经是唯一事实来源：首次读到运行期设置时接管草稿，并同步进本地安装
+  // 配置。否则换一台电脑打开页面会看到本机缓存的默认策略，还误以为它已经生效。
+  // 用户已经开始改草稿时不覆盖输入，等自动保存 / 立即应用把改动送上去。
+  useEffect(() => {
+    const status = runtime.data;
+    if (!status || hydratedServerRef.current) return;
+    if (!status.strategies.length) return;
+    hydratedServerRef.current = true;
+    if (payloadKey !== savedSig.current) return;
+    const next = storageSettingsFromStatus(status, readStorage(config));
+    const nextKey = JSON.stringify(next);
+    setDraft(next);
+    savedSig.current = nextKey;
+    markApplied(storageApplySignature(next));
+    updateConfig({ storage: next });
+    setSaveState('saved');
+    setSaveError('');
+    // runtime.data 第一次到达时接管一次；payloadKey / config 只用于判断是否已有编辑。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runtime.data]);
+
+  /** `.env` 片段反映本页草稿：没有运行期应用权限时仍可手动部署。 */
   const envSnippet = buildStorageEnvSnippet(draft);
 
   const driverItems = [
@@ -229,11 +285,11 @@ export function StoragePage() {
   })();
 
   /** 把一次保存排进串行队列；执行时签名已对齐就说明无需再写。 */
-  const enqueueSave = (sig: string, next: StorageSettings) => {
+  const enqueueSave = (sig: string, next: StorageSettings, manual = false) => {
     saveQueue.current = saveQueue.current
       .then(() => {
         if (sig === savedSig.current) {
-          setSaveState('idle');
+          setSaveState((state) => (state === 'saving' || state === 'saved' ? state : 'idle'));
           return;
         }
         setSaveState('saving');
@@ -241,10 +297,15 @@ export function StoragePage() {
         updateConfig({ storage: next });
         savedSig.current = sig;
         setSaveState('saved');
-        toast.push('ok', t('已自动保存'));
+        toast.push('ok', manual ? t('已保存') : t('已自动保存'));
         // 与旧的手动保存一致：期间没有新的输入时把草稿归一化成真正写入的值。
         if (payloadKeyRef.current === sig) {
           setDraft(next);
+        }
+        // 本地保存成功后按需应用：签名没变就说明服务端已经是这份设置，不再重复请求。
+        const applySig = storageApplySignature(next);
+        if (applySig !== appliedSigRef.current) {
+          enqueueApply(applySig, next);
         }
         if (me) {
           const multiCount = STORAGE_SCOPES.filter(
@@ -265,10 +326,89 @@ export function StoragePage() {
       .catch(() => setSaveState('error'));
   };
 
+  /**
+   * 把一次应用排进串行队列。
+   *
+   * 只有平台管理员 + 真实后端 + 有 `applyStorage` 时才真的发请求；失败不自动重试，
+   * 页面给「立即应用」按钮让用户自己重来，避免把服务端错误打成循环。
+   */
+  const enqueueApply = (sig: string, next: StorageSettings, force = false) => {
+    if (!canApplyRef.current || typeof backend.applyStorage !== 'function') return;
+    const request = storageApplyPayload(next, secretDraftsRef.current);
+    applyQueue.current = applyQueue.current
+      .then(async () => {
+        // 排队期间可能已经被前一次应用覆盖，签名相同就不必再发；
+        // 手动「立即应用」例外：只改了 Secret 时设置签名不变，但仍要把新密钥送上去。
+        if (!force && sig === appliedSigRef.current) return;
+        setApplying(true);
+        setApplyError('');
+        try {
+          const status = await backend.applyStorage!(request);
+          runtime.setData(status);
+          markApplied(sig);
+          secretDraftsRef.current = {};
+          setSecretDrafts({});
+          toast.push(
+            'ok',
+            t('已保存并立即生效'),
+            t('服务器已换用新设置并写进 data/storage-settings.json；已有文件不会自动迁移。'),
+          );
+        } catch (err) {
+          // 保留旧状态与旧签名：徽标回到「待应用」，用户可以点「立即应用」重试。
+          setApplyError(errorText(err));
+          toast.push('error', t('立即应用失败'), errorText(err));
+        } finally {
+          setApplying(false);
+        }
+      })
+      .catch(() => setApplying(false));
+  };
+
+  /** 「立即应用」按钮：用当前草稿重试一次（校验不通过时按钮是禁用的）。 */
+  const applyNow = () => {
+    if (validationError) return;
+    enqueueApply(desiredSig, payload, true);
+  };
+
+  /**
+   * 媒体额度写站点设置。
+   *
+   * 额度是站点级数据，和上面的储存草稿（本机配置 + 运行期应用）是两条路径；
+   * 成功后更新共享的 Site，媒体库等页面立刻看到新值。
+   */
+  const saveMediaQuota = useCallback(
+    async (next: MediaQuotaBytes) => {
+      if (!site) throw new Error(t('未连接站点'));
+      await backend.updateSite(site.id, { media_quota_bytes: next });
+      applySite({ ...site, media_quota_bytes: next });
+    },
+    [applySite, backend, site, t],
+  );
+
+  /** 记下一套策略的密钥草稿；空串表示沿用服务器已保存的密钥。 */
+  const patchSecretDraft = (id: string, value: string) => {
+    setSecretDrafts((prev) => {
+      const next = { ...prev, [id]: value };
+      secretDraftsRef.current = next;
+      return next;
+    });
+  };
+
+  /** 丢弃一套策略的密钥草稿（删除策略时用）。 */
+  const clearSecretDraft = (id: string) => {
+    setSecretDrafts((prev) => {
+      if (!(id in prev)) return prev;
+      const next = { ...prev };
+      delete next[id];
+      secretDraftsRef.current = next;
+      return next;
+    });
+  };
+
   // 草稿变化后尾随防抖自动保存：与已保存值一致就不动，校验不通过只报错不写入。
   useEffect(() => {
     if (payloadKey === savedSig.current) {
-      setSaveState((state) => (state === 'saving' ? state : 'idle'));
+      setSaveState((state) => (state === 'saving' || state === 'saved' ? state : 'idle'));
       setSaveError('');
       lastInvalidRef.current = '';
       return;
@@ -318,7 +458,7 @@ export function StoragePage() {
   const allocationMeta = allocationScope
     ? SCOPE_META.find((meta) => meta.scope === allocationScope) ?? null
     : null;
-  const activeAllocation = allocationScope ? scopeAllocation(draft, allocationScope) : null;
+  const activeAllocation = allocationDraft;
   const activePrimary =
     allocationScope && activeAllocation
       ? findStrategy(
@@ -347,7 +487,8 @@ export function StoragePage() {
       );
       return;
     }
-    setForm(emptyStrategy());
+    // 预生成 id：密钥草稿按策略 id 记在组件状态里，新建时也要有稳定的 key。
+    setForm({ ...emptyStrategy(), id: createStrategyId(draft.strategies) });
     setFormErrors({});
     setEditing({ mode: 'create' });
   };
@@ -391,7 +532,10 @@ export function StoragePage() {
       toast.push('error', t('这套储存策略还不能保存'), t('请先修正弹窗里标红的字段。'));
       return;
     }
-    const id = editing?.mode === 'edit' ? editing.id : createStrategyId(draft.strategies);
+    const id =
+      editing?.mode === 'edit'
+        ? editing.id
+        : form.id || createStrategyId(draft.strategies);
     const strategy = normalizeStrategy(form, id);
     setDraft((prev) => ({
       ...prev,
@@ -431,6 +575,7 @@ export function StoragePage() {
     }
     setDraft({ ...normalized, strategies: remaining, scopes, allocations });
     setDeleteTarget(null);
+    clearSecretDraft(target.id);
     toast.push(
       'ok',
       t('已删除储存策略「{name}」', { name: target.name }),
@@ -446,6 +591,9 @@ export function StoragePage() {
     savedSig.current = JSON.stringify(next);
     setDraft(next);
     setSaveError('');
+    setApplyError('');
+    secretDraftsRef.current = {};
+    setSecretDrafts({});
     updateConfig({ storage: next });
     setSaveState('saved');
     toast.push(
@@ -455,44 +603,66 @@ export function StoragePage() {
     );
   };
 
+  /** 打开一个用途的分配弹窗：从页面草稿拷贝一份本地副本。 */
+  const openAllocation = (scope: StorageScope) => {
+    const allocation = scopeAllocation(draft, scope);
+    setAllocationDraft({
+      ...allocation,
+      entries: allocation.entries.map((entry) => ({ ...entry })),
+    });
+    setAllocationScope(scope);
+  };
+
+  /** 关闭弹窗并丢弃未提交的分配改动。 */
+  const closeAllocation = () => {
+    setAllocationScope(null);
+    setAllocationDraft(null);
+  };
+
   /**
-   * 更新一个用途的完整分配。
+   * 「完成」：把弹窗里的分配写回页面草稿并立即保存。
    *
-   * 先走一次 normalizeStorage，保证旧草稿也带上 allocations；再把主策略
-   * `scopes[scope]` 同步成分配顺序的第一套。
+   * 弹窗内编辑只改本地副本，所以不会在点「完成」之前触发保存提示；点「完成」
+   * 后不走 700ms 尾随防抖，直接排进保存队列，按手动保存提示「已保存」。
    */
-  const patchAllocation = (
-    scope: StorageScope,
+  const commitAllocation = () => {
+    if (!allocationScope || !allocationDraft) {
+      closeAllocation();
+      return;
+    }
+    const scope = allocationScope;
+    const allocation = allocationDraft;
+    const normalized = normalizeStorage(draft);
+    const allocations = { ...normalized.allocations!, [scope]: allocation };
+    const scopes = {
+      ...normalized.scopes,
+      [scope]: allocation.entries[0]?.strategy_id ?? normalized.scopes[scope],
+    };
+    const next = normalizeStorage({ ...normalized, scopes, allocations });
+    setDraft(next);
+    closeAllocation();
+    if (!validationError) {
+      enqueueSave(JSON.stringify(next), next, true);
+    }
+  };
+
+  /** 只改弹窗本地草稿，不碰页面 `draft`。 */
+  const patchAllocationDraft = (
     update: (allocation: StorageScopeAllocation) => StorageScopeAllocation,
   ) => {
-    setDraft((prev) => {
-      const normalized = normalizeStorage(prev);
-      const allocations = {
-        ...normalized.allocations!,
-        [scope]: update(normalized.allocations![scope]),
-      };
-      const scopes = {
-        ...normalized.scopes,
-        [scope]:
-          allocations[scope].entries[0]?.strategy_id ?? normalized.scopes[scope],
-      };
-      return { ...normalized, scopes, allocations };
-    });
+    setAllocationDraft((prev) => (prev ? update(prev) : prev));
   };
 
-  const setScopeMode = (scope: StorageScope, mode: StorageScopeAllocation['mode']) => {
-    patchAllocation(scope, (allocation) => ({ ...allocation, mode }));
+  const setScopeMode = (mode: StorageScopeAllocation['mode']) => {
+    patchAllocationDraft((allocation) => ({ ...allocation, mode }));
   };
 
-  const setScopeOverflow = (
-    scope: StorageScope,
-    overflow: StorageScopeAllocation['overflow'],
-  ) => {
-    patchAllocation(scope, (allocation) => ({ ...allocation, overflow }));
+  const setScopeOverflow = (overflow: StorageScopeAllocation['overflow']) => {
+    patchAllocationDraft((allocation) => ({ ...allocation, overflow }));
   };
 
-  const setSingleStrategy = (scope: StorageScope, strategyId: string) => {
-    patchAllocation(scope, (allocation) => {
+  const setSingleStrategy = (strategyId: string) => {
+    patchAllocationDraft((allocation) => {
       const first = allocation.entries[0] ?? { strategy_id: strategyId, quota_gb: 0 };
       const rest = allocation.entries
         .slice(1)
@@ -504,10 +674,10 @@ export function StoragePage() {
     });
   };
 
-  const setEntryStrategy = (scope: StorageScope, index: number, strategyId: string) => {
-    const allocation = scopeAllocation(draft, scope);
+  const setEntryStrategy = (index: number, strategyId: string) => {
+    if (!allocationDraft) return;
     if (
-      allocation.entries.some(
+      allocationDraft.entries.some(
         (entry, entryIndex) =>
           entryIndex !== index && entry.strategy_id === strategyId,
       )
@@ -519,7 +689,7 @@ export function StoragePage() {
       );
       return;
     }
-    patchAllocation(scope, (current) => ({
+    patchAllocationDraft((current) => ({
       ...current,
       entries: current.entries.map((entry, entryIndex) =>
         entryIndex === index ? { ...entry, strategy_id: strategyId } : entry,
@@ -527,11 +697,11 @@ export function StoragePage() {
     }));
   };
 
-  const setEntryQuota = (scope: StorageScope, index: number, raw: number) => {
+  const setEntryQuota = (index: number, raw: number) => {
     const quota = Number.isFinite(raw)
       ? Math.min(MAX_ALLOCATION_QUOTA_GB, Math.max(0, Math.round(raw)))
       : 0;
-    patchAllocation(scope, (allocation) => ({
+    patchAllocationDraft((allocation) => ({
       ...allocation,
       entries: allocation.entries.map((entry, entryIndex) =>
         entryIndex === index ? { ...entry, quota_gb: quota } : entry,
@@ -539,8 +709,8 @@ export function StoragePage() {
     }));
   };
 
-  const moveEntry = (scope: StorageScope, index: number, delta: -1 | 1) => {
-    patchAllocation(scope, (allocation) => {
+  const moveEntry = (index: number, delta: -1 | 1) => {
+    patchAllocationDraft((allocation) => {
       const target = index + delta;
       if (target < 0 || target >= allocation.entries.length) return allocation;
       const entries = [...allocation.entries];
@@ -549,8 +719,9 @@ export function StoragePage() {
     });
   };
 
-  const addEntry = (scope: StorageScope) => {
-    const allocation = scopeAllocation(draft, scope);
+  const addEntry = () => {
+    if (!allocationDraft) return;
+    const allocation = allocationDraft;
     if (allocation.entries.length >= MAX_ALLOCATION_ENTRIES) {
       toast.push(
         'info',
@@ -569,7 +740,7 @@ export function StoragePage() {
       );
       return;
     }
-    patchAllocation(scope, (current) => ({
+    patchAllocationDraft((current) => ({
       ...current,
       mode: 'quota',
       entries: [
@@ -579,9 +750,9 @@ export function StoragePage() {
     }));
   };
 
-  const removeEntry = (scope: StorageScope, index: number) => {
-    const allocation = scopeAllocation(draft, scope);
-    if (allocation.entries.length <= 1) {
+  const removeEntry = (index: number) => {
+    if (!allocationDraft) return;
+    if (allocationDraft.entries.length <= 1) {
       toast.push(
         'info',
         t('至少保留一套策略。'),
@@ -589,23 +760,94 @@ export function StoragePage() {
       );
       return;
     }
-    patchAllocation(scope, (current) => ({
+    patchAllocationDraft((current) => ({
       ...current,
       entries: current.entries.filter((_, entryIndex) => entryIndex !== index),
     }));
   };
 
+  /**
+   * 「保存后是否已生效」徽标。
+   *
+   * - 失败：最近一次应用报错，旧状态保留，等用户点「立即应用」重试；
+   * - 应用中：请求在飞；
+   * - 已生效：服务端说 live，且本页保存的签名就是应用成功的签名；
+   * - 其余：待应用（旧后端、没有权限，或刚改完还没应用）。
+   */
+  const statusBadge: { tone: 'ok' | 'warn' | 'danger'; label: string } | null = !runtime.data
+    ? null
+    : applyError
+      ? { tone: 'danger', label: t('应用失败') }
+      : applying
+        ? { tone: 'warn', label: t('应用中…') }
+        : runtime.data.live && (!canApply || appliedSig === desiredSig)
+          ? { tone: 'ok', label: t('已生效') }
+          : { tone: 'warn', label: t('待应用') };
+
+  /**
+   * 不能立即应用时的解释。
+   *
+   * 演示模式、权限不足、旧后端三种情况都只写本地安装配置，不能让用户以为已经换了
+   * 服务端存储。
+   */
+  const applyUnavailableReason = demo
+    ? t('演示模式只在本地保存策略，不会真的切换服务器存储；真实后端里的平台管理员保存后会立即应用。')
+    : me?.role !== 'platform_admin'
+      ? t('只有平台管理员可以立即应用；保存只写入这台电脑的本地安装配置，服务器继续使用部署环境变量或之前应用过的设置。')
+      : t('这个后端没有立即应用接口；保存只写本地安装配置，需要把部署片段写进服务器再重启。');
+
+  /**
+   * 分配弹窗里的服务端用量摘要。
+   *
+   * 按写入顺序列出每套策略的 `used_bytes`，并标出当前写入目标；只有新版后端
+   * 返回了分配时才显示。配额与顺序 / 切换都由服务端执行，所以这里展示的是
+   * 服务端统计值，而不是页面估算。
+   */
+  /** 弹窗里这套策略在服务端的密钥状态；新建策略或旧后端没有状态时为 null。 */
+  const formServerStrategy = editing
+    ? (runtime.data?.strategies.find((item) => item.id === form.id) ?? null)
+    : null;
+
+  const allocationUsageSummary = allocationScope
+    ? (runtime.data?.allocations?.[allocationScope]?.entries ?? [])
+        .map((entry, index) => {
+          const name = strategyName(findStrategy(draft, entry.strategy_id));
+          const used = t('已用 {size}', { size: formatBytes(entry.used_bytes) });
+          return `${index + 1}. ${name} ${used}${entry.current ? `（${t('当前写入')}）` : ''}`;
+        })
+        .join(' · ')
+    : '';
+
   return (
     <RoleGate capability="manage_site" need={t('站点管理员')}>
       <div className="admin-page-head">
         <div>
-          <h1>{t('储存策略')}</h1>
-          <p>
-            {t('决定上传的图片与附件写到哪里：先建一套或几套储存策略（本地目录或 S3 兼容的云对象存储），')}{' '}
-            {t('再为每个用途分配一套或多套；多套时按顺序使用，并可在达到容量上限后自动切换。')}
-          </p>
+          <h1>{t('储存与媒体')}</h1>
+          <p>{t('决定上传的图片与附件写到哪里，并管理正文长度、用户媒体额度与站点媒体额度。')}</p>
         </div>
         <div className="admin-page-actions">
+          {statusBadge ? <Badge tone={statusBadge.tone}>{statusBadge.label}</Badge> : null}
+          {canApply ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              icon="check"
+              loading={applying}
+              disabled={applying || Boolean(validationError)}
+              onClick={applyNow}
+            >
+              {t('立即应用')}
+            </Button>
+          ) : null}
+          <Button
+            variant="secondary"
+            size="sm"
+            icon="refresh"
+            loading={runtime.loading}
+            onClick={runtime.reload}
+          >
+            {t('刷新')}
+          </Button>
           <AutoSaveStatus state={saveState} error={saveError} />
           <Link to="/admin/media" className="btn btn-ghost btn-sm">
             <Icon name="image" size={14} /> {t('媒体库')}
@@ -613,103 +855,67 @@ export function StoragePage() {
         </div>
       </div>
 
-      <Callout tone="warn" icon="alert" title={t('这页记录的是部署意图')}>
-        {t(
-          '下面的「当前生效」才是 API 进程真正在用的值。切换储存策略要写进服务器的 .env 并重启 API；已有文件不会自动搬迁。',
-        )}
-      </Callout>
-
-      <section className="panel mt-20">
-        <div className="panel-head">
-          <div>
-            <h3>{t('当前生效（只读）')}</h3>
-            <p>{t('这些值来自 API 进程启动时读到的环境变量，不是本页保存的设置。')}</p>
-          </div>
-          <div className="storage-panel-actions">
-            {effective.data ? (
-              <Badge tone={effective.data.restart_required ? 'warn' : 'ok'}>
-                {effective.data.restart_required ? t('需重启') : t('已同步')}
-              </Badge>
-            ) : null}
-            <Button
-              variant="secondary"
-              size="sm"
-              icon="refresh"
-              loading={effective.loading}
-              onClick={effective.reload}
-            >
-              {t('刷新')}
-            </Button>
-          </div>
-        </div>
-        <div className="panel-body">
-          {effective.loading && !effective.data ? (
-            <Skeleton lines={6} />
-          ) : effective.error ? (
-            <Callout tone="danger" icon="alert" title={t('无法读取服务端的生效配置')}>
-              {effective.error instanceof Error ? effective.error.message : t('请求失败。')}
-            </Callout>
-          ) : effective.data ? (
-            <>
-              {effective.data.restart_required ? (
-                <Callout tone="warn" icon="alert" title={t('有设置尚未生效，需要重启 API')}>
-                  {t(
-                    'API 只在启动时读取 .env；改完设置要写进服务器的 .env 再重启，已有文件不会自动搬到新位置。',
-                  )}
-                </Callout>
-              ) : null}
-              <div className="mini-list mt-12">
-                {effective.data.storage.map((row) => (
-                  <div className="mini-row" key={row.scope}>
-                    <span className="mini-label">{effectiveScopeLabel(row.scope, t)}</span>
-                    <span
-                      className="mini-value"
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'flex-end',
-                        flexWrap: 'wrap',
-                        gap: 8,
-                      }}
-                    >
-                      <Badge tone={row.driver === 's3' ? 'accent' : 'neutral'}>
-                        {storageDriverLabel(row.driver === 's3' ? 's3' : 'local')}
-                      </Badge>
-                      <span className="mono" style={{ fontSize: 11, wordBreak: 'break-all' }}>
-                        {effectiveLocation(row, t)}
-                      </span>
-                    </span>
-                  </div>
-                ))}
+      {applyError ? (
+        <div className="mt-12">
+          <Callout tone="danger" icon="alert" title={t('立即应用失败')}>
+            {applyError}
+            {canApply ? (
+              <div className="mt-12">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon="refresh"
+                  loading={applying}
+                  disabled={applying || Boolean(validationError)}
+                  onClick={applyNow}
+                >
+                  {t('立即应用')}
+                </Button>
               </div>
-              <p className="tiny faint mt-12">
-                {t('采集时间：{time}', {
-                  time: formatDateTime(effective.data.captured_at),
-                })}
-              </p>
-              <details className="mt-12">
-                <summary className="link-btn">{t('生成 .env 片段（记录用）')}</summary>
-                <p className="tiny faint">
-                  {t(
-                    '片段只描述位置与驱动，不含任何密钥；把它写进 API 的 .env 并重启，新的上传才会写到这些位置。',
-                  )}
-                </p>
-                <pre className="auth-env-code">{envSnippet}</pre>
-                <CopyButton value={envSnippet} label={t('复制 .env')} />
-              </details>
-            </>
-          ) : (
-            <p className="small muted">
-              {t('当前后端没有提供生效配置，无法确认服务端在用哪套存储。')}
-            </p>
-          )}
+            ) : null}
+          </Callout>
         </div>
-      </section>
+      ) : null}
 
-      <Callout tone="info" icon="database" title={t('保存只是写配置，部署才算切换')}>
-        {t('本页只写入这台电脑的本地安装配置，不会改动服务器上的文件或凭据。')}{' '}
-        {t('服务器最终使用哪套存储，仍由部署时的存储配置决定；演示模式与真实后端行为一致。')}
-      </Callout>
+      {runtime.error ? (
+        <div className="mt-12">
+          <Callout tone="danger" icon="alert" title={t('无法读取服务端的储存状态')}>
+            {errorText(runtime.error)}
+            <div className="mt-12">
+              <Button
+                variant="secondary"
+                size="sm"
+                icon="refresh"
+                loading={runtime.loading}
+                onClick={runtime.reload}
+              >
+                {t('刷新')}
+              </Button>
+            </div>
+          </Callout>
+        </div>
+      ) : null}
+
+      <div className="mt-12">
+        <Callout tone="info" icon="database" title={t('保存后立即生效')}>
+          {t(
+            '平台管理员保存后会自动应用：服务器把设置写进 data/storage-settings.json 并马上换用，无需重启；这个文件优先于 .env 里的 STORAGE_* 变量。',
+          )}{' '}
+          {t('容量上限与多策略切换由服务端在写入时执行；已有文件不会自动迁移，旧目录或旧桶里的对象仍在原处。')}
+        </Callout>
+      </div>
+
+      <div className="mt-12">
+        {!canApply ? (
+          <Callout tone="warn" icon="alert" title={t('「立即应用」不可用')}>
+            {applyUnavailableReason}
+          </Callout>
+        ) : (
+          <Callout tone="info" icon="database" title={t('保存后自动应用，失败可以重试')}>
+            {t('保存成功会自动调用「立即应用」；失败时保留原来的生效状态，页面上会出现错误原因与重试按钮。')}
+          </Callout>
+        )}
+      </div>
 
       <div className="editor-main mt-20">
         <section className="panel">
@@ -717,7 +923,7 @@ export function StoragePage() {
             <div>
               <h3>{t('储存策略')}</h3>
               <p>
-                {t('每套策略就是一个存储目标；被最多用途使用的那套会标记为全局策略。')}
+                {t('每套策略就是一个存储目标；下面为每个用途选择使用哪一套，也可以按顺序分配多套并设置容量上限。')}
               </p>
             </div>
             <div className="storage-panel-actions">
@@ -739,6 +945,11 @@ export function StoragePage() {
             <div className="storage-strategy-list">
               {draft.strategies.map((strategy) => {
                 const usedBy = scopesUsingStrategy(draft, strategy.id);
+                // 服务端状态里这套策略的密钥情况；旧后端 / 演示没有时就不显示徽标。
+                const serverStrategy = runtime.data?.strategies.find(
+                  (item) => item.id === strategy.id,
+                );
+                const secretDraft = secretDrafts[strategy.id]?.trim() ?? '';
                 return (
                   <div
                     key={strategy.id}
@@ -763,6 +974,16 @@ export function StoragePage() {
                         </Badge>
                         {draftGlobal.id === strategy.id ? (
                           <Badge tone="ok">{t('全局')}</Badge>
+                        ) : null}
+                        {strategy.driver === 's3' && serverStrategy ? (
+                          <Badge tone={serverStrategy.has_secret ? 'ok' : 'warn'}>
+                            {serverStrategy.has_secret
+                              ? t('服务器已保存密钥')
+                              : t('缺少密钥')}
+                          </Badge>
+                        ) : null}
+                        {strategy.driver === 's3' && secretDraft ? (
+                          <Badge tone="accent">{t('新密钥待应用')}</Badge>
                         ) : null}
                       </div>
                       <p className="storage-strategy-path mono">{strategyLocation(strategy)}</p>
@@ -805,111 +1026,125 @@ export function StoragePage() {
             <p className="tiny faint mt-12">
               {t('至少保留一套、最多 {max} 套：只有一套时删除按钮不可用，达到上限时不能再新建。删除被用途引用的策略时，那些用途会回落到第一套。', { max: MAX_STRATEGIES })}
             </p>
-          </div>
-        </section>
 
-        <section className="panel">
-          <div className="panel-head">
-            <div>
-              <h3>{t('用途分配')}</h3>
-              <p>
-                {t('每个用途可以只用一套策略，也可以分配多套并设置各自的容量上限。')}
-              </p>
-            </div>
-            <Badge tone="muted">
-              {t('{count} 套在用', { count: usedStrategies(draft).length })}
-            </Badge>
-          </div>
-          <div className="panel-body">
-            <div className="storage-scope-grid">
-              {SCOPE_META.map((meta) => {
-                const allocation = scopeAllocation(draft, meta.scope);
-                const shownEntries =
-                  allocation.mode === 'single'
-                    ? allocation.entries.slice(0, 1)
-                    : allocation.entries;
-                const primary = findStrategy(
-                  draft,
-                  allocation.entries[0]?.strategy_id ?? draft.scopes[meta.scope],
-                );
-                const strategyNames = shownEntries
-                  .map((entry) => strategyName(findStrategy(draft, entry.strategy_id)))
-                  .join(' → ');
-                return (
-                  <div key={meta.scope} className="storage-scope">
-                    <div className="storage-scope-head">
-                      <span className="storage-scope-icon">
-                        <Icon name={meta.icon} size={16} />
-                      </span>
-                      <div className="storage-scope-body">
-                        <strong>{scopeLabel(meta.scope)}</strong>
-                        <p>{scopeDescription[meta.scope]}</p>
+            <div className="storage-subsection">
+              <div className="storage-subsection-head">
+                <div>
+                  <h4>{t('各用途使用哪套策略')}</h4>
+                  <p>{t('每个用途可以只用一套策略，也可以分配多套并设置各自的容量上限。')}</p>
+                </div>
+                <Badge tone="muted">
+                  {t('{count} 套在用', { count: usedStrategies(draft).length })}
+                </Badge>
+              </div>
+              <div className="storage-scope-grid">
+                {SCOPE_META.map((meta) => {
+                  const allocation = scopeAllocation(draft, meta.scope);
+                  const shownEntries =
+                    allocation.mode === 'single'
+                      ? allocation.entries.slice(0, 1)
+                      : allocation.entries;
+                  const primary = findStrategy(
+                    draft,
+                    allocation.entries[0]?.strategy_id ?? draft.scopes[meta.scope],
+                  );
+                  const strategyNames = shownEntries
+                    .map((entry) => strategyName(findStrategy(draft, entry.strategy_id)))
+                    .join(' → ');
+                  // 当前写入条目的服务端用量；旧后端 / 演示没有状态时不显示。
+                  const currentEntry = currentUsage(runtime.data, meta.scope);
+                  return (
+                    <div key={meta.scope} className="storage-scope">
+                      <div className="storage-scope-head">
+                        <span className="storage-scope-icon">
+                          <Icon name={meta.icon} size={16} />
+                        </span>
+                        <div className="storage-scope-body">
+                          <strong>{scopeLabel(meta.scope)}</strong>
+                          <p>{scopeDescription[meta.scope]}</p>
+                        </div>
+                        <Badge tone={allocation.mode === 'quota' ? 'accent' : 'muted'}>
+                          {allocation.mode === 'quota'
+                            ? t('多策略')
+                            : t('单策略')}
+                        </Badge>
                       </div>
-                      <Badge tone={allocation.mode === 'quota' ? 'accent' : 'muted'}>
-                        {allocation.mode === 'quota'
-                          ? t('多策略')
-                          : t('单策略')}
-                      </Badge>
-                    </div>
 
-                    <Field label={t('储存策略')}>
-                      <button
-                        type="button"
-                        className="storage-current"
-                        onClick={() => setAllocationScope(meta.scope)}
-                        aria-haspopup="dialog"
-                        aria-label={t('查看「{scope}」的储存策略', {
-                          scope: scopeLabel(meta.scope),
-                        })}
-                      >
-                        <span className="storage-current-icon">
-                          <Icon
-                            name={primary.driver === 's3' ? 'globe' : 'server'}
-                            size={15}
-                          />
-                        </span>
-                        <span className="storage-current-body">
-                          <span className="storage-current-title">
-                            <strong>
+                      <Field label={t('储存策略')}>
+                        <button
+                          type="button"
+                          className="storage-current"
+                          onClick={() => openAllocation(meta.scope)}
+                          aria-haspopup="dialog"
+                          aria-label={t('查看「{scope}」的储存策略', {
+                            scope: scopeLabel(meta.scope),
+                          })}
+                        >
+                          <span className="storage-current-icon">
+                            <Icon
+                              name={primary.driver === 's3' ? 'globe' : 'server'}
+                              size={15}
+                            />
+                          </span>
+                          <span className="storage-current-body">
+                            <span className="storage-current-title">
+                              <strong>
+                                {allocation.mode === 'quota'
+                                  ? t('{count} 套策略', { count: shownEntries.length })
+                                  : strategyName(primary)}
+                              </strong>
+                              {allocation.mode === 'single' && strategyNeedsDriver(primary) ? (
+                                <Badge tone={primary.driver === 's3' ? 'accent' : 'neutral'}>
+                                  {storageDriverLabel(primary.driver)}
+                                </Badge>
+                              ) : null}
+                            </span>
+                            <span className="storage-current-meta">
                               {allocation.mode === 'quota'
-                                ? t('{count} 套策略', { count: shownEntries.length })
-                                : strategyName(primary)}
-                            </strong>
-                            {allocation.mode === 'single' && strategyNeedsDriver(primary) ? (
-                              <Badge tone={primary.driver === 's3' ? 'accent' : 'neutral'}>
-                                {storageDriverLabel(primary.driver)}
-                              </Badge>
-                            ) : null}
+                                ? `${strategyNames} · ${quotaSummary(allocation, t)}`
+                                : strategyLocation(primary)}
+                              {currentEntry
+                                ? ` · ${t('已用 {size}', {
+                                    size: formatBytes(currentEntry.used_bytes),
+                                  })}`
+                                : ''}
+                            </span>
                           </span>
-                          <span className="storage-current-meta">
-                            {allocation.mode === 'quota'
-                              ? `${strategyNames} · ${quotaSummary(allocation, t)}`
-                              : strategyLocation(primary)}
+                          <span className="storage-current-side">
+                            <span className="tiny">{t('查看')}</span>
+                            <Icon name="chevron-right" size={15} />
                           </span>
-                        </span>
-                        <span className="storage-current-side">
-                          <span className="tiny">{t('查看')}</span>
-                          <Icon name="chevron-right" size={15} />
-                        </span>
-                      </button>
-                    </Field>
-                  </div>
-                );
-              })}
-            </div>
+                        </button>
+                      </Field>
+                    </div>
+                  );
+                })}
+              </div>
 
-            <div className="storage-callouts">
+              <div className="storage-callouts">
               {draftGlobal.driver !== 's3' && draftCloud ? (
                 <Callout tone="warn" icon="alert" title={t('有用途指向云策略，但全局策略还是本地储存')}>
                   {t('服务器目前只支持一套云凭据；多套云策略需要部署方另行提供 endpoint、区域与 Access Key。')}{' '}
                   {t('把云策略分配给更多用途，它就会自动成为全局策略。')}
                 </Callout>
               ) : null}
-              <Callout tone="info" icon="info" title={t('多策略按顺序切换')}>
-                {t('每个用途的第一套是主策略；达到容量上限后，按「写满后」的规则切换到下一套或停止。')}{' '}
-                {t('容量上限按用途单独记录，不改变策略本身的存储位置。')}
+              <Callout tone="info" icon="info" title={t('多策略由服务端按顺序写入')}>
+                {t('保存后服务端按写入顺序使用每套策略：单策略忽略配额；多策略时前一套写满（quota_gb，0 表示不限）后，按「写满后」的规则停止或切到下一套。')}{' '}
+                {t('所有策略都写满时，新的上传会失败并返回 storage_quota_exceeded（507）。')}
               </Callout>
+              </div>
             </div>
+
+            <details className="mt-12">
+              <summary className="link-btn">{t('部署片段（备用）')}</summary>
+              <p className="tiny faint">
+                {t(
+                  '片段只描述位置与驱动，不含任何密钥；旧后端或没有运行期应用权限时，把它写进 API 的 .env 再重启，新的上传才会写到这些位置。',
+                )}
+              </p>
+              <pre className="auth-env-code">{envSnippet}</pre>
+              <CopyButton value={envSnippet} label={t('复制 .env')} />
+            </details>
           </div>
         </section>
 
@@ -917,11 +1152,11 @@ export function StoragePage() {
           <Modal
             open
             title={t('「{scope}」的储存策略', { scope: scopeLabel(allocationScope) })}
-            description={t('这个用途可以只用一套策略，也可以按顺序分配多套并设置容量上限；关闭弹窗后改动会自动保存。')}
-            onClose={() => setAllocationScope(null)}
+            description={t('这个用途可以只用一套策略，也可以按顺序分配多套并设置容量上限；点「完成」保存并应用，直接关闭不会保存。')}
+            onClose={closeAllocation}
             width={680}
             footer={
-              <Button onClick={() => setAllocationScope(null)} icon="check">
+              <Button onClick={commitAllocation} icon="check">
                 {t('完成')}
               </Button>
             }
@@ -931,13 +1166,13 @@ export function StoragePage() {
                 label={t('分配方式')}
                 hint={
                   activeAllocation.mode === 'single'
-                    ? t('只使用一套策略，最省心。')
-                    : t('按顺序使用多套策略；前一套达到容量上限后，按「写满后」的规则处理。')
+                    ? t('只使用一套策略，最省心；单策略模式下配额不生效。')
+                    : t('按写入顺序使用多套策略；服务端在前一套写满（quota_gb）后，按「写满后」的规则停止或切换。')
                 }
               >
                 <Tabs
                   value={activeAllocation.mode}
-                  onChange={(mode) => setScopeMode(allocationScope, mode)}
+                  onChange={setScopeMode}
                   items={[
                     { key: 'single', label: t('单策略') },
                     { key: 'quota', label: t('多策略 · 容量切换') },
@@ -964,7 +1199,7 @@ export function StoragePage() {
                             'storage-strategy-option',
                             selected && 'is-selected',
                           )}
-                          onClick={() => setSingleStrategy(allocationScope, item.id)}
+                          onClick={() => setSingleStrategy(item.id)}
                         >
                           <span className="storage-strategy-option-icon">
                             <Icon
@@ -1022,7 +1257,7 @@ export function StoragePage() {
                           value={entry.strategy_id}
                           aria-label={t('第 {index} 套策略', { index: index + 1 })}
                           onChange={(event) =>
-                            setEntryStrategy(allocationScope, index, event.target.value)
+                            setEntryStrategy(index, event.target.value)
                           }
                         >
                           {draft.strategies.map((item) => {
@@ -1048,7 +1283,6 @@ export function StoragePage() {
                             aria-label={t('容量上限')}
                             onChange={(event) =>
                               setEntryQuota(
-                                allocationScope,
                                 index,
                                 Number(event.target.value),
                               )
@@ -1064,7 +1298,7 @@ export function StoragePage() {
                             title={t('上移')}
                             aria-label={t('上移')}
                             disabled={index === 0}
-                            onClick={() => moveEntry(allocationScope, index, -1)}
+                            onClick={() => moveEntry(index, -1)}
                           />
                           <Button
                             variant="ghost"
@@ -1074,7 +1308,7 @@ export function StoragePage() {
                             title={t('下移')}
                             aria-label={t('下移')}
                             disabled={index === activeAllocation.entries.length - 1}
-                            onClick={() => moveEntry(allocationScope, index, 1)}
+                            onClick={() => moveEntry(index, 1)}
                           />
                           <Button
                             variant="ghost"
@@ -1083,12 +1317,17 @@ export function StoragePage() {
                             title={t('移除这套策略')}
                             aria-label={t('移除这套策略')}
                             disabled={activeAllocation.entries.length <= 1}
-                            onClick={() => removeEntry(allocationScope, index)}
+                            onClick={() => removeEntry(index)}
                           />
                         </div>
                       </div>
                     ))}
                   </div>
+                  {allocationUsageSummary ? (
+                    <p className="tiny faint">
+                      {t('服务端用量：{usage}', { usage: allocationUsageSummary })}
+                    </p>
+                  ) : null}
                   <div className="storage-allocation-foot">
                     <Button
                       variant="secondary"
@@ -1098,7 +1337,7 @@ export function StoragePage() {
                         activeAllocation.entries.length >= MAX_ALLOCATION_ENTRIES ||
                         !activeHasAvailable
                       }
-                      onClick={() => addEntry(allocationScope)}
+                      onClick={() => addEntry()}
                     >
                       {t('添加一套策略')}
                     </Button>
@@ -1107,14 +1346,13 @@ export function StoragePage() {
                   <Field
                     label={t('写满后')}
                     htmlFor={`storage-overflow-${allocationScope}`}
-                    hint={t('按顺序写入；前面的策略写满后才会使用下一套。容量上限只作用于这个用途。')}
+                    hint={t('由服务端在写入时执行：按顺序写入，前面的策略写满后才会使用下一套；容量上限只作用于这个用途。')}
                   >
                     <Select
                       id={`storage-overflow-${allocationScope}`}
                       value={activeAllocation.overflow}
                       onChange={(event) =>
                         setScopeOverflow(
-                          allocationScope,
                           event.target.value as StorageScopeAllocation['overflow'],
                         )
                       }
@@ -1142,30 +1380,77 @@ export function StoragePage() {
         <section className="panel">
           <div className="panel-head">
             <div>
-              <h3>{t('上传体积提示')}</h3>
-              <p>{t('只用于前端提示，不会改变服务端上限。')}</p>
+              <h3>{t('储存设置')}</h3>
+              <p>{t('正文长度上限、单个用户媒体额度与站点媒体额度；修改后随本页自动保存。')}</p>
             </div>
-            <Badge tone="muted">{t('非服务端参数')}</Badge>
           </div>
           <div className="panel-body">
             <div className="form-grid">
               <NumberField
-                id="storage-max-upload"
-                label={t('单文件上限提示')}
-                hint={t('API 与安全服务默认限制 25 MiB；要传更大的文件，需要同时调整 API 与安全服务，而不是只改这里。')}
-                value={draft.max_upload_mb}
+                id="storage-max-content-chars"
+                label={t('正文长度上限')}
+                hint={t('1 到 {max} 个 Unicode 字符；保存后文章与帖子立即按此上限校验。', {
+                  max: MAX_CONTENT_SOURCE_CHARS.toLocaleString(),
+                })}
+                value={draft.max_content_chars}
                 min={1}
-                max={2048}
+                max={MAX_CONTENT_SOURCE_CHARS}
+                unit={t('字符')}
+                onChange={(value) =>
+                  setDraft((previous) => ({ ...previous, max_content_chars: value }))
+                }
+              />
+              <NumberField
+                id="storage-user-media-quota"
+                label={t('单个用户媒体总量上限')}
+                hint={t('0 表示不限；按 MB 计。超出后该用户的新上传会被拒绝。')}
+                value={Math.round(draft.media_user_quota_bytes / (1024 * 1024))}
+                min={0}
+                max={MAX_MEDIA_LIMIT_MB}
                 unit="MB"
-                onChange={(max_upload_mb) => setDraft({ ...draft, max_upload_mb })}
+                onChange={(value) =>
+                  setDraft((previous) => ({
+                    ...previous,
+                    media_user_quota_bytes: value * 1024 * 1024,
+                  }))
+                }
+              />
+              <NumberField
+                id="storage-user-article-quota"
+                label={t('单个用户单次文章额度上限')}
+                hint={t('0 表示不限；按 MB 计。一篇文章引用的媒体总量不能超过它。')}
+                value={Math.round(draft.media_user_article_bytes / (1024 * 1024))}
+                min={0}
+                max={MAX_MEDIA_LIMIT_MB}
+                unit="MB"
+                onChange={(value) =>
+                  setDraft((previous) => ({
+                    ...previous,
+                    media_user_article_bytes: value * 1024 * 1024,
+                  }))
+                }
+              />
+              <NumberField
+                id="storage-user-upload-quota"
+                label={t('单个用户单次媒体上传上限')}
+                hint={t('0 表示不限；按 MB 计。单个视频或附件超过后会被拒绝。')}
+                value={Math.round(draft.media_user_upload_bytes / (1024 * 1024))}
+                min={0}
+                max={MAX_MEDIA_LIMIT_MB}
+                unit="MB"
+                onChange={(value) =>
+                  setDraft((previous) => ({
+                    ...previous,
+                    media_user_upload_bytes: value * 1024 * 1024,
+                  }))
+                }
+              />
+              <MediaQuotaField
+                value={site?.media_quota_bytes}
+                onSave={saveMediaQuota}
+                disabled={!site}
               />
             </div>
-            {draft.max_upload_mb > 25 ? (
-              <Callout tone="warn" icon="alert" title={t('超过 API 默认的 25 MiB 附件上限')}>
-                {t('这个值只影响页面提示。真正上传大文件前，需要按服务器规格调整 API 与安全服务的')}{' '}
-                {t('请求体上限，否则请求会被更早的一层拒绝。')}
-              </Callout>
-            ) : null}
           </div>
         </section>
 
@@ -1183,7 +1468,7 @@ export function StoragePage() {
       <Modal
         open={!!editing}
         title={editing?.mode === 'edit' ? t('编辑储存策略') : t('新建储存策略')}
-        description={t('策略名会出现在用途分配里；密钥不在这个弹窗保存。')}
+        description={t('策略名会出现在各用途的选择里；Secret Key 只保存在本页内存，仅随「立即应用」提交一次。')}
         onClose={() => setEditing(null)}
         width={660}
         footer={
@@ -1296,7 +1581,7 @@ export function StoragePage() {
               <Field
                 label="Access Key"
                 htmlFor="storage-strategy-access-key"
-                hint={t('可以保存在本地安装配置里；建议使用只允许该桶读写的子账号。')}
+                hint={t('会保存在本地安装配置里，并随应用请求提交；建议使用只允许该桶读写的子账号。')}
               >
                 <Input
                   id="storage-strategy-access-key"
@@ -1304,6 +1589,27 @@ export function StoragePage() {
                   placeholder="AKIA…"
                   autoComplete="off"
                   onChange={(event) => setForm({ ...form, s3_access_key: event.target.value })}
+                />
+              </Field>
+              <Field
+                label={t('Secret Key（可选）')}
+                htmlFor="storage-strategy-secret"
+                aside={
+                  formServerStrategy ? (
+                    <Badge tone={formServerStrategy.has_secret ? 'ok' : 'warn'}>
+                      {formServerStrategy.has_secret ? t('服务器已保存密钥') : t('缺少密钥')}
+                    </Badge>
+                  ) : undefined
+                }
+                hint={t('只用于「立即应用」这一次请求，不会写入这台电脑的配置；留空表示沿用服务器已保存的密钥。')}
+              >
+                <Input
+                  id="storage-strategy-secret"
+                  type="password"
+                  value={secretDrafts[form.id] ?? ''}
+                  placeholder={t('留空沿用服务器已保存密钥')}
+                  autoComplete="new-password"
+                  onChange={(event) => patchSecretDraft(form.id, event.target.value)}
                 />
               </Field>
               <Field
@@ -1364,7 +1670,7 @@ export function StoragePage() {
               <p className="small muted">{t('没有用途在使用这套策略，删除不会改变上传位置。')}</p>
             )}
             <p className="tiny faint">
-              {t('删除只改这台电脑的配置，不会删除任何文件，也不会修改服务器的存储配置；已经上传的文件仍留在原位置。')}
+              {t('删除只改这份储存设置，下一次保存 / 应用后服务端才会换用新顺序；不会删除任何文件，已经上传的文件仍留在原位置。')}
             </p>
           </div>
         ) : null}

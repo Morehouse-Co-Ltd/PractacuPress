@@ -56,6 +56,7 @@ import (
 	"github.com/practacu/practacu-press/internal/observability"
 	"github.com/practacu/practacu-press/internal/operator"
 	"github.com/practacu/practacu-press/internal/outbox"
+	"github.com/practacu/practacu-press/internal/permalink"
 	"github.com/practacu/practacu-press/internal/platform/config"
 	"github.com/practacu/practacu-press/internal/platform/emailgateway"
 	"github.com/practacu/practacu-press/internal/platform/fieldcrypto"
@@ -68,8 +69,10 @@ import (
 	"github.com/practacu/practacu-press/internal/redirect"
 	"github.com/practacu/practacu-press/internal/safety"
 	"github.com/practacu/practacu-press/internal/site"
+	"github.com/practacu/practacu-press/internal/storageadmin"
 	"github.com/practacu/practacu-press/internal/system"
 	"github.com/practacu/practacu-press/internal/taxonomy"
+	"github.com/practacu/practacu-press/internal/themes"
 	ginrouter "github.com/practacu/practacu-press/internal/transport/http/gin"
 	"github.com/practacu/practacu-press/internal/transport/http/gin/middleware"
 	"github.com/practacu/practacu-press/internal/transport/ws"
@@ -288,7 +291,15 @@ func run() error {
 		return fmt.Errorf("build event replayer: %w", err)
 	}
 
-	mediaStorage, mediaStorages, err := buildStorage(startupCtx, cfg, logger)
+	storageDataDir := ""
+	if strings.TrimSpace(cfg.StorageDir) != "" {
+		storageDataDir = filepath.Dir(cfg.StorageDir)
+	}
+	storageManager, err := storageadmin.NewManager(storageadmin.Config{
+		Env:     cfg,
+		DataDir: storageDataDir,
+		Logger:  logger,
+	})
 	if err != nil {
 		return fmt.Errorf("open media storage: %w", err)
 	}
@@ -298,18 +309,23 @@ func run() error {
 	// instance serves both dependencies so they cannot drift.
 	contentRepo := contentstore.New(handle.Client, handle)
 
+	mediaRepo := mediastore.New(handle.Client)
 	mediaService, err := media.NewService(media.ServiceConfig{
-		Repository: mediastore.New(handle.Client),
+		Repository: mediaRepo,
 		Scanner:    securityScanner{client: securityClient},
-		Storage:    mediaStorage,
-		Storages:   mediaStorages,
+		// StorageFor resolves the live runtime strategy on every byte path, so a
+		// dashboard apply takes effect for the next upload/read without a restart.
+		Resolver:   storageManager,
 		References: contentRepo,
 		Design:     sitestore.NewDesignReferences(handle.Client),
 		QuotaDefaults: media.QuotaDefaults{
 			UserBytes: cfg.MediaDefaultUserQuotaBytes,
 			SiteBytes: cfg.MediaDefaultSiteQuotaBytes,
 		},
-		QuotaOverrides: mediastore.New(handle.Client),
+		QuotaOverrides: mediaRepo,
+		// Live limits from the storage settings document: a dashboard change applies
+		// to the next upload without a restart.
+		Settings: storageManager,
 	})
 	if err != nil {
 		return fmt.Errorf("build media service: %w", err)
@@ -538,19 +554,34 @@ func run() error {
 	// records an automatic 301 when a published slug moves, and the public resolver
 	// answers the page server. The two services reference each other, so the mutual
 	// edges are wired after both exist.
+	permalinkSettings := func(ctx context.Context, siteID string) (permalink.Settings, error) {
+		customization, err := siteService.Customization(ctx, siteID)
+		if errors.Is(err, site.ErrCustomizationNotFound) {
+			return permalink.Defaults(), nil
+		}
+		if err != nil {
+			return permalink.Settings{}, err
+		}
+		return permalink.ParseCustomization(customization.Document), nil
+	}
 	redirectService, err := redirect.NewService(redirect.ServiceConfig{
 		Repository: redirectstore.New(handle.Client),
+		Permalinks: permalinkSettings,
 	})
 	if err != nil {
 		return fmt.Errorf("build redirect service: %w", err)
 	}
 
 	contentService, err := content.NewService(content.ServiceConfig{
-		Repository: contentRepo,
+		Repository:     contentRepo,
+		MaxSourceChars: storageManager.MaxContentChars,
 		// The same repository enforces the per-author draft quota (V-06): a free
 		// account cannot grow the database without bound by creating drafts.
 		DraftQuota: contentRepo,
-		Sanitizer:  securitySanitizer{client: securityClient},
+		// The media store plus the live storage setting bound the media bytes one
+		// article can reference per author.
+		ArticleMediaQuota: articleMediaQuota{store: mediaRepo, settings: storageManager},
+		Sanitizer:         securitySanitizer{client: securityClient},
 		// The same word list that filters comments also filters article and post
 		// submissions; content never publishes around the policy.
 		ContentGuard: safetyService,
@@ -567,6 +598,7 @@ func run() error {
 		ReviewNotifier: contentReviewNotifier{notifications: notificationService},
 		// Beta 1.2: when a published slug changes the old path keeps working.
 		RedirectRecorder: redirectService,
+		Permalinks:       permalinkSettings,
 	})
 	if err != nil {
 		return fmt.Errorf("build content service: %w", err)
@@ -681,15 +713,19 @@ func run() error {
 		DSN:           cfg.DatabaseDSN,
 		EncryptionKey: backupKey,
 		Snapshotter:   handle,
-		MediaRoots:    backupMediaRoots(cfg),
-		Designs:       backup.NewDBDesignSource(handle),
-		BackupDir:     cfg.BackupDir,
-		SchemaVersion: db.SchemaVersion,
-		AppVersion:    backup.BuildVersion(),
-		Sites:         siteService,
-		Content:       contentService,
-		Taxonomy:      taxonomyService,
-		Media:         mediaService,
+		Online:        handle,
+		Audit:         auditStore,
+		// Read at archive time: the automatic backup follows the storage strategies
+		// that are live when it runs, not the ones present at boot.
+		MediaRootsProvider: func() []backup.MediaRoot { return backupRootsFromManager(storageManager) },
+		Designs:            backup.NewDBDesignSource(handle),
+		BackupDir:          cfg.BackupDir,
+		SchemaVersion:      db.SchemaVersion,
+		AppVersion:         backup.BuildVersion(),
+		Sites:              siteService,
+		Content:            contentService,
+		Taxonomy:           taxonomyService,
+		Media:              mediaService,
 	})
 	if err != nil {
 		return fmt.Errorf("build backup service: %w", err)
@@ -704,7 +740,9 @@ func run() error {
 	// process metrics in the background and serves them to platform administrators.
 	// PP_SYSTEM_METRICS=off removes the route entirely, which is how a deployment that
 	// does not want to expose host details disables the panel.
-	systemHandler := buildSystemHandler(ctx, cfg, logger)
+	systemHandler := buildSystemHandler(ctx, cfg, logger, func() system.StorageRuntime {
+		return storageRuntimeSnapshot(storageManager)
+	})
 
 	// Extensions are installed packages that may carry a browser half and a WASM
 	// backend. The host is the sandbox; the manager owns the package directory and the
@@ -731,6 +769,65 @@ func run() error {
 			logger.Error("close extension manager", "error", closeErr)
 		}
 	}()
+
+	// Themes are file packages, not database rows: the catalogue is rebuilt from
+	// <data>/themes at boot and the uploaded zip is kept next to its extracted tree.
+	// A package may carry HTML pages, same-origin scripts and a WebAssembly backend,
+	// so installing one is restricted to the platform administrator in the handler.
+	themeBackend, err := themes.NewBackend(logger)
+	if err != nil {
+		return fmt.Errorf("build theme backend host: %w", err)
+	}
+	defer func() {
+		if closeErr := themeBackend.Close(); closeErr != nil {
+			logger.Error("close theme backend host", "error", closeErr)
+		}
+	}()
+	themeStore, err := themes.Open(themes.Options{
+		DataDir:   extensionDataDir(cfg),
+		Logger:    logger,
+		OnInstall: themeBackend.Install,
+		OnRemove:  themeBackend.Uninstall,
+	})
+	if err != nil {
+		return fmt.Errorf("build theme store: %w", err)
+	}
+	themeHandler := themes.NewHandler(themeStore, themes.HandlerConfig{
+		Principal: func(c *gin.Context) (string, bool) {
+			principal, ok := middleware.PrincipalFrom(c)
+			if !ok {
+				return "", false
+			}
+			return string(principal.Role), true
+		},
+		Audit: auditStore,
+		// A theme still selected by a site cannot be deleted: the site's public
+		// pages would fall back to the default renderer without warning.
+		Usage: siteService,
+		// The page builder inspects the active theme for one site; the membership
+		// check is the same one the site handler applies to design writes.
+		Sites: siteService,
+		CanManageSite: func(c *gin.Context, siteID string) bool {
+			resolved, ok := middleware.SiteFrom(c)
+			if !ok || resolved.ID != siteID {
+				return false
+			}
+			member, ok := middleware.MembershipFrom(c)
+			if !ok {
+				return false
+			}
+			return site.Can(member, site.ActionManageSite)
+		},
+	})
+	// The page server answers public content pages from the active HTML theme and
+	// falls through to the embedded SPA for every other route.
+	themePages := ginrouter.ThemePagesDependencies{
+		Themes:        themeStore,
+		Customization: siteService,
+		Content:       contentService,
+		Authors:       siteService,
+		IPPolicy:      safetyService,
+	}
 
 	// Operator console backends: a bounded request log ring buffer, the queue viewer
 	// and the automatic backup loop. All three are read only views over data the
@@ -768,6 +865,12 @@ func run() error {
 		Ops: systemOps,
 		// The auto backup schedule the process is actually running with.
 		BackupSchedule: backupScheduleHandler,
+		// Runtime media storage: read for site administrators, applied by the platform
+		// administrator, persisted next to the database and effective immediately.
+		StorageAdmin: storageadmin.NewHandler(storageManager, storageadmin.HandlerConfig{
+			Audit:  auditStore,
+			Logger: logger,
+		}),
 		// Public path resolution for the page server plus the site level redirect
 		// rules the permalink change depends on.
 		Redirect: redirect.NewHandler(redirectService, redirect.HandlerConfig{
@@ -806,6 +909,11 @@ func run() error {
 				return string(principal.Role), true
 			},
 		}),
+		// File based themes: catalogue, zip import/export and (later) HTML pages,
+		// page-builder inspection and the sandboxed backend.
+		Themes:       themeHandler,
+		ThemePages:   themePages,
+		ThemeBackend: themeBackend,
 		// The plugin host serves the boot manifest, the namespaced plugin API and the
 		// browser bundles. It is wired through the manager so install/remove from the
 		// console and this runtime share one registry.
@@ -1024,6 +1132,11 @@ func run() error {
 					Role:        principal.Role,
 					Permissions: membershipPermissions(c),
 				}, true
+			},
+			// Restore always requires a step-up grant, even when the site's
+			// high-threat switch is off. A nil signer fails closed.
+			StepUp: func(raw, userID, siteID string) bool {
+				return stepUpSigner != nil && stepUpSigner.Verify(raw, userID, siteID)
 			},
 		}),
 		// The host-resolved site supplies both the crawler view: the content service
@@ -1276,6 +1389,31 @@ func buildMailer(cfg config.Config, logger *slog.Logger) mailer.Sender {
 	return sender
 }
 
+// articleMediaQuota adapts the media store and the storage settings into content's
+// per-article media budget. It is deliberately fail-open only for a missing limit:
+// a real lookup error is returned to the caller so a broken store does not silently
+// disable the quota.
+type articleMediaQuota struct {
+	store    *mediastore.Store
+	settings *storageadmin.Manager
+}
+
+func (q articleMediaQuota) ArticleMediaUsage(ctx context.Context, siteID, _ string, source string) (int64, int64, error) {
+	limit := q.settings.MediaArticleLimitBytes()
+	if limit <= 0 {
+		return 0, 0, nil
+	}
+	ids := media.AssetIDsInSource(source)
+	if len(ids) == 0 {
+		return 0, limit, nil
+	}
+	used, err := q.store.SumAssetBytes(ctx, siteID, ids)
+	if err != nil {
+		return 0, limit, err
+	}
+	return used, limit, nil
+}
+
 // mediaAvatarValidator adapts media.Service to auth.AvatarValidator.
 //
 // The auth module must not import the media module, so the composition root owns
@@ -1349,6 +1487,7 @@ func buildSystemHandler(
 	ctx context.Context,
 	cfg config.Config,
 	logger *slog.Logger,
+	storage func() system.StorageRuntime,
 ) *system.Handler {
 	if systemMetricsDisabled() {
 		logger.Info("system metrics panel disabled by PP_SYSTEM_METRICS")
@@ -1365,6 +1504,7 @@ func buildSystemHandler(
 				return string(principal.Role), true
 			},
 			Deployment: func() config.Config { return cfg },
+			Storage:    storage,
 		})
 	}
 	appDirs := make([]string, 0, 3)
@@ -1376,17 +1516,31 @@ func buildSystemHandler(
 	}
 	dataDir := filepath.Dir(cfg.StorageDir)
 	if cfg.StorageDir == "" {
+		// S3 或没有本地媒体目录时退回备份目录的父目录，状态仍然写在 data 下。
+		dataDir = ""
+		if cfg.BackupDir != "" {
+			dataDir = filepath.Dir(cfg.BackupDir)
+		}
+	}
+	if dataDir == "." {
 		dataDir = ""
 	}
+	// 站点运行时长 = 这套软件每次启动后的运行时间之和，跨重启累加。
+	// 状态文件在 <data>/runtime/uptime.json；没有 data 目录时退化为内存计数。
+	uptime := system.NewUptimeTracker(system.UptimeConfig{
+		Path: system.UptimePath(dataDir),
+		Logf: func(format string, args ...any) { logger.Warn(fmt.Sprintf(format, args...)) },
+	})
 	sampler := system.NewSampler(system.SamplerConfig{
 		AppNames:  system.DefaultAppNames(),
 		AppDirs:   appDirs,
 		DataDir:   dataDir,
 		MediaDir:  cfg.StorageDir,
 		BackupDir: cfg.BackupDir,
+		Uptime:    uptime,
 	})
 	sampler.Start(ctx)
-	logger.Info("system metrics panel enabled", "data_dir", dataDir)
+	logger.Info("system metrics panel enabled", "data_dir", dataDir, "uptime_state", system.UptimePath(dataDir))
 
 	return system.NewHandler(sampler.Latest, system.HandlerConfig{
 		Principal: func(c *gin.Context) (string, bool) {
@@ -1397,8 +1551,11 @@ func buildSystemHandler(
 			return string(principal.Role), true
 		},
 		// Beta 1.2: the storage and access panels report the values this process really
-		// loaded, so a site owner can tell a saved setting from an applied one.
+		// loaded, so a site owner can tell a saved setting from an applied one. The
+		// storage rows come from the runtime manager, which may have been changed since
+		// boot; the rest stays the .env snapshot.
 		Deployment: func() config.Config { return cfg },
+		Storage:    storage,
 	})
 }
 
@@ -1809,6 +1966,32 @@ func backupMediaRoots(cfg config.Config) []backup.MediaRoot {
 		}
 	}
 	return roots
+}
+
+// backupRootsFromManager translates the runtime roots to the backup port.
+func backupRootsFromManager(manager *storageadmin.Manager) []backup.MediaRoot {
+	roots := manager.MediaRoots()
+	out := make([]backup.MediaRoot, 0, len(roots))
+	for _, root := range roots {
+		out = append(out, backup.MediaRoot{Alias: root.Alias, Driver: root.Driver, Dir: root.Dir})
+	}
+	return out
+}
+
+// storageRuntimeSnapshot maps the manager view onto the system package's
+// dependency-free mirror, keeping the transport layer out of the storage package.
+func storageRuntimeSnapshot(manager *storageadmin.Manager) system.StorageRuntime {
+	status := manager.Status()
+	rows := make([]system.EffectiveStorage, 0, len(status.Effective))
+	for _, row := range status.Effective {
+		rows = append(rows, system.EffectiveStorage{
+			Scope: row.Scope, Driver: row.Driver, LocalDir: row.LocalDir,
+			S3Bucket: row.S3Bucket, S3Region: row.S3Region, S3Prefix: row.S3Prefix,
+		})
+	}
+	return system.StorageRuntime{
+		Rows: rows, Live: status.Live, Source: status.Source, UpdatedAt: status.UpdatedAt,
+	}
 }
 
 // buildStorage selects the media storage implementations.

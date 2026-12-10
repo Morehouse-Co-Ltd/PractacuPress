@@ -1,7 +1,7 @@
 /**
  * 富文本区块的 HTML 片段。
  *
- * 这段代码是编辑器的「唯一真相」：工具栏插入的 HTML 必须只用安全服务白名单里的
+ * 这段代码是编辑器的「唯一真相」：工具栏插入的 HTML 必须只用进程内安全检查白名单里的
  * 标签（a / blockquote / br / em / h1-h6 / hr / i / img / p / strong / table / td / th / tr），
  * 这样同一份内容在演示模式（前端渲染）和真实环境（服务端清洗后渲染）里长得一样。
  *
@@ -118,7 +118,13 @@ export function videoBlock({ url, title = '', poster = '', provider = '' }: Vide
   const img = cover
     ? `<img class="pp-video-poster" src="${cover}" alt="${escapeHtml(title || '视频封面')}" loading="lazy" />`
     : '';
-  const cardClass = cover ? 'pp-video' : 'pp-video pp-video-plain';
+  // The reader-side enhancer upgrades this card to <video> instead of an iframe.
+  // A class token survives the sanitizer (pp-* allow-list), unlike data attributes.
+  const uploaded =
+    /^(?:https?:\/\/[^/]+)?\/api\/v1\/media\//.test(url.trim()) ||
+    /^data:video\//.test(url.trim()) ||
+    /\.(?:mp4|webm)(?:[?#]|$)/i.test(url.trim());
+  const cardClass = `${cover ? 'pp-video' : 'pp-video pp-video-plain'}${uploaded ? ' pp-video-file' : ''}`;
   return `<a class="${cardClass}" href="${href}">\n  ${img}\n  <strong>${label}</strong>\n  <br />\n  <em>${name} · 点击播放</em>\n</a>`;
 }
 
@@ -200,6 +206,34 @@ export function iconBlock(id: string, label = ''): string {
 
 export function noteBlock(tone: 'info' | 'warn' | 'ok' = 'info', title = '提示', body = '要补充的说明。'): string {
   return `<blockquote class="pp-note pp-note-${tone}">\n  <strong>${title}</strong>\n  <br />\n  ${body}\n</blockquote>`;
+}
+
+/**
+ * 提示卡片：信息色调的说明块，标题与正文先放占位文字，插入后直接改。
+ *
+ * 与 {@link noteBlock} 是同一段 HTML，单独起名字是因为工具栏、斜杠面板与源码
+ * 快捷插入栏都按「提示卡片」这个语义引用它，色调写在这里而不是散在调用处。
+ */
+export function tipBlock(title = '提示', body = '要补充的说明。'): string {
+  return noteBlock('info', title, body);
+}
+
+/** 警告卡片：提醒读者注意的说明块，结构与提示卡片相同，只换 warn 色调。 */
+export function warningBlock(title = '注意', body = '请读者留意这里的说明。'): string {
+  return noteBlock('warn', title, body);
+}
+
+/**
+ * 折叠文本。
+ *
+ * 正文用原生 `<details>` / `<summary>`：不加载脚本，键盘可达，读者点击即可展开。
+ * 标题与正文先转义再拼进标签；展开状态由 `open` 属性决定，默认不带 `open`，
+ * 也就是公开页默认收起（编辑器为了继续编辑会临时展开，见 lib/htmlToMarkdown）。
+ */
+export function collapseBlock(title = '标题', body = '正文'): string {
+  return `<details class="pp-collapse"><summary>${escapeHtml(title)}</summary><p>${escapeHtml(
+    body,
+  )}</p></details>`;
 }
 
 export function quoteBlock(text = '引用的句子。'): string {

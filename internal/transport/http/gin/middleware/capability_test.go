@@ -114,7 +114,6 @@ func TestCapabilityGuardMapsLogReadsToViewLog(t *testing.T) {
 		require.Equal(t, "view_log", details["capability"])
 	}
 }
-
 func TestCapabilityGuardMapsContentWrites(t *testing.T) {
 	issuer := testIssuer(t)
 	token := issueFor(t, issuer, "site_a")

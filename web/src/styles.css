@@ -1,4 +1,4 @@
-/* =========================================================
+﻿/* =========================================================
    Practacu Press — 白色主题设计系统
    纸白底、墨色字、发丝线；强调色只用于链接与当前状态。
    ========================================================= */
@@ -17,9 +17,12 @@
 @import './styles/profileCards.css';
 @import './styles/stepUp.css';
 @import './styles/systemMonitor.css';
+@import './styles/dataAdmin.css';
 @import './styles/extensionRuntime.css';
 @import './styles/extensionsAdmin.css';
 @import './styles/themeLivePreview.css';
+@import './styles/themeBuilderHtml.css';
+@import './styles/themeAdminPage.css';
 
 :root {
   --bg: #ffffff;
@@ -359,9 +362,85 @@ img {
 }
 
 /* ---- 人机验证：本地图形题（滑块 / 点击 / 选择图形） ---- */
+/* 组件本身渲染成一张卡片：标题栏说明题型，舞台是卡片里的“图片”，操作行是底部按钮。
+   明暗两套都用主题令牌，只有舞台底色与骨架动画需要额外声明。 */
 .captcha-field {
   display: grid;
+  gap: 12px;
+  padding: 14px 14px 13px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background:
+    radial-gradient(140% 120% at 100% 0%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 58%),
+    var(--bg);
+  box-shadow: 0 1px 2px rgb(20 20 15 / 4%), 0 16px 34px -26px rgb(20 20 15 / 45%);
+}
+
+.captcha-head {
+  display: flex;
+  align-items: center;
   gap: 10px;
+  min-width: 0;
+}
+
+.captcha-head-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--line));
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.captcha-field[data-state='solved'] .captcha-head-icon {
+  border-color: color-mix(in srgb, var(--ok) 26%, var(--line));
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.captcha-head-text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.captcha-head-title {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+}
+
+.captcha-head-hint {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.captcha-head > .badge {
+  flex: none;
+  margin-left: auto;
+}
+
+.captcha-prompt {
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+
+.captcha-skeleton {
+  height: 104px;
+  border-radius: var(--r-md);
+  background: linear-gradient(100deg, var(--bg-sunken) 20%, var(--bg-subtle) 42%, var(--bg-sunken) 64%);
+  background-size: 240% 100%;
+  animation: captcha-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes captcha-shimmer {
+  from { background-position: 120% 0; }
+  to { background-position: -120% 0; }
 }
 
 .captcha-stage {
@@ -369,7 +448,13 @@ img {
   margin: 0 auto;
   border-radius: var(--r-md);
   overflow: hidden;
-  background: #f1f4f8;
+  background: #eef2f8;
+  /* 用 box-shadow 画一圈描边而不是 border：舞台尺寸必须和图片原始像素一致，
+     定位碎片与点击换算都按显示尺寸计算，多 1px 的边框会引入缩放。 */
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--line-strong) 75%, transparent),
+    0 1px 0 rgb(255 255 255 / 55%) inset,
+    0 12px 24px -20px rgb(20 20 15 / 65%);
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -383,45 +468,60 @@ img {
 
 .captcha-stage.is-clickable {
   cursor: crosshair;
+  transition: box-shadow 140ms ease;
+}
+
+.captcha-stage.is-clickable:hover {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent),
+    0 1px 0 rgb(255 255 255 / 55%) inset,
+    0 12px 24px -20px rgb(20 20 15 / 65%);
 }
 
 .captcha-piece {
   position: absolute;
   height: auto;
   cursor: grab;
-  filter: drop-shadow(0 2px 6px rgb(15 23 42 / 35%));
+  filter: drop-shadow(0 4px 10px rgb(15 23 42 / 32%));
+  transition: filter 140ms ease;
 }
 
 .captcha-piece:active {
   cursor: grabbing;
+  filter: drop-shadow(0 6px 14px rgb(15 23 42 / 42%));
 }
 
 .captcha-marker {
   position: absolute;
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
-  margin: -11px 0 0 -11px;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  border: 2px solid color-mix(in srgb, #fff 82%, transparent);
   border-radius: 999px;
   background: var(--accent);
   color: #fff;
   font-size: 12px;
   font-weight: 700;
-  box-shadow: 0 2px 6px rgb(15 23 42 / 30%);
+  box-shadow: 0 3px 10px rgb(15 23 42 / 34%);
   pointer-events: none;
+  animation: captcha-pop 180ms ease-out;
 }
 
 .captcha-cell {
   position: absolute;
   pointer-events: none;
   box-sizing: border-box;
-  border-radius: 6px;
+  border: 2px solid transparent;
+  border-radius: 9px;
+  transition: border-color 130ms ease, background-color 130ms ease;
 }
 
 .captcha-cell.is-selected {
-  border: 2px solid var(--accent);
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, #fff 45%, transparent) inset;
 }
 
 .captcha-cell-check {
@@ -435,17 +535,129 @@ img {
   border-radius: 999px;
   background: var(--accent);
   color: #fff;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
+  box-shadow: 0 2px 6px rgb(15 23 42 / 28%);
+  animation: captcha-pop 160ms ease-out;
+}
+
+@keyframes captcha-pop {
+  from { transform: scale(0.5); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
 }
 
 .captcha-range {
   width: 100%;
+  height: 26px;
   accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.captcha-range:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.captcha-range:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 999px;
+}
+
+.captcha-progress-row {
+  display: grid;
+  gap: 6px;
+}
+
+.captcha-progress {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--bg-sunken);
+  overflow: hidden;
+}
+
+.captcha-progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 62%, #7aa6c9));
+  transition: width 180ms ease;
+}
+
+.captcha-progress-label {
+  font-variant-numeric: tabular-nums;
 }
 
 .captcha-actions {
   align-items: center;
+  flex-wrap: wrap;
+  padding-top: 2px;
+}
+
+.captcha-actions .btn-primary {
+  min-width: 84px;
+}
+
+.captcha-actions .btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.captcha-done {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--ok) 26%, var(--line));
+  border-radius: var(--r-md);
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.captcha-done .field-hint {
+  color: inherit;
+  font-size: 12.5px;
+}
+
+/* 明暗模式：主题令牌由 #pp-theme 注入，这里只补硬编码的舞台底色与骨架动画。 */
+:root[data-mode='dark'] .captcha-field {
+  box-shadow: 0 1px 2px rgb(0 0 0 / 35%), 0 18px 40px -28px rgb(0 0 0 / 80%);
+}
+
+:root[data-mode='dark'] .captcha-stage {
+  background: #191d24;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 9%),
+    0 1px 0 rgb(255 255 255 / 6%) inset,
+    0 14px 28px -22px rgb(0 0 0 / 85%);
+}
+
+:root[data-mode='dark'] .captcha-marker {
+  border-color: rgb(255 255 255 / 55%);
+}
+
+:root[data-mode='dark'] .captcha-skeleton {
+  background: linear-gradient(100deg, #1c2027 20%, #242932 42%, #1c2027 64%);
+  background-size: 240% 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .captcha-marker,
+  .captcha-cell-check {
+    animation: none;
+  }
+
+  .captcha-skeleton {
+    animation: none;
+    background: var(--bg-sunken);
+  }
+
+  .captcha-piece,
+  .captcha-cell,
+  .captcha-progress-fill,
+  .captcha-stage.is-clickable {
+    transition: none;
+  }
 }
 
 .field-invalid .input,
@@ -493,23 +705,92 @@ img {
   box-shadow: 0 0 0 3px rgba(31, 92, 74, 0.1);
 }
 
+/* 下拉框：与 .input 同高、同圆角、同一套边框令牌；箭头由 ui.tsx 的
+   <Select> 在 select 之后渲染，所以 chevron 的位置与状态都用相邻兄弟选择器联动。 */
 .select-wrap {
   position: relative;
   display: flex;
   align-items: center;
-}
-
-.select-wrap svg {
-  position: absolute;
-  right: 12px;
-  pointer-events: none;
-  color: var(--muted);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .select {
   appearance: none;
-  padding-right: 34px;
+  -webkit-appearance: none;
+  max-width: 100%;
+  padding: 0 38px 0 12px;
+  border-color: var(--line-strong);
+  border-radius: var(--r-md);
+  background: linear-gradient(180deg, var(--bg) 0%, var(--bg-subtle) 100%);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.25;
+  text-overflow: ellipsis;
   cursor: pointer;
+  box-shadow: 0 1px 2px rgb(20 20 15 / 0.04);
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.select:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--line-strong));
+  background: var(--bg);
+}
+
+.select:focus,
+.select:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent),
+    0 1px 2px rgb(20 20 15 / 0.04);
+}
+
+.select:disabled {
+  border-color: var(--line);
+  background: var(--bg-sunken);
+  color: var(--faint);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.select option {
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.select-wrap > svg {
+  position: absolute;
+  top: 50%;
+  right: 13px;
+  width: 15px;
+  height: 15px;
+  margin-top: -7.5px;
+  pointer-events: none;
+  color: var(--muted);
+  transition: color 140ms ease, transform 140ms ease;
+}
+
+.select:hover:not(:disabled) + svg {
+  color: var(--ink-soft);
+}
+
+.select:focus + svg,
+.select:focus-visible + svg {
+  color: var(--accent);
+}
+
+.select:disabled + svg {
+  color: var(--faint);
+}
+
+/* Chromium 展开原生 select 时会命中 :open，顺手把箭头旋转半圈；
+   不支持的浏览器会忽略这一条，不影响其它状态。 */
+.select:open + svg {
+  transform: rotate(180deg);
 }
 
 .form-grid {
@@ -711,6 +992,8 @@ img {
   border-radius: var(--r-lg);
   background: var(--bg);
 }
+
+/* 数据导入/导出的布局在 styles/dataAdmin.css（.data-io-grid / .dio-*）。 */
 
 .panel-pad { padding: 24px; }
 .panel-head {
@@ -1135,7 +1418,30 @@ img {
   box-shadow: 0 16px 36px rgb(20 20 15 / .14);
 }
 .nav-dropdown:hover .nav-dropdown-menu,
-.nav-dropdown:focus-within .nav-dropdown-menu { display: flex; }
+.nav-dropdown:focus-within .nav-dropdown-menu {
+  display: flex;
+  /* 出现时从上往下展开：视觉上从触发项“落下”，而不是整块闪现。 */
+  transform-origin: top center;
+  animation: nav-dropdown-in 160ms cubic-bezier(.2, .7, .3, 1);
+}
+
+@keyframes nav-dropdown-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-dropdown:hover .nav-dropdown-menu,
+  .nav-dropdown:focus-within .nav-dropdown-menu {
+    animation: none;
+  }
+}
 .nav-dropdown-menu a,
 .nav-dropdown-menu .subnav-plain {
   display: flex;
@@ -2166,6 +2472,29 @@ img {
 }
 .auth-card .auth-lede { margin-top: 8px; font-size: 13px; color: var(--muted); }
 .auth-form { margin-top: 28px; display: flex; flex-direction: column; gap: 18px; }
+/* 「记住密码」：原生复选框 + 一行说明。不换自绘开关，浏览器密码管理器的保存
+   提示依赖原生字段（见 Auth.tsx 里的注释）。 */
+.auth-remember-row { display: flex; flex-direction: column; gap: 6px; margin-top: -4px; }
+.auth-remember {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  font-size: 12.5px;
+  color: var(--ink);
+  cursor: pointer;
+  user-select: none;
+}
+.auth-remember input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.auth-remember.is-disabled { color: var(--muted); cursor: default; }
+.auth-remember.is-disabled input[type="checkbox"] { cursor: default; }
+.auth-remember-row .field-hint { margin: 0; }
 .auth-switch {
   margin-top: 22px;
   padding-top: 18px;
@@ -2814,7 +3143,36 @@ html[data-surface='admin'] .admin-shell::before { height: calc(16px / var(--admi
   letter-spacing: -0.015em;
 }
 .admin-page-head p { margin-top: 5px; font-size: 12.5px; color: var(--muted); }
-.admin-page-actions { display: flex; gap: 8px; align-items: center; }
+.admin-page-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+/* 页头右侧的实时状态胶囊：一页最多一个，替代并排多枚同权重徽标。 */
+.sys-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--admin-border, var(--line));
+  border-radius: 999px;
+  background: var(--admin-panel, var(--bg-subtle));
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.sys-status-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 3px var(--ok-soft);
+}
+.sys-status.is-muted .sys-status-dot { background: var(--faint); box-shadow: 0 0 0 3px var(--line); }
+.sys-status.is-warn .sys-status-dot { background: var(--warn); box-shadow: 0 0 0 3px var(--warn-soft); }
+.sys-status.is-danger .sys-status-dot { background: var(--danger); box-shadow: 0 0 0 3px var(--danger-soft); }
+.sys-status .sys-status-sep { color: var(--faint); }
+
 
 /* 四张统计卡各自独立成卡：中间留出间隔，而不是拼成一整条线框。 */
 .stat-grid {
@@ -2918,7 +3276,8 @@ html[data-surface='admin'] .admin-shell::before { height: calc(16px / var(--admi
   margin-bottom: 18px;
 }
 .toolbar .input { max-width: 260px; height: 34px; font-size: 12.5px; }
-.toolbar .select { height: 34px; font-size: 12.5px; }
+.toolbar .select { height: 34px; padding: 0 32px 0 10px; font-size: 12.5px; }
+.toolbar .select-wrap > svg { right: 9px; width: 14px; height: 14px; margin-top: -7px; }
 .toolbar-spacer { flex: 1; }
 
 .inline-search {
@@ -3499,6 +3858,28 @@ html[data-surface='admin'] .admin-shell::before { height: calc(16px / var(--admi
   font-size: 30px;
 }
 .pp-video:hover { border-color: var(--ink); }
+
+/* Upgraded player: the safe card is replaced after mount by an iframe or <video>. */
+.pp-video-embed {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  margin-top: 30px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: #000;
+}
+.pp-video-embed iframe,
+.pp-video-embed video {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  object-fit: contain;
+}
 
 .pp-embed {
   display: block;
@@ -4251,19 +4632,6 @@ html[data-surface='admin'] .admin-shell::before { height: calc(16px / var(--admi
   border-radius: 999px;
 }
 .wiz-pane-scroll::-webkit-scrollbar-thumb:hover { background: #a9a99d; }
-/* 底部留一点白色渐隐只表示「下面还有内容」：由 Setup.tsx 检测真实滚动状态，
-   只在可滚动且没有滚到底时挂 .is-more-below，滚到底自动消失——否则最后一两行
-   文字会被这个渐变永久盖住（第 4 步的提交说明、第 7 步的检查清单都中招过）。 */
-.wiz-pane-scroll.is-more-below::after {
-  content: "";
-  position: sticky;
-  bottom: 0;
-  display: block;
-  height: 28px;
-  margin-top: -28px;
-  background: linear-gradient(to top, #fff 30%, rgba(255, 255, 255, 0));
-  pointer-events: none;
-}
 .wiz-body.is-stage .wiz-foot {
   flex: none;
   margin: 0;
@@ -4803,8 +5171,6 @@ html[data-surface='admin'] .admin-shell::before { height: calc(16px / var(--admi
   /* 卡片随内容长高；同时取消卡片自身的 overflow 裁剪，让底部操作栏可以 sticky 到视口。 */
   .wiz-pane { height: auto; overflow: visible; }
   .wiz-pane-scroll { overflow: visible; padding: 26px 22px 28px; }
-  .wiz-pane-scroll::after,
-  .wiz-pane-scroll.is-more-below::after { display: none; }
   /* 长步骤（站点形态、检查清单）不用滚到卡片尽头才能点「继续」：操作栏贴住视口底部。 */
   .wiz-body.is-stage .wiz-foot {
     position: sticky;
@@ -5159,7 +5525,8 @@ html[data-surface='admin'] .admin-shell::before { height: calc(16px / var(--admi
 /* 「首页精选」单元格：置顶开关 + 占格下拉，压到表格里不撑高行 */
 .pin-cell { display: flex; align-items: center; gap: 8px; }
 .pin-cell .select-wrap { flex: none; width: 92px; }
-.pin-cell .select { height: 32px; padding: 0 8px; font-size: 12.5px; }
+.pin-cell .select { height: 32px; padding: 0 25px 0 8px; font-size: 12.5px; }
+.pin-cell .select-wrap > svg { right: 7px; width: 13px; height: 13px; margin-top: -6.5px; }
 .page-editor-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 .page-editor-preview {
   border: 1px solid var(--line);
@@ -7220,7 +7587,9 @@ html[data-mode='light'] .nf-hero-left {
   min-width: 0;
   border: 1px solid var(--line);
   border-radius: var(--r-md);
-  background: #fff;
+  /* 用令牌而不是 #fff：后台深色下这两个弹窗（Permissions / Members）是 portal
+     到 body 的，拿不到 .admin-shell 的暗色覆盖，硬编码白底会变成白卡片白字。 */
+  background: var(--bg);
   padding: 10px 12px;
   text-align: left;
   cursor: pointer;
@@ -8828,7 +9197,7 @@ body.builder-mode .admin-side { display: none !important; }
   opacity: 1;
   transform: translate(-50%, -50%);
 }
-/* 右上角两个图标按钮：主题设置与删除。 */
+/* 右上角三个图标按钮：恢复、主题设置与删除。 */
 .theme-tile-corner-actions {
   position: absolute;
   top: 10px;

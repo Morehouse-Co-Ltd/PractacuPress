@@ -1,5 +1,5 @@
 import type { SiteCustomization, SiteTheme } from '../types';
-import { defaultHomeLayout } from './blocks';
+import { resolveThemeSettings, resolveThemeVariant } from './themes';
 
 /**
  * 套用「大主题」的纯计算部分。
@@ -9,8 +9,9 @@ import { defaultHomeLayout } from './blocks';
  * 否则 `customize.ts → themeSwitch.ts → customize.ts` 会绕成循环依赖。
  */
 
-/** 复制主题配置，避免把 tokens 的引用写回配置。 */
+/** 复制主题配置，避免把 tokens 的引用写回配置。空白主题原样返回 undefined。 */
 export function cloneTheme(theme: SiteTheme['theme']): SiteTheme['theme'] {
+  if (!theme) return theme;
   return {
     ...theme,
     tokens: theme.tokens ? { ...theme.tokens } : undefined,
@@ -35,29 +36,32 @@ function withoutBlockIds(value: unknown): unknown {
 
 export interface ThemeApplyResult {
   patch: Partial<SiteCustomization>;
-  /** 首页是否跟着版式一起换成了该主题的默认编排。 */
-  homeWasDefault: boolean;
 }
 
 /**
  * 套用一套主题时的配置补丁。
  *
- * 只有首页仍是最初的默认编排时才跟着版式换一套；站长自己排过的组件不动。
+ * 配色/版式取解析后的值（空白主题回落到内置「原版」）；首页/文章页编排在读取时
+ * 由 `theme_layouts` 投影：有用户覆盖用覆盖，否则用主题自带的原始编排。这里只负责
+ * 切主题，并把 `theme_layouts` 标记为已启用（旧站点第一次切换后进入按主题模式）。
  */
 export function themeApplyPatch(
   customization: SiteCustomization,
   bundle: SiteTheme,
 ): ThemeApplyResult {
-  const homeWasDefault =
-    bundle.variant !== customization.layout.variant &&
-    sameLayout(customization.home, defaultHomeLayout(customization.layout.variant));
+  const resolved = cloneTheme(resolveThemeSettings(bundle));
+  // 磁盘主题可以只声明主配色：没有完整令牌时只替换强调色，其余配色沿用当前站点，
+  // 避免「换一套只有主色的主题」把整站配色重置成默认。
+  const theme =
+    resolved && bundle.primaryColor && !bundle.theme
+      ? { ...resolved, accent: bundle.primaryColor }
+      : resolved;
   return {
-    homeWasDefault,
     patch: {
-      theme: cloneTheme(bundle.theme),
-      layout: { ...customization.layout, variant: bundle.variant },
-      ...(homeWasDefault ? { home: defaultHomeLayout(bundle.variant) } : {}),
+      theme,
+      layout: { ...customization.layout, variant: resolveThemeVariant(bundle) },
       active_theme: bundle.id,
+      theme_layouts: customization.theme_layouts ?? {},
     },
   };
 }

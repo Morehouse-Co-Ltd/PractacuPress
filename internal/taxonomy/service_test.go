@@ -161,3 +161,25 @@ func TestDeleteRequiresAdmin(t *testing.T) {
 	require.NoError(t, service.Delete(context.Background(), siteAdmin(), "site_1", "t1"))
 	require.Equal(t, []string{"t1"}, repo.deleted)
 }
+
+// TestWriteAuthorizesTheManageSiteCapability keeps the service rule in sync with
+// the route guard: a matrix that grants manage_site to a lower role passes, and a
+// site administrator whose matrix revoked it is denied.
+func TestWriteAuthorizesTheManageSiteCapability(t *testing.T) {
+	service := newTestService(t, &fakeRepo{})
+	input := Input{Kind: KindTag, Name: "Capability", Slug: "capability"}
+
+	granted := Actor{
+		UserID: "u2", SiteID: "site_1", Role: site.RoleMember,
+		Permissions: site.PermissionSet{site.CapabilityManageSite: true},
+	}
+	_, err := service.Create(context.Background(), granted, "site_1", input)
+	require.NoError(t, err)
+
+	revoked := Actor{
+		UserID: "u1", SiteID: "site_1", Role: site.RoleSiteAdmin,
+		Permissions: site.PermissionSet{site.CapabilityViewLog: true},
+	}
+	_, err = service.Create(context.Background(), revoked, "site_1", input)
+	require.ErrorIs(t, err, ErrPermissionDenied)
+}

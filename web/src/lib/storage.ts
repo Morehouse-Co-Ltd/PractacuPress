@@ -1,9 +1,12 @@
 import type {
   StorageAllocationEntry,
+  StorageApplyRequest,
+  StorageApplyStrategy,
   StorageDriver,
   StorageScope,
   StorageScopeAllocation,
   StorageSettings,
+  StorageStatus,
   StorageStrategy,
   WebConfig,
 } from '../types';
@@ -15,11 +18,15 @@ import { settingInt, settingText } from './settings';
  *
  * 模型是一串用户自己维护的命名策略（storage strategy）：每套策略描述一个
  * 存储目标（本地目录或 S3 兼容的云对象存储），四个用途（文章媒体 / 站点图片 /
- * 用户头像 / 用户数据与附件）各自挑一套。浏览器只保存选择，并把选择翻译成
- * 可直接粘贴的 API `.env` 片段；真正的存储由 API 启动时读取的 `STORAGE_*`
- * 环境变量决定，所以切换后必须重启，已上传的文件不会自动搬运。
+ * 用户头像 / 用户数据与附件）各自挑一套或多套。平台管理员保存后，页面把设置交给
+ * `PUT /system/storage` 立即应用：API 写进服务器的 `data/storage-settings.json`
+ * 并马上换用（优先于 `.env` 里的 `STORAGE_*`），配额与多策略切换也由服务端在
+ * 写入时执行，无需重启，已上传的文件不会自动搬运。
  *
- * 服务器契约（`internal/platform/config/config.go`）只有**一套全局**
+ * 没有运行期应用权限、演示模式或旧后端时，页面只把选择翻译成可直接粘贴的
+ * `.env` 片段，由部署方自己写进服务器再重启。
+ *
+ * 部署片段对应的服务器契约（`internal/platform/config/config.go`）只有**一套全局**
  * `STORAGE_DRIVER` + 一套全局 S3 凭据，外加每个用途可选的
  * `STORAGE_<SCOPE>_DRIVER|LOCAL_DIR|S3_BUCKET|S3_PREFIX` 覆盖。于是生成片段时
  * 把「被最多用途使用的策略」当作全局策略（数量并列取数组里靠前的），其余用途
@@ -48,6 +55,14 @@ export const MAX_ALLOCATION_ENTRIES = 8;
 
 /** 单套策略在单个用途下的容量上限（GB）；0 表示不限。 */
 export const MAX_ALLOCATION_QUOTA_GB = 1_000_000;
+
+/** 正文长度上限；储存策略可以调低，不能超过服务端的绝对上限。 */
+export const MAX_CONTENT_SOURCE_CHARS = 1_000_000;
+
+/** 媒体额度输入的最大值（MB）：1 TiB，保证换算成字节后仍是安全整数。 */
+export const MAX_MEDIA_LIMIT_MB = 1_048_576;
+
+const BYTES_PER_MB = 1024 * 1024;
 
 /** 旧配置缺省时应显示的默认容量上限。 */
 const DEFAULT_ALLOCATION_QUOTA_GB = 0;
@@ -148,7 +163,10 @@ export function defaultStorage(): StorageSettings {
       avatar: emptyAllocation(strategy.id),
       attachment: emptyAllocation(strategy.id),
     },
-    max_upload_mb: 25,
+    media_user_quota_bytes: 512 * BYTES_PER_MB,
+    media_user_article_bytes: 0,
+    media_user_upload_bytes: 0,
+    max_content_chars: MAX_CONTENT_SOURCE_CHARS,
   };
 }
 
@@ -517,7 +535,10 @@ function migrateLegacy(source: Record<string, unknown>): StorageSettings {
     strategies: settled,
     scopes: scopeIdsFromAllocations(allocations),
     allocations,
-    max_upload_mb: 25,
+    media_user_quota_bytes: 512 * BYTES_PER_MB,
+    media_user_article_bytes: 0,
+    media_user_upload_bytes: 0,
+    max_content_chars: MAX_CONTENT_SOURCE_CHARS,
   };
 }
 
@@ -558,7 +579,7 @@ function buildAllocations(
  * 把任意来源（旧配置、导入 JSON、手写对象）收敛成合法的储存设置。
  *
  * 同时接受两种形状：
- * - 新结构：`{ strategies, scopes, allocations?, max_upload_mb }`；
+ * - 新结构：`{ strategies, scopes, allocations?, media_user_* }`；
  * - 旧结构：`{ driver, local_dir, s3_*, scopes[scope].driver }`，逐项迁移。
  *
  * `allocations` 里的多策略顺序与容量上限会被保留；缺少该字段时按 `scopes`
@@ -571,7 +592,30 @@ export function normalizeStorage(raw: Partial<StorageSettings> | undefined): Sto
     | undefined;
   if (!source) return fallback;
 
-  const max_upload_mb = settingInt(source.max_upload_mb, fallback.max_upload_mb, 1, 2048);
+  const max_content_chars = settingInt(
+    source.max_content_chars,
+    fallback.max_content_chars,
+    1,
+    MAX_CONTENT_SOURCE_CHARS,
+  );
+  const media_user_quota_bytes = settingInt(
+    source.media_user_quota_bytes,
+    fallback.media_user_quota_bytes,
+    0,
+    MAX_MEDIA_LIMIT_MB * BYTES_PER_MB,
+  );
+  const media_user_article_bytes = settingInt(
+    source.media_user_article_bytes,
+    fallback.media_user_article_bytes,
+    0,
+    MAX_MEDIA_LIMIT_MB * BYTES_PER_MB,
+  );
+  const media_user_upload_bytes = settingInt(
+    source.media_user_upload_bytes,
+    fallback.media_user_upload_bytes,
+    0,
+    MAX_MEDIA_LIMIT_MB * BYTES_PER_MB,
+  );
 
   if (Array.isArray(source.strategies)) {
     const strategies: StorageStrategy[] = [];
@@ -582,7 +626,15 @@ export function normalizeStorage(raw: Partial<StorageSettings> | undefined): Sto
       strategies.push(normalizeStrategy(entry, sanitizeId(entry.id, strategies.length)));
     }
     const settled = settleStrategies(strategies);
-    if (!settled.length) return { ...fallback, max_upload_mb };
+    if (!settled.length) {
+      return {
+        ...fallback,
+        media_user_quota_bytes,
+        media_user_article_bytes,
+        media_user_upload_bytes,
+        max_content_chars,
+      };
+    }
     const scopes = fallbackScopeIds(
       (source.scopes && typeof source.scopes === 'object'
         ? source.scopes
@@ -594,13 +646,22 @@ export function normalizeStorage(raw: Partial<StorageSettings> | undefined): Sto
       strategies: settled,
       scopes: scopeIdsFromAllocations(allocations),
       allocations,
-      max_upload_mb,
+      media_user_quota_bytes,
+      media_user_article_bytes,
+      media_user_upload_bytes,
+      max_content_chars,
     };
   }
 
   // 没有 strategies 数组：一律按旧结构迁移（空对象迁移结果就等于默认值）。
   const migrated = migrateLegacy(source);
-  return { ...migrated, max_upload_mb };
+  return {
+    ...migrated,
+    media_user_quota_bytes,
+    media_user_article_bytes,
+    media_user_upload_bytes,
+    max_content_chars,
+  };
 }
 
 export function readStorage(config: Pick<WebConfig, 'storage'>): StorageSettings {
@@ -737,8 +798,9 @@ export function buildStorageEnvSnippet(
   const normalized = normalizeStorage(settings);
   const globalStrategy = globalStrategyOf(normalized);
   const lines: string[] = [
-    t('# 由 Practacu Press「站点设置 → 储存策略」生成'),
+    t('# 由 Practacu Press「站点设置 → 储存与媒体」生成'),
     t('# 复制到 API 的 .env 后重启服务才生效；本页不会修改服务器'),
+    `MAX_CONTENT_SOURCE_CHARS=${normalized.max_content_chars}`,
     '',
     t('# 全局段：被最多用途使用的策略「{name}」（{driver}）', {
       name: globalStrategy.name,
@@ -807,4 +869,182 @@ export function buildStorageEnvSnippet(
     }
   }
   return lines.join('\n');
+}
+
+/* ------------------------- 运行期应用（GET / PUT /system/storage） ------------------------- */
+
+/** 归一化后的四个用途分配；旧对象缺字段时回落到默认值。 */
+function normalizedAllocations(
+  settings: StorageSettings,
+): Record<StorageScope, StorageScopeAllocation> {
+  return settings.allocations ?? defaultStorage().allocations!;
+}
+
+/** 单个用途的分配：只保留服务端认识的字段，顺序就是写入顺序。 */
+function allocationPayload(allocation: StorageScopeAllocation): StorageScopeAllocation {
+  return {
+    mode: allocation.mode,
+    entries: allocation.entries.map((entry) => ({
+      strategy_id: entry.strategy_id,
+      quota_gb: entry.quota_gb,
+    })),
+    overflow: allocation.overflow,
+  };
+}
+
+/**
+ * 把本页设置翻译成 `PUT /api/v1/system/storage` 的请求体。
+ *
+ * - `strategies` 保持配置顺序，只提交服务端认识的字段；`secretDrafts` 里
+ *   **去空白后非空**的草稿才会变成 `s3_secret_key`——密钥只随这一次请求提交，
+ *   不写进浏览器配置，也不会回显；
+ * - `scopes` 取每个用途分配顺序的第一套（服务端主策略）；
+ * - `allocations` 四个用途全带上：`mode`、有序 `entries`（`strategy_id` +
+ *   `quota_gb`）与 `overflow` 由服务端在写入时执行，配额不再只是页面的计划；
+ * - `s3_public_base_url` 只是页面提示，不提交。
+ */
+export function storageApplyPayload(
+  settings: StorageSettings,
+  secretDrafts: Record<string, string> = {},
+): StorageApplyRequest {
+  const normalized = normalizeStorage(settings);
+  const allocations = normalizedAllocations(normalized);
+  const scopes: Record<string, string> = {};
+  for (const scope of STORAGE_SCOPES) {
+    scopes[scope] =
+      allocations[scope].entries[0]?.strategy_id ?? normalized.scopes[scope];
+  }
+  return {
+    global_strategy_id: globalStrategyOf(normalized).id,
+    strategies: normalized.strategies.map((strategy) => {
+      const out: StorageApplyStrategy = {
+        id: strategy.id,
+        name: strategy.name,
+        driver: strategy.driver,
+        local_dir: strategy.local_dir,
+        s3_bucket: strategy.s3_bucket,
+        s3_prefix: strategy.s3_prefix,
+        s3_endpoint: strategy.s3_endpoint,
+        s3_region: strategy.s3_region,
+        s3_access_key: strategy.s3_access_key,
+      };
+      const secret = (secretDrafts[strategy.id] ?? '').trim();
+      if (secret) out.s3_secret_key = secret;
+      return out;
+    }),
+    scopes,
+    allocations: {
+      content: allocationPayload(allocations.content),
+      site: allocationPayload(allocations.site),
+      avatar: allocationPayload(allocations.avatar),
+      attachment: allocationPayload(allocations.attachment),
+    },
+    max_content_chars: normalized.max_content_chars,
+    media_user_quota_bytes: normalized.media_user_quota_bytes,
+    media_user_article_bytes: normalized.media_user_article_bytes,
+    media_user_upload_bytes: normalized.media_user_upload_bytes,
+  };
+}
+
+/**
+ * 「部署签名」：只包含真正影响「上传写到哪里、写满怎么办」的字段。
+ *
+ * 用于判断一次保存之后是否需要重新应用：与上次应用成功时的签名相同就跳过。
+ * 顺序固定（策略按配置顺序、用途按 `STORAGE_SCOPES`、条目按写入顺序），内容
+ * 相同的设置永远得到相同的签名。**不含任何密钥**：Secret Key 只存在于组件状态；
+ * Access Key 的值会进签名（它不是密钥，本来就保存在本地配置里）。改名、改目录、
+ * 改桶、改 endpoint / 区域、改用途指向、改配额 / 模式 / 顺序 / overflow 都会让
+ * 签名变化；`max_content_chars` 与三项用户媒体额度会进签名，因为它们影响服务端
+ * 校验与配额执行。`s3_public_base_url` 只是页面提示，不进签名。
+ */
+export function storageApplySignature(settings: StorageSettings): string {
+  const normalized = normalizeStorage(settings);
+  const allocations = normalizedAllocations(normalized);
+  return JSON.stringify({
+    global_strategy_id: globalStrategyOf(normalized).id,
+    strategies: normalized.strategies.map((strategy) => [
+      strategy.id,
+      strategy.name,
+      strategy.driver,
+      strategy.local_dir,
+      strategy.s3_bucket,
+      strategy.s3_prefix,
+      strategy.s3_endpoint,
+      strategy.s3_region,
+      strategy.s3_access_key,
+    ]),
+    scopes: STORAGE_SCOPES.map((scope) => [scope, normalized.scopes[scope]]),
+    allocations: STORAGE_SCOPES.map((scope) => [
+      scope,
+      allocations[scope].mode,
+      allocations[scope].entries.map((entry) => [entry.strategy_id, entry.quota_gb]),
+      allocations[scope].overflow,
+    ]),
+    max_content_chars: normalized.max_content_chars,
+    media_user_quota_bytes: normalized.media_user_quota_bytes,
+    media_user_article_bytes: normalized.media_user_article_bytes,
+    media_user_upload_bytes: normalized.media_user_upload_bytes,
+  });
+}
+
+/**
+ * 把服务端运行期状态还原成页面可编辑的设置。
+ *
+ * 服务端只回传「有没有保存凭据」，不回传 Access Key / Secret；因此同名策略
+ * 的 Access Key 与公开访问地址从本机配置里沿用，其余字段（目录、桶、前缀、
+ * endpoint、区域、分配与配额）以服务端为准。这样在另一台电脑打开页面时，
+ * 看到的是真正在跑的设置，而不是本机缓存的默认值。
+ */
+export function storageSettingsFromStatus(
+  status: StorageStatus,
+  local: StorageSettings,
+): StorageSettings {
+  if (!status.strategies.length) return normalizeStorage(local);
+
+  const localById = new Map(local.strategies.map((strategy) => [strategy.id, strategy]));
+  const strategies: StorageStrategy[] = status.strategies.map((strategy) => {
+    const cached = localById.get(strategy.id);
+    return {
+      id: strategy.id,
+      name: strategy.name || cached?.name || strategy.id,
+      driver: strategy.driver,
+      local_dir: strategy.local_dir,
+      s3_bucket: strategy.s3_bucket,
+      s3_prefix: strategy.s3_prefix,
+      s3_endpoint: strategy.s3_endpoint,
+      s3_region: strategy.s3_region,
+      s3_access_key: cached?.s3_access_key ?? '',
+      s3_public_base_url: cached?.s3_public_base_url ?? '',
+    };
+  });
+
+  const allocations = {} as Record<StorageScope, StorageScopeAllocation>;
+  const scopes = {} as Record<StorageScope, string>;
+  for (const scope of STORAGE_SCOPES) {
+    const runtime = status.allocations?.[scope];
+    const primary = status.scopes[scope] || strategies[0].id;
+    const entries: StorageAllocationEntry[] =
+      runtime && runtime.entries.length
+        ? runtime.entries.map((entry) => ({
+            strategy_id: entry.strategy_id,
+            quota_gb: entry.quota_gb,
+          }))
+        : [{ strategy_id: primary, quota_gb: 0 }];
+    allocations[scope] = {
+      mode: runtime?.mode === 'quota' ? 'quota' : 'single',
+      entries,
+      overflow: runtime?.overflow === 'stop' ? 'stop' : 'switch',
+    };
+    scopes[scope] = entries[0].strategy_id;
+  }
+
+  return normalizeStorage({
+    strategies,
+    scopes,
+    allocations,
+    media_user_quota_bytes: status.media_user_quota_bytes ?? local.media_user_quota_bytes,
+    media_user_article_bytes: status.media_user_article_bytes ?? local.media_user_article_bytes,
+    media_user_upload_bytes: status.media_user_upload_bytes ?? local.media_user_upload_bytes,
+    max_content_chars: status.max_content_chars ?? local.max_content_chars,
+  });
 }

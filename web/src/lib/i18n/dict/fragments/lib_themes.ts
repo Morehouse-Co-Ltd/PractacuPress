@@ -35,7 +35,7 @@ const fragment: Dictionary = {
   '白底日报 · 单行胶囊 Tab、分栏头版与单栏文章，适合每日更新的站点。':
     'A white daily front page · single-row pill tabs, a split lead and a single-column article, made for sites that publish every day.',
 
-  // ---- 内置主题自带的预览画面（docs/themes/06-preview.md） ----
+  // ---- 内置主题自带的预览画面（docs/themes/03-theme-json.md） ----
   文章: 'Articles',
   专题: 'Features',
   关于: 'About',

@@ -7,12 +7,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/practacu/practacu-press/internal/permalink"
 	"github.com/practacu/practacu-press/internal/platform/page"
 	"github.com/practacu/practacu-press/internal/safety"
 	"github.com/practacu/practacu-press/internal/site"
 )
 
-// Sanitized is the security service's verdict on a revision.
+// Sanitized is the sanitizer's result for a revision.
 type Sanitized struct {
 	HTML          string
 	PolicyVersion string
@@ -21,8 +22,8 @@ type Sanitized struct {
 
 // Sanitizer turns author supplied source into safe HTML.
 //
-// It is a narrow interface so this package does not depend on the security client or
-// on gRPC, and so a test can control exactly when sanitization fails.
+// It is a narrow interface so this package does not depend on the security client's
+// implementation, and so a test can control exactly when sanitization fails.
 type Sanitizer interface {
 	Sanitize(ctx context.Context, format SourceFormat, source string) (Sanitized, error)
 }
@@ -132,6 +133,18 @@ type DraftQuotaStore interface {
 	CountActiveDraftsByAuthor(ctx context.Context, siteID, authorID string) (int, error)
 	// SumActiveDraftBytesByAuthor sums the source body bytes of those items.
 	SumActiveDraftBytesByAuthor(ctx context.Context, siteID, authorID string) (int64, error)
+}
+
+// ArticleMediaQuota is the optional port that bounds the media bytes one article
+// may reference for its author.
+//
+// The limit is a storage-settings value; the usage comes from the media store.
+// Keeping it a port means content does not import media and an unwired deployment
+// simply skips the check.
+type ArticleMediaQuota interface {
+	// ArticleMediaUsage returns the bytes of media assets referenced by source and
+	// the author's live per-article budget. A zero budget means unlimited.
+	ArticleMediaUsage(ctx context.Context, siteID, userID, source string) (usedBytes, limitBytes int64, err error)
 }
 
 // RevisionLookupStore is the optional storage capability behind the version diff
@@ -250,15 +263,16 @@ type ReviewNotifier interface {
 
 // Service implements the content use cases.
 type Service struct {
-	repo        Repository
-	sanitizer   Sanitizer
-	guard       ContentGuard
-	publishMode PublishModeFunc
-	draftQuota  DraftQuotaStore
-	notifier    ReviewNotifier
-	hasher      AccessPasswordHasher
-	unlocks     UnlockTokens
-	unlockGuard *unlockLimiter
+	repo         Repository
+	sanitizer    Sanitizer
+	guard        ContentGuard
+	publishMode  PublishModeFunc
+	draftQuota   DraftQuotaStore
+	articleMedia ArticleMediaQuota
+	notifier     ReviewNotifier
+	hasher       AccessPasswordHasher
+	unlocks      UnlockTokens
+	unlockGuard  *unlockLimiter
 	// The optional storage capabilities of the Beta 1.2 endpoints. They are resolved
 	// from the repository once, at construction, so a read path never type asserts per
 	// request.
@@ -271,8 +285,10 @@ type Service struct {
 	redirects RedirectRecorder
 	// views is the in-process de-duplication table of the read counter. It is bound
 	// to the service clock so a test can move time across the window.
-	views *viewGate
-	now   func() time.Time
+	views          *viewGate
+	now            func() time.Time
+	permalinks     func(context.Context, string) (permalink.Settings, error)
+	maxSourceChars func() int
 }
 
 // ServiceConfig configures a Service.
@@ -283,6 +299,8 @@ type ServiceConfig struct {
 	// DraftQuota enables the per-author draft quota (V-06). When nil the quota is
 	// skipped so an unwired deployment keeps working; the server must set it.
 	DraftQuota DraftQuotaStore
+	// ArticleMediaQuota enables the per-article media budget. Nil skips the check.
+	ArticleMediaQuota ArticleMediaQuota
 	// ReviewNotifier reports publish/reject decisions to the author. Nil disables
 	// the inbox notification; the decision itself is unaffected.
 	ReviewNotifier ReviewNotifier
@@ -303,7 +321,10 @@ type ServiceConfig struct {
 	// RedirectRecorder receives the 301 rule a published item's slug change creates
 	// (contract J4). Nil skips the recording without failing the save.
 	RedirectRecorder RedirectRecorder
-	Now              func() time.Time
+	Permalinks       func(context.Context, string) (permalink.Settings, error)
+	// MaxSourceChars supplies the live body ceiling. Nil uses the absolute default.
+	MaxSourceChars func() int
+	Now            func() time.Time
 }
 
 // NewService builds a Service.
@@ -316,17 +337,20 @@ func NewService(cfg ServiceConfig) (*Service, error) {
 	}
 
 	service := &Service{
-		repo:        cfg.Repository,
-		sanitizer:   cfg.Sanitizer,
-		guard:       cfg.ContentGuard,
-		publishMode: cfg.PublishMode,
-		draftQuota:  cfg.DraftQuota,
-		notifier:    cfg.ReviewNotifier,
-		hasher:      cfg.AccessPasswordHasher,
-		unlocks:     cfg.UnlockTokens,
-		preview:     cfg.PreviewSigner,
-		redirects:   cfg.RedirectRecorder,
-		now:         cfg.Now,
+		repo:           cfg.Repository,
+		sanitizer:      cfg.Sanitizer,
+		guard:          cfg.ContentGuard,
+		publishMode:    cfg.PublishMode,
+		draftQuota:     cfg.DraftQuota,
+		articleMedia:   cfg.ArticleMediaQuota,
+		notifier:       cfg.ReviewNotifier,
+		hasher:         cfg.AccessPasswordHasher,
+		unlocks:        cfg.UnlockTokens,
+		preview:        cfg.PreviewSigner,
+		redirects:      cfg.RedirectRecorder,
+		now:            cfg.Now,
+		permalinks:     cfg.Permalinks,
+		maxSourceChars: cfg.MaxSourceChars,
 	}
 	// The Beta 1.2 features are storage capabilities of the same repository, so they
 	// are detected here instead of being threaded through a second config field: the
@@ -353,9 +377,20 @@ func NewService(cfg ServiceConfig) (*Service, error) {
 	return service, nil
 }
 
+func (s *Service) validateDraft(in DraftInput) (DraftInput, error) {
+	return ValidateDraftWithMaxSourceLength(in, s.maxSourceLength())
+}
+
+func (s *Service) maxSourceLength() int {
+	if s.maxSourceChars == nil {
+		return MaxSourceLength
+	}
+	return s.maxSourceChars()
+}
+
 // CreateDraft stores a new draft after sanitizing it.
 //
-// If the security service is unavailable the item is stored in
+// If sanitization is unavailable the item is stored in
 // pending_security_check and the error is returned: the content is preserved for the
 // author, but it cannot be published until a real sanitization succeeds.
 //
@@ -366,11 +401,14 @@ func (s *Service) CreateDraft(ctx context.Context, actor Actor, kind Kind, in Dr
 	if !kind.Valid() {
 		return Content{}, ErrInvalidInput
 	}
-	validated, err := ValidateDraft(in)
+	validated, err := s.validateDraft(in)
 	if err != nil {
 		return Content{}, err
 	}
 	if err := s.checkDraftQuota(ctx, actor, validated.SourceBody); err != nil {
+		return Content{}, err
+	}
+	if err := s.checkArticleMediaQuota(ctx, actor, validated.SourceBody); err != nil {
 		return Content{}, err
 	}
 
@@ -390,9 +428,7 @@ func (s *Service) CreateDraft(ctx context.Context, actor Actor, kind Kind, in Dr
 		CreatedAt:    now,
 		UpdatedAt:    now,
 	}
-	if item.Slug == "" {
-		item.Slug = SlugFromTitle(item.Title)
-	}
+	item.Slug = withDefaultSlug(item.Title, item.Slug)
 	// Access mode, password hash and the comment override are part of the draft, so
 	// they are validated and written before sanitization changes the status.
 	if err := s.applyAccessFields(ctx, &item, validated, true); err != nil {
@@ -441,6 +477,23 @@ func (s *Service) CreateDraft(ctx context.Context, actor Actor, kind Kind, in Dr
 		return Content{}, err
 	}
 	return saved, securityErr
+}
+
+// checkArticleMediaQuota refuses a save whose body references more media bytes
+// than the author's per-article budget allows. Zero means unlimited. A nil port
+// (unwired deployment or tests) skips the check.
+func (s *Service) checkArticleMediaQuota(ctx context.Context, actor Actor, source string) error {
+	if s.articleMedia == nil {
+		return nil
+	}
+	used, limit, err := s.articleMedia.ArticleMediaUsage(ctx, actor.SiteID, actor.UserID, source)
+	if err != nil {
+		return err
+	}
+	if limit > 0 && used > limit {
+		return fmt.Errorf("%w: %d bytes referenced, limit %d", ErrArticleMediaQuotaExceeded, used, limit)
+	}
+	return nil
 }
 
 // checkDraftQuota refuses a new draft that would exceed the author's quota.
@@ -507,7 +560,7 @@ func (s *Service) UpdateDraft(ctx context.Context, actor Actor, contentID string
 		return Content{}, &VersionConflictError{Current: item.Revision}
 	}
 
-	validated, err := ValidateDraft(in)
+	validated, err := s.validateDraft(in)
 	if err != nil {
 		return Content{}, err
 	}
@@ -528,12 +581,16 @@ func (s *Service) UpdateDraft(ctx context.Context, actor Actor, contentID string
 			return Content{}, err
 		}
 	}
+	if err := s.checkArticleMediaQuota(
+		ctx,
+		Actor{SiteID: item.SiteID, UserID: item.AuthorID},
+		validated.SourceBody,
+	); err != nil {
+		return Content{}, err
+	}
 
 	item.Title = validated.Title
-	item.Slug = validated.Slug
-	if item.Slug == "" {
-		item.Slug = SlugFromTitle(item.Title)
-	}
+	item.Slug = withDefaultSlug(validated.Title, validated.Slug)
 	item.Summary = validated.Summary
 	item.SourceFormat = validated.SourceFormat
 	item.SourceBody = validated.SourceBody
@@ -613,7 +670,9 @@ func (s *Service) UpdateDraft(ctx context.Context, actor Actor, contentID string
 	// optional redirect port. The save has already committed, so a failed recording is
 	// not turned into a failed edit; the rule can also be created by hand afterwards.
 	if wasPublished {
-		s.recordSlugChange(ctx, item.SiteID, item.Kind, previousSlug, saved.Slug)
+		previous := item
+		previous.Slug = previousSlug
+		s.recordSlugChange(ctx, previous, saved)
 	}
 	return saved, securityErr
 }
@@ -633,6 +692,9 @@ func (s *Service) Apply(ctx context.Context, actor Actor, contentID string, acti
 	next, err := Policy{PublishMode: mode}.Next(item, action, actor)
 	if err != nil {
 		return Content{}, err
+	}
+	if next == StatusPublished && len([]rune(item.SourceBody)) > s.maxSourceLength() {
+		return Content{}, invalidField("body", "too_long", "body is too long")
 	}
 
 	// A word added after the draft was written must not slip out through a publish
@@ -662,6 +724,10 @@ func (s *Service) Apply(ctx context.Context, actor Actor, contentID string, acti
 	updated.UpdatedAt = now
 	switch next {
 	case StatusPublished:
+		// A draft created before the title-as-address rule, or inserted by an older
+		// client, may still have an empty slug. Fill it at the transition so a
+		// published item never falls back to its opaque id in the public URL.
+		updated.Slug = withDefaultSlug(updated.Title, updated.Slug)
 		updated.PublishedAt = &now
 		// A manual publish consumes the schedule: keeping it would let the
 		// background publisher act on an item that is already live.

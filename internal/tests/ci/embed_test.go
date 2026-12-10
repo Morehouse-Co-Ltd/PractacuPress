@@ -38,6 +38,22 @@ func TestFrontendIsEmbedded(t *testing.T) {
 		}
 	}
 
+	// Local compose builds pass VERSION=development. appVersion.ts parses the
+	// imported manifest at boot, so writing "development" into version.json would
+	// crash the SPA; only real release tags may stamp it, using the shared script.
+	for _, want := range []string{
+		"COPY scripts/stamp-version.mjs /tmp/stamp-version.mjs",
+		`"$VERSION" != "development"`,
+		`node /tmp/stamp-version.mjs --dist public --version "$VERSION"`,
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("Dockerfile web stage is missing %q", want)
+		}
+	}
+	if strings.Contains(text, "j.version=") || strings.Contains(text, "j.style=") {
+		t.Error("Dockerfile must not carry a second version parser; use scripts/stamp-version.mjs")
+	}
+
 	compose, err := os.ReadFile(filepath.Join(root, "docker-compose.yml"))
 	if err != nil {
 		t.Fatalf("read docker-compose.yml: %v", err)
@@ -50,15 +66,15 @@ func TestFrontendIsEmbedded(t *testing.T) {
 	}
 }
 
-// TestReleaseShipsOneBinary keeps the operator commands inside the server binary.
+// TestReleaseShipsServerWithMaintenanceBinaries pins the merged release layout.
 //
-// migrate / seed / backup / media-gc / searchindex used to be separate executables
-// in every package. Shipping five extra binaries meant five more files that could
-// drift from the API they maintain, and the Docker image advertised
-// `practacu-press migrate` while the server never parsed a subcommand. The release
-// must build cmd/server exactly once and let the installer call subcommands of that
-// same file.
-func TestReleaseShipsOneBinary(t *testing.T) {
+// The HTTP server is the product entrypoint and still dispatches every operator
+// subcommand (`migrate`, `seed`, `backup`, `media-gc`, `searchindex`) when it is
+// invoked as `practacu-press <command>`. The packaging scripts also build the
+// standalone maintenance executables the Linux/macOS installers stage in
+// `bin/`, so both invocation styles work in a release. This test fails when
+// either half of that contract drifts.
+func TestReleaseShipsServerWithMaintenanceBinaries(t *testing.T) {
 	root := repoRoot(t)
 
 	read := func(relative string) string {
@@ -84,11 +100,11 @@ func TestReleaseShipsOneBinary(t *testing.T) {
 	if !strings.Contains(dockerfile, "http://127.0.0.1:8080/api/healthz") {
 		t.Error("Dockerfile healthcheck must probe /api/healthz; /healthz is not a route and marks every container unhealthy")
 	}
-	for _, unwanted := range []string{
+	for _, command := range []string{
 		"./cmd/migrate", "./cmd/seed", "./cmd/backup", "./cmd/media-gc", "./cmd/searchindex",
 	} {
-		if strings.Contains(dockerfile, unwanted) {
-			t.Errorf("Dockerfile still builds %s; the image must ship one binary", unwanted)
+		if !strings.Contains(dockerfile, command) {
+			t.Errorf("Dockerfile must also build %s; the image ships the maintenance executables", command)
 		}
 	}
 
@@ -100,39 +116,32 @@ func TestReleaseShipsOneBinary(t *testing.T) {
 		if !strings.Contains(body, "'./cmd/server'") {
 			t.Errorf("%s must build ./cmd/server", script)
 		}
-		for _, unwanted := range []string{
+		for _, binary := range []string{
 			"practacu-migrate", "practacu-seed", "practacu-backup",
 			"practacu-media-gc", "practacu-searchindex",
 		} {
-			if strings.Contains(body, unwanted) {
-				t.Errorf("%s still stages %s as a separate binary", script, unwanted)
+			if !strings.Contains(body, binary) {
+				t.Errorf("%s must stage %s; the installer expects it in bin/", script, binary)
 			}
 		}
 	}
 
 	installer := read("deploy/linux/install.sh")
-	if !strings.Contains(installer, `"$INSTALL_DIR/bin/practacu-press" seed`) {
-		t.Error("install.sh must seed through the single binary's seed subcommand")
-	}
-	if strings.Contains(installer, "bin/practacu-seed") {
-		t.Error("install.sh still expects a separate practacu-seed binary")
+	if !strings.Contains(installer, "bin/practacu-seed") {
+		t.Error("install.sh must seed through the practacu-seed binary shipped in bin/")
 	}
 }
 
-// TestRepositoryHasSingleBackendEntrypoint keeps the source tree as consolidated
-// as the release: cmd/server is the only main package, and every maintenance
-// command is a subcommand of it rather than a sibling binary.
-func TestRepositoryHasSingleBackendEntrypoint(t *testing.T) {
+// TestRepositoryBackendEntrypoints keeps the source tree matching that release:
+// cmd/server is the HTTP entrypoint and each maintenance command has its own
+// main package, which is what the packaging scripts build.
+func TestRepositoryBackendEntrypoints(t *testing.T) {
 	root := repoRoot(t)
-	entries, err := os.ReadDir(filepath.Join(root, "cmd"))
-	if err != nil {
-		t.Fatalf("read cmd: %v", err)
-	}
-	if len(entries) != 1 || entries[0].Name() != "server" || !entries[0].IsDir() {
-		var names []string
-		for _, entry := range entries {
-			names = append(names, entry.Name())
+	for _, name := range []string{"server", "migrate", "seed", "backup", "media-gc", "searchindex"} {
+		main := filepath.Join(root, "cmd", name, "main.go")
+		info, err := os.Stat(main)
+		if err != nil || info.IsDir() {
+			t.Fatalf("cmd/%s/main.go is missing; the release builds that command", name)
 		}
-		t.Fatalf("cmd/ must contain only server, found %v; move the command into operator and dispatch it from cmd/server", names)
 	}
 }

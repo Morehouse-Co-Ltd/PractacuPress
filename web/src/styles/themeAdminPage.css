@@ -1,0 +1,23 @@
+.theme-admin-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: calc(100vh - 160px);
+}
+.theme-admin-page-head {
+  align-items: flex-start;
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+}
+.theme-admin-page-head h1 {
+  font-size: 1.15rem;
+  margin: 0 0 4px;
+}
+.theme-admin-frame {
+  border: 1px solid var(--line, rgba(0, 0, 0, 0.12));
+  border-radius: 10px;
+  flex: 1;
+  min-height: 70vh;
+  width: 100%;
+}

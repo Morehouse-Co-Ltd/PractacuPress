@@ -17,7 +17,7 @@ import { liveCatalog } from './i18n/live';
  * 权限组由服务端持久化（/permission-groups），后台路由由能力守卫按 manage_site /
  * view_log 等能力放行，服务端用例再按同一能力复核。因此：
  * - 能力矩阵是授权来源；未保存矩阵时回退角色默认能力（见服务端 DefaultCapabilities）；
- * - 这里的映射负责把能力翻译成前台与后台入口，并允许站长逐项调整；
+ * - 这里的映射负责把能力翻译成前台与后台入口，并允许站长逐项调整。
  * 界面隐藏不能替代服务端授权，本文件只用于产品策略与导航。
  */
 
@@ -169,6 +169,24 @@ export function groupConfigFor(
 /** 角色对应的内置组 key。 */
 export function builtinGroupKeyForRole(role?: Role | null): PermissionGroupId {
   return groupIdForRole(role);
+}
+
+/**
+ * 这一组是否是当前账户自己的组，且服务端会拒绝其策略修改。
+ *
+ * 非平台管理员可以给自己的组改名，但不能改能力矩阵、基础角色或后台入口：
+ * 持有「配置权限组」不能变成给自己提权的通道。平台管理员豁免，以便修复被锁的
+ * 管理员组。currentGroupKey 为空时按角色回退到内置组。
+ */
+export function permissionGroupSelfLocked(
+  groupKey: string,
+  currentGroupKey: string | null | undefined,
+  role?: Role | null,
+): boolean {
+  if (role === 'platform_admin') return false;
+  if (!role) return false;
+  const own = currentGroupKey || builtinGroupKeyForRole(role);
+  return !!own && groupKey === own;
 }
 
 /** 把服务端或本地保存的任意值收敛成完整的能力组列表。 */

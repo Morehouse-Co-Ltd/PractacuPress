@@ -33,19 +33,17 @@ const fragment: Dictionary = {
   '新栏目': 'New column',
   '新条目': 'New item',
   '已切换到「{name}」': 'Switched to “{name}”',
-  '配色、排版与{layout}版式已一起切换，首页也同步为该主题的默认编排。':
-    'Colours, typography and the {layout} layout all switched together, and the home page now uses this theme’s default arrangement.',
+  '配色、排版与{layout}版式已切换；首页与文章页编排按这套主题自己的编排显示。':
+    'Colours, typography and the {layout} layout switched; the home and article arrangements now follow this theme’s own definition.',
   '双栏': 'two-column',
   '单栏': 'single-column',
-  '配色、排版与{layout}版式已一起切换；已有首页编排不会删除，可在页面编排里继续调整。':
-    'Colours, typography and the {layout} layout all switched together; your existing home page arrangement is kept and can be adjusted in Page layout.',
   '配色、排版与双栏版式已一起切换；已有首页编排不会删除，可在页面编排里继续调整。':
     'Colours, typography and the two-column layout all switched together; your existing home page arrangement is kept and can be adjusted in Page layout.',
   '配色、排版与单栏版式已一起切换；已有首页编排不会删除。':
     'Colours, typography and the single-column layout all switched together; your existing home page arrangement is kept.',
   '已恢复主题默认': 'Theme defaults restored',
-  '当前主题的配色、排版与版式回到原始定义。':
-    'The colours, typography and layout of the current theme are back to their original definition.',
+  '当前主题的配色、排版、版式与首页/文章页编排回到原始定义。':
+    'The colours, typography, layout and home/article arrangements of the current theme are back to their original definition.',
   '无法读取这个主题文件。': 'This theme file could not be read.',
   '最多保存 20 套自定义主题，请先删除不用的主题。':
     'You can keep at most 20 custom themes; delete one you do not use first.',
@@ -328,6 +326,8 @@ const fragment: Dictionary = {
     'Switches back to the built-in default theme and clears the adjustments on the current one; no content or imported theme is deleted.',
   '恢复原版': 'Restore default',
   '创建一套主题': 'Create a theme',
+  '从空白主题开始，选好版式；创建完可以直接进页面编排搭页面。':
+    'Start from a blank theme, choose a layout, then go straight into page building.',
   '选好版式与配色起点，之后再微调；创建完可以直接进页面编排搭页面。':
     'Choose a layout and a colour starting point and fine-tune later; you can go straight to Page layout once it is created.',
   '仅创建': 'Create only',

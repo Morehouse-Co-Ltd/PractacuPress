@@ -303,6 +303,10 @@ func (s *Service) ProcessScheduledPublishing(ctx context.Context) (ScheduledPubl
 		if item.Status != StatusDraft || item.PublishAt == nil {
 			continue
 		}
+		if len([]rune(item.SourceBody)) > s.maxSourceLength() {
+			s.recordScheduleFailure(ctx, item, now, errors.New("content body exceeds current length limit"), &result)
+			continue
+		}
 		if !item.IsSanitized() {
 			s.recordScheduleFailure(ctx, item, now, errors.New("not sanitized"), &result)
 			continue
@@ -310,6 +314,7 @@ func (s *Service) ProcessScheduledPublishing(ctx context.Context) (ScheduledPubl
 
 		updated := item
 		updated.Status = StatusPublished
+		updated.Slug = withDefaultSlug(updated.Title, updated.Slug)
 		updated.PublishedAt = &now
 		updated.PublishAt = nil
 		updated.PublishAttempts = 0

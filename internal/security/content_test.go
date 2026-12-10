@@ -52,6 +52,20 @@ func TestKeepsSafeFormatting(t *testing.T) {
 	require.Equal(t, "<p><strong>bold</strong> and <em>italic</em></p>", out.HTML)
 }
 
+func TestKeepsCollapsibleDetails(t *testing.T) {
+	// Collapsible text is authored as <details class="pp-collapse"> in the editor;
+	// dropping either tag would silently turn it into a flat list of paragraphs.
+	source := `<details class="pp-collapse" open><summary>更多说明</summary><p>正文</p><script>alert(1)</script></details>`
+	out, err := Sanitize("html", source)
+	require.NoError(t, err)
+	require.Contains(t, out.HTML, `<details`)
+	require.Contains(t, out.HTML, `class="pp-collapse"`)
+	require.Contains(t, out.HTML, `open`)
+	require.Contains(t, out.HTML, `<summary>更多说明</summary>`)
+	require.Contains(t, out.HTML, `<p>正文</p>`)
+	require.NotContains(t, out.HTML, "script")
+}
+
 func TestKeepsDiagramFenceForClientSideRendering(t *testing.T) {
 	// Article diagrams are stored as a ```pp-diagram fenced block: goldmark turns
 	// it into pre > code with a language class, the client hydrates it into SVG.
@@ -104,8 +118,7 @@ func TestPlainFormatWrapsInParagraph(t *testing.T) {
 }
 
 func TestMarkdownIsTreatedAsHTML(t *testing.T) {
-	// The Go API renders Markdown before calling this service, so "markdown" is
-	// already HTML. The previous sidecar behaves the same way.
+	// The API renders Markdown before sanitization, so "markdown" is already HTML.
 	out, err := Sanitize("markdown", "<h1>Title</h1>")
 	require.NoError(t, err)
 	require.Equal(t, "<h1>Title</h1>", out.HTML)
@@ -117,7 +130,7 @@ func TestUnknownFormatIsRefused(t *testing.T) {
 }
 
 func TestOversizedInputIsRefused(t *testing.T) {
-	_, err := Sanitize("plain", strings.Repeat("a", MaxSourceChars+1))
+	_, err := Sanitize("plain", strings.Repeat("a", MaxSanitizedInputChars+1))
 	require.ErrorIs(t, err, ErrContentTooLarge)
 }
 
@@ -182,7 +195,7 @@ func TestKeepsMarkdownEcosystemClasses(t *testing.T) {
 		source   string
 		expected string
 	}{
-		{`<pre class="hljs"><code class="language-rust">fn main() {}</code></pre>`, "hljs"},
+		{`<pre class="hljs"><code class="language-go">func main() {}</code></pre>`, "hljs"},
 		{`<p class="footnotes">notes</p>`, "footnotes"},
 		{`<ol class="footnotes"><li class="footnote-ref">x</li></ol>`, "footnote-ref"},
 		{`<ul class="task-list contains-task-list"><li class="task-list-item">x</li></ul>`, "contains-task-list"},

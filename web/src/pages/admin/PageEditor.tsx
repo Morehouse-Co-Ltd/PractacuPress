@@ -36,11 +36,22 @@ export function PageEditorPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const existing = isNew ? null : customization.pages.find((page) => page.id === id);
-  // 从模板新建：/admin/pages/new?template=about
-  const template = isNew ? templateById(params.get('template') ?? '') : undefined;
+  // 从模板新建：/admin/pages/new?template=about，或主题页面模板 theme:<stem>。
+  const requestedTemplate = params.get('template') ?? '';
+  const themeTemplate =
+    isNew && requestedTemplate.startsWith('theme:')
+      ? requestedTemplate
+          .slice('theme:'.length)
+          .replace(/[^a-z0-9_-]/gi, '')
+          .slice(0, 60)
+      : '';
+  const template = isNew && !themeTemplate ? templateById(requestedTemplate) : undefined;
   const seeded = template ? template.build() : null;
 
-  const [title, setTitle] = useState(existing?.title ?? template?.name ?? '');
+  const [title, setTitle] = useState(
+    existing?.title ??
+      (themeTemplate ? themeTemplate.replace(/[-_]+/g, ' ') : template?.name ?? ''),
+  );
   const [slug, setSlug] = useState(existing?.slug ?? '');
   const [summary, setSummary] = useState(existing?.summary ?? seeded?.summary ?? '');
   const [status, setStatus] = useState<'draft' | 'published'>(existing?.status ?? 'draft');
@@ -112,6 +123,7 @@ export function PageEditorPage() {
           show_in_nav: showInNav,
           layout,
           template: seeded?.template,
+          ...(themeTemplate ? { theme_template: themeTemplate } : {}),
           created_at: now,
           updated_at: now,
         };
@@ -150,6 +162,14 @@ export function PageEditorPage() {
         <div className="mb-20">
           <Callout tone="danger" icon="alert">
             {error}
+          </Callout>
+        </div>
+      ) : null}
+
+      {themeTemplate ? (
+        <div className="mb-20">
+          <Callout tone="info" icon="layers" title={t('已套用主题模板「{name}」', { name: themeTemplate })}>
+            {t('这一页由主题的 HTML 模板渲染；保存后到页面编排里修改文字、图片与组件。')}
           </Callout>
         </div>
       ) : null}

@@ -2,8 +2,8 @@ import type { SiteTheme } from '../types';
 import { useCustomization } from './customize';
 import { t } from './i18n';
 import { useToast } from './toast';
-import { themeApplyPatch, type ThemeApplyResult } from './themeApply';
-import { variantLabel } from './themes';
+import { themeApplyPatch } from './themeApply';
+import { resolveThemeVariant, variantLabel } from './themes';
 
 /**
  * 套用「大主题」的共享逻辑。
@@ -29,19 +29,15 @@ export function useThemeSwitch(): { applyBundle: (bundle: SiteTheme, announce?: 
   const toast = useToast();
 
   const applyBundle = (bundle: SiteTheme, announce = true) => {
-    const { patch, homeWasDefault }: ThemeApplyResult = themeApplyPatch(customization, bundle);
+    const { patch } = themeApplyPatch(customization, bundle);
     update(patch);
     if (!announce) return;
     toast.push(
       'ok',
       t('已切换到「{name}」', { name: bundle.name }),
-      homeWasDefault
-        ? t('配色、排版与{layout}版式已一起切换，首页也同步为该主题的默认编排。', {
-            layout: variantLabel(bundle.variant),
-          })
-        : t('配色、排版与{layout}版式已一起切换；已有首页编排不会删除，可在页面编排里继续调整。', {
-            layout: variantLabel(bundle.variant),
-          }),
+      t('配色、排版与{layout}版式已切换；首页与文章页编排按这套主题自己的编排显示。', {
+        layout: variantLabel(resolveThemeVariant(bundle)),
+      }),
     );
   };
 

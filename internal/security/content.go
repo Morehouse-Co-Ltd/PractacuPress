@@ -34,9 +34,9 @@ type Sanitized struct {
 // Anything else is dropped, keeping its text content.
 var allowedTags = map[string]struct{}{
 	"a": {}, "b": {}, "blockquote": {}, "br": {}, "code": {}, "del": {},
-	"em": {}, "h1": {}, "h2": {}, "h3": {}, "h4": {}, "h5": {}, "h6": {},
+	"details": {}, "em": {}, "h1": {}, "h2": {}, "h3": {}, "h4": {}, "h5": {}, "h6": {},
 	"hr": {}, "i": {}, "img": {}, "li": {}, "ol": {}, "p": {}, "pre": {},
-	"s": {}, "strong": {}, "table": {}, "tbody": {}, "td": {}, "th": {},
+	"s": {}, "strong": {}, "summary": {}, "table": {}, "tbody": {}, "td": {}, "th": {},
 	"thead": {}, "tr": {}, "ul": {},
 }
 
@@ -110,7 +110,7 @@ var allowedSchemes = map[string]struct{}{
 // "markdown" and "html" are sanitized identically, exactly like the reference
 // service.
 func Sanitize(format, source string) (Sanitized, error) {
-	if utf8.RuneCountInString(source) > MaxSourceChars {
+	if utf8.RuneCountInString(source) > MaxSanitizedInputChars {
 		return Sanitized{}, ErrContentTooLarge
 	}
 
@@ -129,8 +129,8 @@ func Sanitize(format, source string) (Sanitized, error) {
 		return Sanitized{}, err
 	}
 
-	// Like the previous sidecar, record violations against the string the sanitizer
-	// actually sees: for "plain" that is the escaped <p> wrapper, so escaped
+	// Record violations against the string the sanitizer actually sees: for "plain"
+	// that is the escaped <p> wrapper, so escaped
 	// markup is not reported as a violation.
 	violations := recordViolations(input)
 	return Sanitized{
@@ -237,7 +237,8 @@ func writeSanitizedElement(builder *strings.Builder, node *html.Node) {
 //
 // class, lang and title are generic attributes in ammonia's defaults (lang and
 // title are not overridden by the reference builder); href is allowed on links and
-// src/alt/width/height on images.
+// src/alt/width/height on images. `open` is allowed on <details> only: it is what
+// makes a collapsible block start expanded, and it cannot inject behaviour.
 func isAllowedAttribute(tag, attribute string) bool {
 	switch attribute {
 	case "class", "lang", "title":
@@ -246,6 +247,8 @@ func isAllowedAttribute(tag, attribute string) bool {
 		return tag == "a"
 	case "src", "alt", "width", "height":
 		return tag == "img"
+	case "open":
+		return tag == "details"
 	default:
 		return false
 	}
@@ -283,7 +286,7 @@ func isAllowedClass(token string) bool {
 	return false
 }
 
-// urlAllowed applies the previous sidecar's URL rules to one href/src value.
+// urlAllowed applies the sanitizer URL policy to one href/src value.
 //
 // An absolute URL survives only when its scheme is allow-listed; a relative URL
 // passes through unchanged because ammonia's url_relative policy is
@@ -304,9 +307,8 @@ func urlAllowed(raw string) bool {
 		return false
 	}
 
-	// Validate the absolute URL the same way the previous sidecar's URL parser
-	// does: a value with an allowed scheme but no parseable authority (for
-	// example "http://") is dropped instead of stored.
+	// A value with an allowed scheme but no parseable authority (for example
+	// "http://") is dropped instead of stored.
 	parsed, err := url.Parse(candidate)
 	if err != nil || strings.ToLower(parsed.Scheme) != scheme {
 		return false

@@ -22,10 +22,20 @@ package securitygo
 // (pp-*/language-* plus a small Markdown ecosystem allow-list) and upload
 // inspection uses the complete file signatures plus HTML/SVG polyglot
 // rejection.
-const PolicyVersion = "2026-11-02.1"
+//
+// 2026-11-21.1: collapsible text — <details>/<summary> and the details-only
+// `open` attribute are allowed so the editor's collapse block survives; no
+// other tag or attribute changed.
+const PolicyVersion = "2026-11-21.1"
 
-// MaxSourceChars is the maximum accepted source length in Unicode code points.
-const MaxSourceChars = 200_000
+// MaxSourceChars is the content API's maximum source length in Unicode code points.
+const MaxSourceChars = 1_000_000
 
-// MaxUploadBytes is the maximum accepted upload size in bytes.
-const MaxUploadBytes int64 = 25 * 1024 * 1024
+// MaxSanitizedInputChars bounds the HTML fragment passed to the sanitizer. Markdown
+// rendering can expand a valid source through generated tags and attributes, so this
+// limit is larger than the API's source-body limit.
+const MaxSanitizedInputChars = 8_000_000
+
+// Upload size is a business policy (storage settings), not a security rule, so this
+// package no longer carries a default ceiling. The media layer enforces the live
+// per-member limit and its hard safety ceiling.

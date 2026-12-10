@@ -1,11 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import type { SiteCustomization, ThemeSettings } from '../types';
 import {
+  DEFAULT_CUSTOMIZATION,
+  applyCustomizationPatch,
+  readCustomization,
+  readStoredCustomization,
+} from './customize';
+import { themeApplyPatch } from './themeApply';
+import { newThemeId } from './themes';
+import {
   THEME_PACKAGE_VERSION,
   buildThemePackage,
   layoutPatches,
   normalizeThemePackageManifest,
   readThemePackage,
+  siteThemeFromPackage,
   themeManifestFromCustomization,
   themePackageFileName,
   themePackageReadme,
@@ -182,6 +191,165 @@ describe('主题包读取', () => {
   });
 });
 
+describe('导入到主题库', () => {
+  /**
+   * 复刻 ChooseTheme 的导入与导出路径：zip 解析 → 主题库条目 → 重读 → 再导出。
+   *
+   * 这条用例锁住两件事：上传的 .zip 是按 zip 解出来的（清单、页面、后台页、组件与
+   * 后端文件都读到），以及主题库里保存的 JSON 条目在整份设计重读之后仍然可用——
+   * 令牌、设置、预览、首页编排都在，导出的 zip 也能再次导入。
+   */
+  it('zip 里的主题、设置、预览与编排落库后，重读与再导出仍然可用', async () => {
+    const blob = buildThemePackage({
+      manifest: {
+        ...baseManifest(),
+        appearance: { sections: ['hero', 'branding'] },
+        preview: { title: '把光留在页面上', blocks: [{ type: 'grid', weight: 2 }] },
+        admin: { tabs: 'admin/tabs.json' },
+        components: { entry: 'components/plugin.json', id: 'com.acme.aurora' },
+        backend: { entry: 'backend/plugin.json', id: 'com.acme.aurora.backend' },
+      },
+      files: [
+        {
+          name: 'pages/home.json',
+          data: JSON.stringify({
+            blocks: [
+              {
+                id: 'blk_hero',
+                type: 'aurora.hero',
+                title: '极光开屏',
+                props: { heading: 'Aurora' },
+                animation: 'none',
+                hidden: false,
+              },
+            ],
+          }),
+        },
+        {
+          name: 'pages/page-about.json',
+          data: JSON.stringify({
+            blocks: [
+              {
+                id: 'blk_about',
+                type: 'text',
+                title: '关于',
+                props: { body: '关于我们' },
+                animation: 'none',
+                hidden: false,
+              },
+            ],
+          }),
+        },
+        {
+          name: 'admin/tabs.json',
+          data: JSON.stringify({
+            version: 1,
+            tabs: [
+              {
+                id: 'aurora-home',
+                label: 'Aurora 首页',
+                fields: [{ key: 'eyebrow', label: '眉题', type: 'text' }],
+              },
+            ],
+          }),
+        },
+        {
+          name: 'components/plugin.json',
+          data: JSON.stringify({ manifest_version: 1, id: 'com.acme.aurora' }),
+        },
+        { name: 'components/client.js', data: '// bundle' },
+        {
+          name: 'backend/plugin.json',
+          data: JSON.stringify({ manifest_version: 1, id: 'com.acme.aurora.backend' }),
+        },
+        { name: 'backend/theme.wasm', data: new Uint8Array([0, 97, 115, 109]) },
+      ],
+    });
+
+    // 1. 上传的是真正的 zip：四类附属文件都从压缩包里读出来了，不是按 JSON 读文本。
+    const parsed = await readThemePackage(blob);
+    expect(parsed.components?.files.has('client.js')).toBe(true);
+    expect(parsed.backend?.files.has('theme.wasm')).toBe(true);
+    expect(parsed.adminTabs).toMatchObject({ version: 1 });
+
+    // 2. 与 ChooseTheme.confirmImport 相同的落库方式：主题条目 + 原始编排 + 页面补丁。
+    const themeId = newThemeId();
+    const bundle = siteThemeFromPackage(parsed, themeId);
+    const layouts = layoutPatches(parsed);
+    bundle.layout = {
+      ...(layouts.home ? { home: layouts.home } : {}),
+      ...(layouts.article ? { article: layouts.article } : {}),
+    };
+    const now = new Date().toISOString();
+    const storedDocument = applyCustomizationPatch(DEFAULT_CUSTOMIZATION, {
+      ...themeApplyPatch(DEFAULT_CUSTOMIZATION, bundle).patch,
+      themes: [bundle],
+      ...(parsed.manifest.appearance ? { appearance: parsed.manifest.appearance } : {}),
+      pages: [
+        ...DEFAULT_CUSTOMIZATION.pages,
+        ...layouts.pages.map((item) => ({
+          id: newThemeId(),
+          title: item.title,
+          slug: item.slug,
+          body: '',
+          status: 'published' as const,
+          show_in_nav: false,
+          created_at: now,
+          updated_at: now,
+          layout: item.layout,
+        })),
+      ],
+    });
+
+    // 3. 重读已存形状（开机水合 / 刷新后走同一条归一化）：主题条目没有丢字段。
+    const reloaded = readStoredCustomization({ customization: storedDocument });
+    const saved = reloaded.themes?.find((item) => item.id === themeId);
+    expect(saved?.theme?.background).toBe(theme.background);
+    expect(saved?.appearance).toEqual({ sections: ['hero', 'branding'] });
+    expect(saved?.settings?.tabs[0]?.id).toBe('aurora-home');
+    expect(saved?.preview?.title).toBe('把光留在页面上');
+    expect(saved?.layout?.home?.blocks[0]?.type).toBe('aurora.hero');
+
+    // 4. 渲染用的有效视图把主题自带的首页编排投影出来，切换后立即生效。
+    const view = readCustomization({ customization: storedDocument });
+    expect(view.active_theme).toBe(themeId);
+    expect(view.home.blocks[0]?.type).toBe('aurora.hero');
+
+    // 5. 「导出当前主题」按现有实现重新打包；导出的 zip 能再次完整导入。
+    const exported = themeManifestFromCustomization(view, {
+      id: themeId,
+      name: saved?.name ?? 'Aurora',
+      appearance: saved?.appearance,
+      preview: saved?.preview,
+    });
+    const exportedTabs = saved?.settings
+      ? {
+          version: 1,
+          theme: exported.manifest.id,
+          replace_default: saved.settings.replace_default,
+          tabs: saved.settings.tabs,
+        }
+      : null;
+    const again = await readThemePackage(
+      buildThemePackage({
+        manifest: exportedTabs
+          ? { ...exported.manifest, admin: { tabs: 'admin/tabs.json' } }
+          : exported.manifest,
+        files: [
+          ...exported.pages.map((page) => ({ name: page.file, data: page.data })),
+          ...(exportedTabs
+            ? [{ name: 'admin/tabs.json', data: JSON.stringify(exportedTabs) }]
+            : []),
+        ],
+      }),
+    );
+    expect(again.manifest.theme.background).toBe(theme.background);
+    expect(again.layouts.some((item) => item.page.kind === 'home')).toBe(true);
+    expect(again.layouts).toHaveLength(2);
+    expect(again.adminTabs).toMatchObject({ version: 1, tabs: [{ id: 'aurora-home' }] });
+  });
+});
+
 describe('从站点设计导出', () => {
   const customization = {
     theme,
@@ -242,7 +410,7 @@ describe('README 与文件名', () => {
     const manifest = normalizeThemePackageManifest(baseManifest());
     const readme = themePackageReadme(manifest, 'docs/themes');
     expect(readme).toContain('docs/themes/README.md');
-    expect(readme).toContain('docs/themes/04-package.md');
+    expect(readme).toContain('docs/themes/10-migration.md');
   });
 
   it('文件名替换保留字符', () => {

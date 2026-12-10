@@ -62,7 +62,6 @@ import type {
   ProbeResult,
   ProfileInput,
   PublicProfile,
-  QueueStatus,
   ReadingHistoryEntry,
   RedirectRule,
   Report,
@@ -81,6 +80,9 @@ import type {
   SubscriberStatus,
   SystemLogEntry,
   SystemMetrics,
+  StorageApplyRequest,
+  StorageRuntimeAllocation,
+  StorageStatus,
   EffectiveConfig,
   TaxonomySettings,
   TaxonomyTerm,
@@ -101,8 +103,9 @@ import type {
 import type { SiteConfigSaved, SiteConfigSnapshot } from './siteConfig';
 import type { ContactPayload } from './contactForm';
 import { readCaptchaStatus } from './captcha';
-import { canReview, ROLE_RANK, slugify } from './format';
-import { passwordProblem, passwordProblemText } from './passwordPolicy';
+import { canReview, ROLE_RANK } from './format';
+import { contentSlugFromTitle, isValidContentSlug } from './contentSlug';
+import { passwordCreationProblem, passwordProblemText } from './passwordPolicy';
 import { htmlToText, renderSource } from './markdown';
 import {
   applyDemoTaxonomy,
@@ -201,6 +204,8 @@ const MIME_ALLOWED = [
   'image/gif',
   'application/pdf',
   'text/plain',
+  'video/mp4',
+  'video/webm',
 ];
 
 const DEMO_UPLOAD_LIMIT = 2 * 1024 * 1024;
@@ -457,6 +462,111 @@ const DEMO_EMAIL_TEMPLATES: {
   },
 ];
 
+/** 演示模式的四个储存用途；与 `lib/storage.ts` 的 `STORAGE_SCOPES` 顺序一致。 */
+const DEMO_STORAGE_SCOPES = ['content', 'site', 'avatar', 'attachment'] as const;
+
+/** 演示模式默认的那套本地策略 id；与 `DEFAULT_STRATEGY_ID` 保持一致。 */
+const DEMO_STORAGE_STRATEGY_ID = 'local';
+
+/**
+ * 构造演示模式的储存状态。
+ *
+ * 没有 `request` 时是默认的一套本地策略（来源 = 部署环境变量）；有 `request`
+ * 时按刚提交的设置回显。演示模式没有服务端计量，`used_bytes` 一律为 0；
+ * `current` 标在写入顺序的第一套上（单策略只有一套，多策略从第一套开始写）。
+ */
+function demoStorageStatus(
+  source: StorageStatus['source'],
+  request?: StorageApplyRequest,
+): StorageStatus {
+  const strategies = request
+    ? request.strategies.map((strategy) => ({
+        id: strategy.id,
+        name: strategy.name,
+        driver: strategy.driver,
+        local_dir: strategy.local_dir,
+        s3_bucket: strategy.s3_bucket,
+        s3_prefix: strategy.s3_prefix,
+        s3_endpoint: strategy.s3_endpoint,
+        s3_region: strategy.s3_region,
+        has_access_key: strategy.s3_access_key.trim() !== '',
+        has_secret: Boolean(strategy.s3_secret_key?.trim()),
+      }))
+    : [
+        {
+          id: DEMO_STORAGE_STRATEGY_ID,
+          name: '本地储存',
+          driver: 'local' as const,
+          local_dir: './data/media',
+          s3_bucket: '',
+          s3_prefix: '',
+          s3_endpoint: '',
+          s3_region: 'us-east-1',
+          has_access_key: false,
+          has_secret: false,
+        },
+      ];
+
+  const scopes: Record<string, string> = request
+    ? { ...request.scopes }
+    : Object.fromEntries(DEMO_STORAGE_SCOPES.map((scope) => [scope, DEMO_STORAGE_STRATEGY_ID]));
+
+  const allocations: Record<string, StorageRuntimeAllocation> = {};
+  for (const scope of DEMO_STORAGE_SCOPES) {
+    const allocation = request?.allocations?.[scope];
+    const entries =
+      allocation && allocation.entries.length
+        ? allocation.entries
+        : [
+            {
+              strategy_id: scopes[scope] ?? strategies[0].id,
+              quota_gb: 0,
+            },
+          ];
+    allocations[scope] = {
+      mode: allocation?.mode === 'quota' ? 'quota' : 'single',
+      overflow: allocation?.overflow === 'stop' ? 'stop' : 'switch',
+      entries: entries.map((entry, index) => ({
+        strategy_id: entry.strategy_id,
+        quota_gb: entry.quota_gb,
+        used_bytes: 0,
+        current: index === 0,
+      })),
+    };
+  }
+
+  const rowOf = (scope: string, strategy: (typeof strategies)[number]) => ({
+    scope,
+    driver: strategy.driver,
+    local_dir: strategy.local_dir,
+    s3_bucket: strategy.s3_bucket,
+    s3_region: strategy.s3_region,
+    s3_prefix: strategy.s3_prefix,
+  });
+  const strategyById = (id: string | undefined) =>
+    strategies.find((strategy) => strategy.id === id) ?? strategies[0];
+
+  return {
+    live: true,
+    source,
+    updated_at: source === 'saved' ? new Date().toISOString() : null,
+    max_content_chars: request?.max_content_chars ?? 1_000_000,
+    media_user_quota_bytes: request?.media_user_quota_bytes ?? 512 * 1024 * 1024,
+    media_user_article_bytes: request?.media_user_article_bytes ?? 0,
+    media_user_upload_bytes: request?.media_user_upload_bytes ?? 0,
+    global_strategy_id: request?.global_strategy_id ?? DEMO_STORAGE_STRATEGY_ID,
+    strategies,
+    scopes,
+    allocations,
+    effective: [
+      rowOf('global', strategyById(request?.global_strategy_id)),
+      ...DEMO_STORAGE_SCOPES.map((scope) =>
+        rowOf(scope, strategyById(scopes[scope])),
+      ),
+    ],
+  };
+}
+
 export class DemoBackend {
   readonly mode = 'demo' as const;
   readonly origin = 'demo://local';
@@ -492,6 +602,13 @@ export class DemoBackend {
   private emailTemplateOverrides = new Map<string, EmailTemplate>();
   /** 邮件发送日志（内存）；首次使用时生成一段演示历史。 */
   private emailLogs: EmailLog[] | null = null;
+  /**
+   * 运行期储存状态（内存）。
+   *
+   * 演示模式只在本页内存里模拟「保存后立即应用」；刷新页面就回到部署环境变量
+   * 的值，不伪装成真的切过存储，也不写任何文件。
+   */
+  private storageRuntime: StorageStatus | null = null;
 
   constructor() {
     const existing = loadState();
@@ -826,7 +943,12 @@ export class DemoBackend {
     });
   }
 
-  async register(input: { email: string; password: string; display_name: string }): Promise<Session> {
+  async register(input: {
+    email: string;
+    password: string;
+    display_name: string;
+    confirm_weak_password?: boolean;
+  }): Promise<Session> {
     await wait();
     if (this.state.site.registration_open === false) {
       this.fail(403, 'permission_denied', '本站暂未开放注册。', { reason: 'registration_closed' });
@@ -835,7 +957,7 @@ export class DemoBackend {
     if (this.state.users.some((u) => u.email.toLowerCase() === email)) {
       this.fail(409, 'conflict', '该邮箱已经注册。');
     }
-    const problem = passwordProblem(input.password);
+    const problem = passwordCreationProblem(input.password, !!input.confirm_weak_password);
     if (problem) this.fail(400, 'validation_failed', passwordProblemText(problem, (key) => key));
     const user: DemoUser = {
       id: `usr_${uuid().slice(0, 8)}`,
@@ -1122,9 +1244,13 @@ export class DemoBackend {
     };
   }
 
-  async resetPassword(input: { token: string; password: string }): Promise<void> {
+  async resetPassword(input: {
+    token: string;
+    password: string;
+    confirm_weak_password?: boolean;
+  }): Promise<void> {
     await wait(220);
-    const problem = passwordProblem(input.password);
+    const problem = passwordCreationProblem(input.password, !!input.confirm_weak_password);
     if (problem) this.fail(400, 'validation_failed', passwordProblemText(problem, (key) => key));
     const ticket = this.tickets[input.token];
     if (!ticket || ticket.expires_at < Date.now()) {
@@ -1189,7 +1315,7 @@ export class DemoBackend {
     if (user.password !== input.current_password) {
       this.fail(400, 'validation_failed', '当前密码不正确。');
     }
-    const problem = passwordProblem(input.new_password);
+    const problem = passwordCreationProblem(input.new_password, !!input.confirm_weak_password);
     if (problem) this.fail(400, 'validation_failed', passwordProblemText(problem, (text) => text));
     if (input.current_password === input.new_password) {
       this.fail(400, 'validation_failed', '新密码不能与当前密码相同。');
@@ -1644,7 +1770,7 @@ export class DemoBackend {
     }
     if (!input.display_name.trim()) this.fail(400, 'validation_failed', '请填写显示名称。');
     // 与真实服务端同一套密码策略，否则演示模式能建的账户，线上建不了。
-    const passwordIssue = passwordProblem(input.password);
+    const passwordIssue = passwordCreationProblem(input.password, !!input.confirm_weak_password);
     if (passwordIssue) {
       this.fail(400, 'validation_failed', passwordProblemText(passwordIssue, (key) => key));
     }
@@ -1911,9 +2037,11 @@ export class DemoBackend {
     if (!input.title.trim()) this.fail(400, 'validation_failed', '标题不能为空。');
     if (input.title.length > 200) this.fail(400, 'validation_failed', '标题不能超过 200 个字符。');
     if (!input.source_body.trim()) this.fail(400, 'validation_failed', '正文不能为空。');
-    if (input.source_body.length > 200_000) this.fail(400, 'validation_failed', '正文不能超过 200000 个字符。');
-    if (input.slug && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(input.slug)) {
-      this.fail(400, 'validation_failed', '路径只能使用小写字母、数字和连字符。');
+    if (Array.from(input.source_body).length > 1_000_000) {
+      this.fail(400, 'validation_failed', '正文不能超过 1000000 个字符。');
+    }
+    if (input.slug?.trim() && !isValidContentSlug(input.slug)) {
+      this.fail(400, 'validation_failed', '路径只能使用文字、数字和连字符。');
     }
     const now = new Date().toISOString();
     const content: Content & { source_body: string; author_id: string; author_name: string } = {
@@ -1921,7 +2049,7 @@ export class DemoBackend {
       kind,
       status: 'draft',
       title: input.title.trim(),
-      slug: input.slug || slugify(input.title) || `draft-${uuid().slice(0, 6)}`,
+      slug: input.slug?.trim() || contentSlugFromTitle(input.title) || `draft-${uuid().slice(0, 6)}`,
       summary: input.summary?.slice(0, 500),
       source_format: input.source_format ?? 'markdown',
       source_body: input.source_body,
@@ -1977,7 +2105,8 @@ export class DemoBackend {
     // 首次修订前先把旧状态补。v1，之后每次保存都追加一个版本。
     this.ensureRevisions(content);
     content.title = input.title.trim();
-    if (input.slug) content.slug = input.slug;
+    // 与服务端 UpdateDraft 一致：地址留空时按文章名重新生成，而不是保留旧地址。
+    content.slug = input.slug?.trim() || contentSlugFromTitle(content.title);
     content.summary = input.summary?.slice(0, 500);
     content.source_format = input.source_format ?? content.source_format;
     content.source_body = input.source_body;
@@ -3246,7 +3375,36 @@ export class DemoBackend {
       mail: { configured: false },
       restart_required: false,
       captured_at: new Date().toISOString(),
+      storage_live: true,
+      storage_source: 'env',
+      storage_updated_at: null,
     };
+  }
+
+  /**
+   * 运行期储存状态（内存）。
+   *
+   * 默认是「部署环境变量」的一套本地策略；调用 `applyStorage` 之后变成
+   * 「后台设置」。刷新页面就回到默认值——演示模式不写文件，也不真的换存储。
+   */
+  async storageStatus(): Promise<StorageStatus> {
+    await wait(60);
+    this.requireRole('site_admin');
+    return this.storageRuntime ?? demoStorageStatus('env');
+  }
+
+  /**
+   * 立即应用储存设置（内存）。
+   *
+   * 只更新本页内存里的状态：演示模式没有服务端写入器，配额与多策略切换不会真的
+   * 执行；`used_bytes` 固定为 0，避免伪造服务端计量。
+   */
+  async applyStorage(request: StorageApplyRequest): Promise<StorageStatus> {
+    await wait(120);
+    this.requireRole('platform_admin');
+    const status = demoStorageStatus('saved', request);
+    this.storageRuntime = status;
+    return status;
   }
 
   /* ------------------------------------------------------------------ *
@@ -3592,7 +3750,7 @@ export class DemoBackend {
     return this.cleanPath(value);
   }
 
-  /* ---------- K. 日志查看器与队列监控 ---------- */
+  /* ---------- K. 请求日志查看器 ---------- */
 
   async systemLogs(
     query: { limit?: number; status?: number; path?: string; method?: string } = {},
@@ -3608,48 +3766,6 @@ export class DemoBackend {
       .filter((entry) => !method || entry.method.toUpperCase() === method)
       .filter((entry) => !path || entry.path.includes(path))
       .slice(0, limit);
-  }
-
-  async systemQueue(): Promise<QueueStatus> {
-    await wait(80);
-    this.requireRole('site_admin');
-    const now = Date.now();
-    return {
-      outbox: { pending: 2, failed: 1, oldest_age_seconds: 95 },
-      recent: [
-        {
-          event_id: 'evt_demo_1',
-          event_type: 'content.published',
-          status: 'published',
-          attempts: 1,
-          last_error: '',
-          occurred_at: new Date(now - 60_000).toISOString(),
-        },
-        {
-          event_id: 'evt_demo_2',
-          event_type: 'community.comment.created',
-          status: 'pending',
-          attempts: 0,
-          last_error: '',
-          occurred_at: new Date(now - 30_000).toISOString(),
-        },
-        {
-          event_id: 'evt_demo_3',
-          event_type: 'newsletter.sent',
-          status: 'failed',
-          attempts: 3,
-          last_error: 'smtp timeout',
-          occurred_at: new Date(now - 600_000).toISOString(),
-        },
-      ],
-      mail: { queued: 1, failed: 1 },
-    };
-  }
-
-  async retryQueue(eventIds: string[] = []): Promise<{ retried: number }> {
-    await wait(160);
-    this.requireRole('site_admin');
-    return { retried: eventIds.length || 3 };
   }
 
   /* ---------- L. 自动备份 ---------- */

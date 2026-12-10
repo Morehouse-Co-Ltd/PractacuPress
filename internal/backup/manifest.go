@@ -17,13 +17,13 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"runtime/debug"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/practacu/practacu-press/internal/content"
 	"github.com/practacu/practacu-press/internal/site"
-	"github.com/practacu/practacu-press/internal/version"
 )
 
 // Artifact formats. They share a version because they share the entry and
@@ -70,6 +70,11 @@ var (
 	ErrEncryptionKeyInvalid = errors.New("backup: encryption key is invalid")
 	// ErrDecryptionFailed means authentication failed: wrong key or tampered package.
 	ErrDecryptionFailed = errors.New("backup: package decryption failed")
+	// ErrRestoreUnsupported means this build or deployment cannot restore the
+	// package in place. Online restore is SQLite only and needs the live handle.
+	ErrRestoreUnsupported = errors.New("backup: online restore is not supported")
+	// ErrRestoreFailed means the restore started but did not complete cleanly.
+	ErrRestoreFailed = errors.New("backup: restore failed")
 )
 
 // Actor is the caller performing a backup or transfer operation.
@@ -187,14 +192,14 @@ type ExportManifest struct {
 	Warnings        []string       `json:"warnings,omitempty"`
 }
 
-// BuildVersion returns the product release version this binary was built with.
-//
-// It comes from internal/version, which starts at the repository's VERSION file
-// and is overridden by -ldflags in release packages. Reading debug.ReadBuildInfo
-// here used to yield "(devel)" for every package build, so backup manifests
-// disagreed with the version shown by the frontend.
+// BuildVersion returns the module version when the build provides one.
 func BuildVersion() string {
-	return version.Version
+	if info, ok := debug.ReadBuildInfo(); ok {
+		if version := strings.TrimSpace(info.Main.Version); version != "" && version != "(devel)" {
+			return version
+		}
+	}
+	return "dev"
 }
 
 // encodeJSON writes indented JSON. Manifests are meant to be readable by an
@@ -399,6 +404,8 @@ func cleanError(err error) string {
 		ErrEncryptionKeyRequired.Error() + ": ",
 		ErrEncryptionKeyInvalid.Error() + ": ",
 		ErrDecryptionFailed.Error() + ": ",
+		ErrRestoreUnsupported.Error() + ": ",
+		ErrRestoreFailed.Error() + ": ",
 	} {
 		text = strings.TrimPrefix(text, prefix)
 	}

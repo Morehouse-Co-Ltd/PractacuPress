@@ -20,6 +20,8 @@ import { AuthProvider } from './lib/session';
 import { RealtimeProvider } from './lib/realtime';
 import { ToastProvider } from './lib/toast';
 import { StepUpProvider } from './components/StepUpModal';
+import { ThemeLibraryProvider } from './lib/themeLibrary';
+import { ThemeAdminPage } from './pages/admin/ThemeAdminPage';
 import { siteKindOf } from './lib/site';
 import {
   createRevisionStore,
@@ -44,7 +46,7 @@ import { RequireAuth } from './components/Guards';
 import { HomePage } from './pages/site/Home';
 import { ArchivePage } from './pages/site/Archive';
 import { CategoriesPage, CategoryPage, TagsPage, TagPage } from './pages/site/Taxonomy';
-import { ContentDetailPage } from './pages/site/ContentDetail';
+import { PublicPathRoute } from './pages/site/PublicPathRoute';
 import { SearchPage } from './pages/site/SearchPage';
 import { ProfilePage } from './pages/site/Profile';
 import { MePage } from './pages/site/Me';
@@ -81,8 +83,6 @@ import { MediaPage } from './pages/admin/Media';
 import { ActivityPage } from './pages/admin/Activity';
 import { DocsPage } from './pages/admin/Docs';
 import { RedirectsPage } from './pages/admin/Redirects';
-import { InsightsPage } from './pages/admin/Insights';
-import { ObservabilityPage } from './pages/admin/Observability';
 import { NewsletterPage } from './pages/admin/Newsletter';
 import { PagesPage } from './pages/admin/Pages';
 import { PageEditorPage } from './pages/admin/PageEditor';
@@ -90,7 +90,6 @@ import { ThemesPage } from './pages/admin/Themes';
 import { ChooseThemePage } from './pages/admin/ChooseTheme';
 import { ExtensionsPage } from './pages/admin/Extensions';
 import { SeoPage } from './pages/admin/Seo';
-import { CustomPage } from './pages/site/CustomPage';
 import { PageLoading } from './components/ui';
 import { ExtensionBoot } from './components/ExtensionBoot';
 import { AdminExtensionPage } from './components/AdminExtensionPage';
@@ -549,6 +548,7 @@ export default function App() {
         <AuthProvider config={config} backend={backend} onConfigChange={applyConfig}>
           {/* 高威胁操作二次验证：Provider 放在会话之内，弹窗按需覆盖当前页面。 */}
           <StepUpProvider>
+          <ThemeLibraryProvider>
           <RealtimeProvider>
           <SiteSettingsLayer>
           <CustomizationLayer>
@@ -573,8 +573,8 @@ export default function App() {
                 <Route path="category/:slug" element={<CategoryPage />} />
                 <Route path="tags" element={<TagsPage />} />
                 <Route path="tag/:slug" element={<TagPage />} />
-                <Route path="a/:id" element={<ContentDetailPage kind="article" />} />
-                <Route path="p/:id" element={<ContentDetailPage kind="post" />} />
+                <Route path="a/:id" element={<PublicPathRoute />} />
+                <Route path="p/:id" element={<PublicPathRoute />} />
                 <Route path="search" element={<SearchPage />} />
                 <Route path="u/:id" element={<ProfilePage />} />
                 <Route
@@ -631,8 +631,8 @@ export default function App() {
                     </RequireAuth>
                   }
                 />
-                <Route path=":slug" element={<CustomPage />} />
-                <Route path="*" element={<NotFoundPage />} />
+                <Route path=":slug" element={<PublicPathRoute />} />
+                <Route path="*" element={<PublicPathRoute />} />
               </Route>
 
               {/* 写作台：普通成员写稿的独立页面，不带任何后台导航。 */}
@@ -680,6 +680,8 @@ export default function App() {
                 <Route path="pages/:id" element={<PageEditorPage />} />
                 <Route path="themes" element={<ThemesPage />} />
                 <Route path="themes/choose" element={<ChooseThemePage />} />
+                {/* 主题包注册的后台页：同源 iframe，数据走现有 API 鉴权。 */}
+                <Route path="theme-pages/:themeId/:pageId" element={<ThemeAdminPage />} />
                 {/* 外观并入「主题设置」，旧入口重定向到对应分区。 */}
                 <Route path="appearance" element={<Navigate to="/admin/themes?tab=appearance" replace />} />
                 <Route path="seo" element={<SeoPage />} />
@@ -713,13 +715,9 @@ export default function App() {
                 <Route path="loading" element={<LoadingPage />} />
                 <Route path="activity" element={<ActivityPage />} />
                 <Route path="docs" element={<DocsPage />} />
-                {/*
-                  Beta 1.2 第二批：永久链接规则、访问洞察（来源/留存/设备）与运行观察
-                  （请求日志、队列、自动备份）。三者都是站点管理员可见的运维面。
-                */}
+                {/* Beta 1.2 第二批：永久链接规则；访问洞察已并入仪表盘“访问记录”的弹窗。 */}
                 <Route path="redirects" element={<RedirectsPage />} />
-                <Route path="insights" element={<InsightsPage />} />
-                <Route path="observability" element={<ObservabilityPage />} />
+                <Route path="insights" element={<Navigate to="/admin?insights=1" replace />} />
                 {/* 邮件订阅：名单、模板、投递日志与群发。 */}
                 <Route path="newsletter" element={<NewsletterPage />} />
                 <Route path="*" element={<NotFoundPage />} />
@@ -732,6 +730,7 @@ export default function App() {
           </CustomizationLayer>
           </SiteSettingsLayer>
           </RealtimeProvider>
+          </ThemeLibraryProvider>
           </StepUpProvider>
         </AuthProvider>
       </BackendProvider>

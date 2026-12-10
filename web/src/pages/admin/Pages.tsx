@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import type { SitePage } from '../../types';
 import { useCustomization } from '../../lib/customize';
 import { PAGE_TEMPLATES } from '../../lib/templates';
+import { useThemeLibrary } from '../../lib/themeLibrary';
 import { useTitle } from '../../lib/hooks';
 import { formatDateTime } from '../../lib/format';
 import { useToast } from '../../lib/toast';
@@ -19,6 +20,9 @@ export function PagesPage() {
   const toast = useToast();
   const [pendingDelete, setPendingDelete] = useState<SitePage | null>(null);
   const [templateOpen, setTemplateOpen] = useState(false);
+  const { installed } = useThemeLibrary();
+  const activeTheme = installed.find((item) => item.id === customization.active_theme);
+  const themeTemplates = activeTheme?.capabilities.page_templates ?? [];
 
   const pages = [...customization.pages].sort((a, b) => b.updated_at.localeCompare(a.updated_at));
 
@@ -200,6 +204,23 @@ export function PagesPage() {
         }
       >
         <div className="page-template-grid">
+          {themeTemplates.map((template) => (
+            <button
+              key={`theme-${template}`}
+              type="button"
+              className="page-template-card"
+              onClick={() => {
+                setTemplateOpen(false);
+                navigate(`/admin/pages/new?template=theme:${template}`);
+              }}
+            >
+              <strong>{template}</strong>
+              <p>{t('来自当前主题的页面模板；内容由主题 HTML 提供，可在页面编排里修改。')}</p>
+              <span className="page-template-go">
+                {t('使用主题模板')} <Icon name="arrow-right" size={13} />
+              </span>
+            </button>
+          ))}
           {PAGE_TEMPLATES.map((template) => (
             <button
               key={template.id}

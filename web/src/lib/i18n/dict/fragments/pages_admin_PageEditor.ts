@@ -78,6 +78,9 @@ const fragment: Dictionary = {
   '已发布的页面会出现在页头，最多显示 3 个。':
     'Published pages appear in the header, up to 3 of them.',
   '上次更新：{time}': 'Last updated: {time}',
+  '已套用主题模板「{name}」': 'Theme template “{name}” applied',
+  '这一页由主题的 HTML 模板渲染；保存后到页面编排里修改文字、图片与组件。':
+    'This page is rendered by the theme HTML template; after saving, edit its text, images and components in the page builder.',
 };
 
 export default fragment;

@@ -1,11 +1,11 @@
 # Practacu Press 前端
 
 React 19 + Vite + TypeScript 单页应用，严格按
-[`internal/packages/contracts/openapi/openapi.yaml`](../internal/packages/contracts/openapi/openapi.yaml)
-和设计文档第 7、11 章实现。版本号统一来自仓库根目录的 `VERSION`。包含**站点前台**、**管理后台**和**首次打开安装引导**。
+[`internal/packages/contracts/openapi/openapi.yaml`](../internal/packages/contracts/openapi/openapi.yaml)（v0.1.0）
+和设计文档第 7、11 章实现。包含**站点前台**、**管理后台**和**首次打开安装引导**。
 
-内置 **2 套大主题**（原版：纸白浅色单栏 / 夜航：冷石墨深色双栏）与 **7 套配色预设**
-（纸白、暖砂、雾蓝、灰绿、陶土、夜航、白昼），以及
+内置 **3 套大主题**（原版：纸白单栏 / 白昼：白底日报 / 夜航：暖黑暗色双栏）与 **8 套配色预设**
+（纸白、暖砂、雾蓝、灰绿、陶土、白昼、夜航、夜航·浅色），以及
 **无代码页面编排**（区块组件库 + 首页 / 页面编排 + 思维链逻辑 + 页面模板），全部零新增依赖。
 
 > 设计稿原计划由外部团队实现前端；此目录是按该契约落地的前端，仅依赖公开 REST 接口。
@@ -51,13 +51,13 @@ npm run dev -- --port 5173  # 80 被占用时换一个端口
 ### Windows 便携包（一键打包）
 
 ```powershell
-# 在仓库根目录双击 scripts\打包.bat，或者：
+# 在仓库根目录运行：
 powershell -ExecutionPolicy Bypass -File scripts\package.ps1
 ```
 
-脚本会自动构建前端、把它同步进 API 的 `internal/web/dist`，编译 Go API，
-然后在临时端口启动产物做自检（首页与 SPA、`/api/healthz`、注册、文章创建与 Go 内置清洗、发布），
-最后生成 `release/PractacuPress-Windows-x64.zip` 并同步 `release/PractacuPress`。
+脚本会自动构建前端、把它同步进 API 的 `internal/web/dist`，编译 Go API，生成 zip，
+再解压刚生成的 zip 并在临时端口启动解压产物做自检（首页与 SPA、`/api/healthz`、注册、
+文章创建与 Go 内置清洗、发布），通过后同步 `release/PractacuPress`。
 
 解压后双击 `启动.cmd`（或运行 `PractacuPress.exe`），浏览器打开
 `http://127.0.0.1:8080`。单个 API 同时提供前台、后台、安装引导与 `/api`，
@@ -172,7 +172,7 @@ powershell -ExecutionPolicy Bypass -File scripts\package.ps1
 - 开关与参数写入本地安装配置的 `auth` 字段；填入完整必填项后，`/login` 才会显示对应入口。
 - 密钥输入框只用于生成 `.env` 片段，**不会写入 localStorage**；页面会明确提示这一点。
 - 演示模式下可以走完整流程：手机验证码固定为 `246810`，OAuth 点击「模拟授权并继续」会以站点管理员身份进入。
-- 当前契约没有短信或 OAuth 端点。连接真实后端时，需要服务端实现页面上列出的端点；
+- 契约 v0.1.0 没有短信或 OAuth 端点。连接真实后端时，需要服务端实现页面上列出的端点；
   在此之前，真实模式只会显示端点说明与配置复制，不会伪造登录成功。
 
 ### 外观、页面与扩展（本地 CMS 层）
@@ -206,9 +206,14 @@ powershell -ExecutionPolicy Bypass -File scripts\package.ps1
   （首屏 / 品牌 / 公告 / 自定义 CSS），页脚整块搬到「主题设置 → 导航与页脚」。加载动画既可
   使用全屏遮罩预设，也可切换成页面原位骨架（SKELETON / SHIMMER / 两者叠加）：骨架直接落在
   内容最终出现的位置，不盖全屏遮罩。
-- 「创建主题」可以从零建一套自定义主题：选单栏 / 卡片 / 双栏、配色起点与要绑定的外观分区，
-  创建后直接进页面编排；自定义主题的外观分区（`SiteTheme.appearance`）随主题导出 / 导入，
-  取消勾选的分区会从「外观」页消失，数据仍然保留。
+- 「创建主题」创建的是真正的空白主题：只填名称与备注，不写配色、字体或单栏 / 双栏版式；
+  组件样式回落到内置「原版」主题，首页与文章页编排从空白开始，可直接进页面编排搭建。
+- 首页与文章页编排按主题分别保存（`customization.theme_layouts`）：切换主题时整套编排跟着
+  切换；内置 / 导入主题自带原始编排（`SiteTheme.layout`），用户没有改动时显示主题自己的首页，
+  改动后只覆盖这套主题。每张主题卡右上角的「恢复」可一键清掉覆盖、回到原始配色 / 版式与首页。
+  自定义页面、导航与页脚仍是站点级；旧设计文档没有按主题条目时沿用站点级编排，不需要迁移。
+- 自定义主题的外观分区（`SiteTheme.appearance`）随主题导出 / 导入，取消勾选的分区会从
+  「外观」页消失，数据仍然保留。
 - 夜航主题的「文章外观」可选**封面在上**（默认，与旧版一致）或**模糊背景**（封面铺满卡片并高斯模糊，
   标题与简介压在图上），只改展示、不改内容与排序，详见下文。
 - 自定义 CSS 只在站点前台挂载，不进入管理后台；不执行任何脚本。
@@ -421,7 +426,7 @@ powershell -ExecutionPolicy Bypass -File scripts\package.ps1
 | 路径 | 说明 | 最低角色 |
 | --- | --- | --- |
 | `/admin` | 仪表盘、统计、上线清单、审核队列、最近操作 | 有后台能力；纯作者会自动落到内容库 |
-| `/admin/ext/system` | 性能面板（内置扩展 `pp.performance` 注册的页面）：本软件与其他软件的 CPU / 内存 / 磁盘占用**圆环**、进程与数据目录拆分；4 秒轮询，服务端 `PP_SYSTEM_METRICS=off` 可整体关闭。旧路径 `/admin/system` 会重定向 | 平台管理员 |
+| `/admin/ext/system` | 性能面板（内置扩展 `pp.performance` 注册的页面）：本软件与其他软件的 CPU / 内存 / 磁盘占用**圆环**、进程与数据目录拆分，页头单个实时状态胶囊，站点累计运行时长（跨启停累加，记录在 `data/runtime/uptime.json`）；2 秒轮询，服务端 `PP_SYSTEM_METRICS=off` 可整体关闭。旧路径 `/admin/system` 会重定向 | 平台管理员 |
 | `/admin/ext/<path>` | 扩展注册的后台页面（导入扩展或内置扩展通过 `ctx.admin.registerPage` 注册；导航按 `overview` / `extensions` 分组） | 由扩展决定 |
 | `/admin/content` | 内容库、状态筛选、搜索、流程动作 | 写稿 / 审核 |
 | `/admin/content/new/:kind` | 新建文章 / 帖子：富文本 / HTML / Markdown 三种录入方式（HTML / Markdown 带右侧实时预览与互转），支持写作快捷键 | 写稿 |
@@ -438,10 +443,10 @@ powershell -ExecutionPolicy Bypass -File scripts\package.ps1
 | `/admin/settings` | 站点名称、主域名、站点形态切换、访客模式、发布模式、重跑引导 | 管理员 |
 | `/admin/update` | 站点更新：站点显示名称 / 当前版本、自动检查更新、更新通道与频率、更新服务端地址 / 端口（可留空） | 管理员 |
 | `/admin/access` | 访问限制 + 访问与域名：主域名、别名白名单、SSL 证书（Let's Encrypt / 手动）、CORS、可信代理，并生成 Nginx 与 `.env` 片段；无域名时生产环境只允许公网 IP 直连 | 管理员 |
-| `/admin/storage` | 存储策略：全局本地目录 / S3 兼容对象存储，并按文章媒体、站点图片、用户头像、用户数据/附件分别覆盖，生成 `STORAGE_*` 与 `STORAGE_<SCOPE>_*` 服务端 `.env` 片段；文章正文只读说明存数据库 | 管理员 |
+| `/admin/storage` | 储存与媒体：储存策略（全局本地目录 / S3 兼容对象存储；文章媒体、站点图片、用户头像、用户数据/附件各自选择策略，可单策略或多策略容量切换，每策略配额、写满切换/停止，上传超配额返回 507；保存后服务端立即热切换，不再需要部署片段或重启）；储存设置（正文长度上限、单个用户媒体总量 / 单次文章 / 单次上传上限、站点媒体额度，额度留空继承部署默认、0 表示无限）；`GET/PUT /system/storage`，密钥只写不回传；文章正文只读说明存数据库 | 管理员 |
 | `/admin/activity` | 服务端审计日志（`GET /sites/{id}/audit-logs`）：时间、动作、目标、操作人筛选与 CSV 导出 | 管理员 |
 | `/admin/platform`、`/admin/platform/new`、`/admin/platform/:siteId` | 平台站点：列出部署内站点、新建站点、验证域名并取得交接令牌进入目标站点 | 平台管理员 |
-| `/admin/docs` | 接口清单、契约规模（83 路径 / 100 操作）、已实现 / 仅演示 / 已知限制 | 可进入后台 |
+| `/admin/docs` | 接口清单、契约规模（159 路径 / 191 操作）、已实现 / 仅演示 / 已知限制 | 可进入后台 |
 
 角色不足时不会白屏：进入没有权限的后台页面会看到带页头的“需要…权限”页面。
 只有「创建内容」能力的成员也可以进入后台：页头用户菜单会增加「新建文章」，后台只显示
@@ -472,7 +477,7 @@ powershell -ExecutionPolicy Bypass -File scripts\package.ps1
 
 ## 契约对齐与仍有边界
 
-前端按 `internal/packages/contracts/openapi/openapi.yaml`（当前 155 条路径 / 186 个操作）实现。
+前端按 `internal/packages/contracts/openapi/openapi.yaml`（v0.1.0，当前 159 条路径 / 191 个操作）实现。
 下面按“已实现（不再是缺口）”“仅演示模式 / 前端本地策略”“已知限制”三档记录；判断以代码与契约为准，
 不把演示效果写成服务端能力。
 

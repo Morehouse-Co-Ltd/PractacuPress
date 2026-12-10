@@ -4,7 +4,11 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import type { BlockInstance, BuilderDevice, ScreenLayout } from '../../types';
 import { useCustomization } from '../../lib/customize';
 import { activeTheme } from '../../lib/themes';
-import { loadConfig, useBackend } from '../../lib/backend';
+import { useThemeLibrary } from '../../lib/themeLibrary';
+import { isHtmlTheme } from '../../lib/themeBuilderHtml';
+import { HtmlThemeBuilder } from '../../components/builder/HtmlThemeBuilder';
+import { useBackend } from '../../lib/backend';
+import { themeLayoutFor } from '../../lib/themeLayouts';
 import {
   createBlock,
   defaultHomeLayout,
@@ -57,7 +61,7 @@ import {
  */
 let migrationNoticeShown = false;
 
-export function ThemeBuilderPage() {
+function BlockThemeBuilder() {
   const t = useT();
   useTitle(t('页面编排'));
   const navigate = useNavigate();
@@ -98,7 +102,10 @@ export function ThemeBuilderPage() {
     signature: string;
   } | null>(null);
 
-  const currentTheme = activeTheme(customization.active_theme, customization.themes ?? []);
+  const { themes: themeLibrary } = useThemeLibrary();
+  const currentTheme =
+    themeLibrary.find((item) => item.id === customization.active_theme) ??
+    activeTheme(customization.active_theme, customization.themes ?? []);
   const themeLabel = currentTheme?.name ?? t('自定义主题');
   const targetPage = customization.pages.find((page) => page.id === target);
   const screenLayout: ScreenLayout =
@@ -268,12 +275,12 @@ export function ThemeBuilderPage() {
     if (selectedId && !findBlock(history.value, selectedId)) setSelectedId(null);
   }, [history.value, selectedId]);
 
-  // 首次打开时把当前首页编排落盘一次：预览 iframe 与结构树必须共用同一批区块 id，
-  // 选中高亮、双击定位才找得到目标（默认编排的 id 是运行时生成的）。
+  // 首次打开时把当前主题的首页编排落盘一次：预览 iframe 与结构树必须共用同一批
+  // 区块 id，选中高亮、双击定位才找得到目标（默认编排的 id 是运行时生成的）。
+  // 编排按主题保存：只有当前主题还没有自己的首页编排时才写入，空白主题的显式
+  // `{ blocks: [] }` 也算“已有自己的编排”，不会被默认组件填满。
   useEffect(() => {
-    const storedHome = loadConfig()?.customization?.home;
-    const hasStoredHome = !!storedHome && Array.isArray(storedHome.blocks) && storedHome.blocks.length > 0;
-    if (hasStoredHome) return;
+    if (themeLayoutFor(customization)?.home) return;
     update({ home: customization.home });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -656,4 +663,19 @@ export function ThemeBuilderPage() {
   );
 
   return typeof document === 'undefined' ? null : createPortal(page, document.body);
+}
+
+/**
+ * 页面编排入口：HTML 主题走组件识别编辑器，其余主题沿用块编排台。
+ *
+ * 两个分支是独立组件，钩子顺序不会因为切换主题而改变。
+ */
+export function ThemeBuilderPage() {
+  const { installedById } = useThemeLibrary();
+  const { customization } = useCustomization();
+  const active = installedById(customization.active_theme);
+  if (active && isHtmlTheme(active)) {
+    return <HtmlThemeBuilder theme={active} />;
+  }
+  return <BlockThemeBuilder />;
 }
