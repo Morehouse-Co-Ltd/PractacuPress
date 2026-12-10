@@ -7,6 +7,7 @@ import type {
   WebConfig,
 } from '../types';
 import { readAccess } from './access';
+import { readAdminUi } from './adminUi';
 import { readAuthSettings } from './authProviders';
 import { readDomains } from './domains';
 import { readLoading } from './loading';
@@ -49,6 +50,8 @@ export interface SiteConfigSaved {
 /** 站点配置文档的已知字段。未知字段由服务端忽略、由读入函数丢弃。 */
 export interface SiteConfigDocument {
   admin_path?: string;
+  /** 后台界面风格（经典 / 现代）。站点级，全站统一；访客的公开子集里没有它。 */
+  admin_ui?: string;
   access?: unknown;
   domains?: unknown;
   performance?: unknown;
@@ -64,6 +67,7 @@ export interface SiteConfigDocument {
  */
 export const SITE_CONFIG_PATCH_KEYS = [
   'admin_path',
+  'admin_ui',
   'access',
   'domains',
   'performance',
@@ -174,6 +178,9 @@ export function readSiteConfig(
       performance: raw.performance as PerformanceSettings | undefined,
     });
     patch.auth = readAuthSettings({ auth: raw.auth as AuthSettings | undefined });
+    // 界面风格只有管理员读得到：公开子集里没有这个字段，若无条件写进 patch，
+    // 每次访客态水合都会把它抹成缺省值，全站统一的风格就退回经典了。
+    patch.admin_ui = readAdminUi(raw.admin_ui);
   } else {
     // 公开子集是「部分字段」：先摊开本地完整对象，再用远端提供的字段覆盖。
     patch.domains = readDomains({
@@ -232,10 +239,11 @@ function mergeAuthSwitches(
  */
 export function buildSiteConfigDocument(config: Pick<
   WebConfig,
-  'admin_path' | 'access' | 'domains' | 'performance' | 'loading' | 'auth'
+  'admin_path' | 'admin_ui' | 'access' | 'domains' | 'performance' | 'loading' | 'auth'
 >): SiteConfigDocument {
   return {
     admin_path: adminPathOf(config),
+    admin_ui: readAdminUi(config.admin_ui),
     access: readAccess({ access: config.access }),
     domains: readDomains({ domains: config.domains }),
     performance: readPerformance({ performance: config.performance }),

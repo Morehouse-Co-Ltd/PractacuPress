@@ -15,6 +15,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const state = vi.hoisted(() => ({
   role: 'platform_admin' as string,
   permission: true,
+  adminUi: 'classic' as string,
 }));
 
 /** 稳定的后端桩：每个组件渲染都返回同一个对象，避免 useMediaSrc 的 effect 依赖抖动。 */
@@ -33,7 +34,7 @@ vi.mock('../lib/session', () => ({
     },
     site: { name: 'Practacu', domain: 'press.local' },
     logout: async () => undefined,
-    config: { mode: 'demo' },
+    config: { mode: 'demo', admin_ui: state.adminUi },
   }),
 }));
 
@@ -72,6 +73,7 @@ afterEach(async () => {
   adminPageRegistry.clearPlugin(TEST_PLUGIN);
   state.role = 'platform_admin';
   state.permission = true;
+  state.adminUi = 'classic';
 });
 
 async function renderAt(path: string): Promise<void> {
@@ -126,8 +128,16 @@ describe('AdminShell 的扩展导航', () => {
     expect(container.textContent).not.toContain('press.local');
   });
 
-  it('「站点更新」排在「登录设置」之后', async () => {
+  it('把站点级的后台界面风格落到 html[data-admin-ui]', async () => {
+    state.adminUi = 'modern';
     await renderAt('/admin');
+
+    expect(document.documentElement.dataset.adminUi).toBe('modern');
+    // 明暗仍是独立属性：风格不该顺带改掉它。
+    expect(document.documentElement.dataset.adminTheme).toBe('light');
+  });
+
+  it('「站点更新」排在「登录设置」之后', async () => {    await renderAt('/admin');
 
     const hrefs = navHrefs();
     const loginIndex = hrefs.indexOf('/admin/login-settings');

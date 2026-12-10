@@ -9,6 +9,7 @@ const fragment: Dictionary = {
   查看页面: 'View page',
   查看已渲染页面: 'View the rendered page',
   未保存: 'Not saved',
+  待发布: 'Pending publication',
   已保存: 'Saved',
   正在载入稿件: 'Loading the draft',
   无法打开这份稿件: 'This draft cannot be opened',
@@ -68,7 +69,6 @@ const fragment: Dictionary = {
   '会即时转成排版；空段落输入': 'turn into formatted text right away; in an empty paragraph, type',
   '可打开插入指令。保存与导出使用 Markdown，公开页面仍以服务端清洗后的 rendered_html 为准。':
     ' to open the insert menu. Saving and exporting use Markdown, and public pages still use the server-sanitized rendered_html.',
-  稿件信息: 'Draft info',
   创建: 'Created',
   安全策略: 'Security policy',
   '路径（slug）': 'Path (slug)',
@@ -171,6 +171,7 @@ const fragment: Dictionary = {
     'Restoring the local draft replaces the editor content; the server version is not changed until you save.',
 
   // ---- 发布与访问 ----
+  稿件信息: 'Draft info',
   发布与访问: 'Publishing and access',
   '预约发布时间、访问权限与单篇评论策略。':
     'Schedule publication, choose who may read the item, and set its comment policy.',
@@ -243,6 +244,7 @@ const fragment: Dictionary = {
   设置封面: 'Set cover',
   '封面随内容保存：列表、首页卡片、订阅源与分享卡都会使用它；也可以在这里隐藏封面。':
     'The cover is saved with the content and used by the list, home page cards, feeds, and share cards; it can also be hidden here.',
+  封面与分类: 'Cover and category',
   分类与标签: 'Category and tags',
   '分类用于归档，标签用于跨分类关联主题；最多 12 个标签。':
     'Categories archive content; tags connect topics across categories. Up to 12 tags.',

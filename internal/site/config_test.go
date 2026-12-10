@@ -14,6 +14,7 @@ import (
 func siteConfigDocumentForTest() []byte {
 	return []byte(`{
 		"admin_path": "/manage",
+		"admin_ui": "modern",
 		"access": {
 			"enabled": true,
 			"page_switch": {"enabled": true, "limit": 40, "window_seconds": 60, "block_seconds": 30},
@@ -222,6 +223,32 @@ func TestPublicSiteConfigKeepsVisitorFieldsAndDropsAdminFields(t *testing.T) {
 	require.NotContains(t, string(public), "client-123")
 	require.NotContains(t, string(public), "/etc/ssl")
 	require.NotContains(t, string(public), "10.0.0.0/8")
+	// The dashboard skin is administrator-only: a visitor never renders the dashboard.
+	require.NotContains(t, string(public), "admin_ui")
+}
+
+// TestValidateAdminUISkin keeps a typo in the stored document from selecting neither
+// skin, which would leave the dashboard with the classic tokens and no way to tell why.
+func TestValidateAdminUISkin(t *testing.T) {
+	for _, skin := range []string{"", AdminUIClassic, AdminUIModern} {
+		document := []byte(`{"admin_ui":"` + skin + `"}`)
+		require.NoError(t, validateSiteConfigDocument(document), skin)
+	}
+	for _, skin := range []string{"Modern", "modern-ui", "neo"} {
+		document := []byte(`{"admin_ui":"` + skin + `"}`)
+		require.ErrorIs(t, validateSiteConfigDocument(document), ErrInvalidInput, skin)
+	}
+}
+
+// TestSanitizeSiteConfigKeepsAdminUI is the read side the settings card depends on: the
+// administrator projection must pass the skin through untouched.
+func TestSanitizeSiteConfigKeepsAdminUI(t *testing.T) {
+	masked, err := SanitizeSiteConfigForAdmin([]byte(`{"admin_ui":"modern","step_up":{"enabled":true}}`))
+	require.NoError(t, err)
+
+	var decoded map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(masked, &decoded))
+	require.JSONEq(t, `"modern"`, string(decoded["admin_ui"]))
 }
 
 func TestPublicSiteConfigOnAnEmptyDocument(t *testing.T) {

@@ -22,6 +22,7 @@ function makeConfig(overrides: Partial<WebConfig> = {}): WebConfig {
 
 const ADMIN_DOCUMENT = {
   admin_path: '/manage',
+  admin_ui: 'modern',
   access: {
     enabled: true,
     page_switch: { enabled: true, limit: 40, window_seconds: 60, block_seconds: 30 },
@@ -74,6 +75,7 @@ describe('readSiteConfig', () => {
     expect(patch.auth!.google.client_id).toBe('client-123');
     expect(patch.auth!.google.enabled).toBe(true);
     expect(patch.loading!.preset).toBe('dots');
+    expect(patch.admin_ui).toBe('modern');
   });
 
   it('公开子集只改浏览器会执行的字段，部署参数沿用本地值', () => {
@@ -162,8 +164,32 @@ describe('buildSiteConfigDocument', () => {
   });
 });
 
-describe('adminPathOf / adminPathError', () => {
-  it('未配置或非法值回退 /admin', () => {
+describe('admin_ui', () => {
+  it('管理员范围把界面风格读进配置', () => {
+    expect(readSiteConfig({ admin_ui: 'modern' }, 'admin', makeConfig()).admin_ui).toBe('modern');
+  });
+
+  it('公开子集没有这个字段：访客态水合不能把全站风格抹成缺省', () => {
+    const patch = readSiteConfig(
+      { admin_path: '/admin' },
+      'public',
+      makeConfig({ admin_ui: 'modern' }),
+    );
+    expect('admin_ui' in patch).toBe(false);
+  });
+
+  it('无法识别的值退回经典', () => {
+    expect(readSiteConfig({ admin_ui: 'neo' }, 'admin', null).admin_ui).toBe('classic');
+    expect(readSiteConfig({}, 'admin', null).admin_ui).toBe('classic');
+  });
+
+  it('总是写进完整文档，缺省写 classic', () => {
+    expect(buildSiteConfigDocument(makeConfig()).admin_ui).toBe('classic');
+    expect(buildSiteConfigDocument(makeConfig({ admin_ui: 'modern' })).admin_ui).toBe('modern');
+  });
+});
+
+describe('adminPathOf / adminPathError', () => {  it('未配置或非法值回退 /admin', () => {
     expect(adminPathOf({})).toBe('/admin');
     expect(adminPathOf({ admin_path: '' })).toBe('/admin');
     expect(adminPathOf({ admin_path: '/' })).toBe('/admin');

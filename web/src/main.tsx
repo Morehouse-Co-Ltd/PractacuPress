@@ -17,6 +17,11 @@ import './styles/daylightTheme.css';
 import './styles/siteRefresh.css';
 import './styles/writeDesk.css';
 import './styles/contemplationTheme.css';
+// 后台「现代」界面放在最后：它是对同一批后台组件的最后一层覆盖，
+// 站点使用沉思主题时也能压过该主题为后台准备的扁平规则（同优先级、后写生效）。
+import './styles/adminModern.css';
+// 管理后台下拉选择框的展开面板（Chromium 的 customizable select）。
+import './styles/adminSelect.css';
 
 const container = document.getElementById('root');
 if (!container) throw new Error('缺少 #root 挂载点');
