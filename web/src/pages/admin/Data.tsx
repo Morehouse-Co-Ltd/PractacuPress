@@ -842,6 +842,7 @@ export function DataPage() {
         ]}
       />
 
+      <div className="data-card-stack">
       {tab === 'transfer' ? (
         <div className="dio-transfer">
           <div className="dio-group">
@@ -1628,6 +1629,7 @@ export function DataPage() {
       </Modal>
         </>
       ) : null}
+      </div>
     </RoleGate>
   );
 }

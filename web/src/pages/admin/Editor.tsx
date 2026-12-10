@@ -62,6 +62,7 @@ import { Icon } from '../../components/Icon';
 import { RoleGate } from '../../components/Guards';
 import { RichTextEditor } from '../../components/RichTextEditor';
 import { ResponsiveHtml } from '../../components/ResponsiveHtml';
+import { SourceCodeEditor } from '../../components/SourceCodeEditor';
 import { ArticleCoverPanel } from '../../components/ArticleCoverPanel';
 import { Cover } from '../../components/Cover';
 import { useCustomization } from '../../lib/customize';
@@ -79,7 +80,6 @@ import {
   tipBlock,
   warningBlock,
 } from '../../lib/richBlocks';
-import { SourceCodeEditor } from '../../components/SourceCodeEditor';
 import { useTaxonomy } from '../../lib/useTaxonomy';
 import { useToast } from '../../lib/toast';
 
@@ -245,15 +245,6 @@ function sourceSnippet(mode: SourceMode, kind: SourceSnippetKind): string {
   return `\n\n${body}\n\n`;
 }
 
-export function EditorPage() {
-  const t = useT();
-  return (
-    <RoleGate capability="write_content" need={t('写稿')}>
-      <EditorWorkspace />
-    </RoleGate>
-  );
-}
-
 /**
  * 源码框上方的快捷插入栏。
  *
@@ -304,6 +295,15 @@ function SourceQuickBar({
         </button>
       ))}
     </div>
+  );
+}
+
+export function EditorPage() {
+  const t = useT();
+  return (
+    <RoleGate capability="write_content" need={t('写稿')}>
+      <EditorWorkspace />
+    </RoleGate>
   );
 }
 
@@ -730,7 +730,9 @@ function EditorWorkspace() {
   const canPublishDirectly = reviewer || site?.publish_mode === 'open';
   const category = taxonomy.categories.find((term) => term.id === form.category_id);
   // 源码模式显示源码本身的长度；字数按渲染后的正文统计，和富文本模式保持同一口径。
-  const sourceLength = countUnicodeCharacters(editorMode === 'html' ? htmlDraft : form.source_body);
+  const sourceLength = countUnicodeCharacters(
+    editorMode === 'html' ? htmlDraft : form.source_body,
+  );
   const effectiveWordCount = editorMode === 'rich' ? wordCount : htmlToText(livePreview).length;
 
   const toggleTag = (name: string) => {
@@ -858,7 +860,6 @@ function EditorWorkspace() {
     const message = validate();
     if (message) {
       setError(message);
-      toast.push('error', t('保存失败'), message);
       return null;
     }
     setError('');
@@ -1210,24 +1211,21 @@ function EditorWorkspace() {
     <>
       <div className="admin-page-head">
         <div>
-          <div className="row gap-8 mb-8">
+          <div className="row gap-8">
             <Link to={backTo} className="back-link" style={{ margin: 0 }}>
               <Icon name="arrow-left" size={13} /> {backLabel}
             </Link>
             <Badge tone="muted">{KIND_LABEL[kind]}</Badge>
-            {item ? <StatusBadge status={item.status} /> : <Badge tone="muted">{t('未保存')}</Badge>}
+            {item ? <StatusBadge status={item.status} /> : <Badge tone="muted">{t('待发布')}</Badge>}
           </div>
-          <h1>{isNew ? t('新建{kind}', { kind: KIND_LABEL[kind] }) : editable ? t('编辑稿件') : t('查看稿件')}</h1>
-          <p>
-            {isNew
-              ? t('保存后会生成一份内容；右上角可以直接保存草稿或发布，正文会交给服务端清洗。')
-              : item
-                ? t('{author} · 更新于 {date}', {
-                    author: item.author_name ?? t('作者'),
-                    date: formatDateTime(item.updated_at),
-                  })
-                : ''}
-          </p>
+          {!isNew && item ? (
+            <p>
+              {t('{author} · 更新于 {date}', {
+                author: item.author_name ?? t('作者'),
+                date: formatDateTime(item.updated_at),
+              })}
+            </p>
+          ) : null}
         </div>
         <div className="admin-page-actions">
           {item ? (
@@ -1344,7 +1342,119 @@ function EditorWorkspace() {
 
       <div className="editor-grid">
           <div className="editor-main">
-            {/* 发布与访问：标题上方的折叠栏，默认收起。 */}
+            <input
+              className="editor-title-input"
+              value={form.title}
+              onChange={(e) => update({ title: e.target.value })}
+              placeholder={t('{kind}标题', { kind: KIND_LABEL[kind] })}
+              maxLength={200}
+              disabled={!editable}
+              aria-label={t('标题')}
+            />
+
+            <Field
+              label={t('摘要')}
+              htmlFor="editor-summary"
+              aside={`${form.summary.length}/500`}
+              hint={t('出现在列表、搜索结果与分享卡片里。留空也可以。')}
+            >
+              <Textarea
+                id="editor-summary"
+                value={form.summary}
+                onChange={(e) => update({ summary: e.target.value })}
+                maxLength={500}
+                style={{ minHeight: 70 }}
+                disabled={!editable}
+                placeholder={t('用一两句话说明这篇稿子。')}
+              />
+            </Field>
+
+            <div className="editor-controls">
+              <div className="editor-mode">
+                <span>{t('{count} 字符', { count: sourceLength.toLocaleString() })}</span>
+                {form.source_body ? (
+                  <span>{t('· 约 {count} 字', { count: effectiveWordCount.toLocaleString() })}</span>
+                ) : null}
+                {autosaveLabel ? (
+                  <span className="tiny faint" role="status" aria-live="polite">
+                    {autosaveLabel}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+
+            {editorMode === 'rich' ? (
+              <>
+                <RichTextEditor
+                  initialHtml={surface.html}
+                  revision={surface.revision}
+                  disabled={!editable}
+                  onChange={(markdown, stats) => {
+                    update({ source_format: 'markdown', source_body: markdown });
+                    setWordCount(stats.text);
+                  }}
+                />
+                <p className="field-hint">
+                  {t('正文以所见即所得方式编辑：在段首输入')} <code># </code>
+                  <code>- </code>
+                  <code>1. </code>
+                  <code>&gt; </code>
+                  {t('或行内')} <code>**{t('粗体')}**</code>
+                  {t('、')}
+                  <code>[{t('文字')}](https://…)</code> {t('会即时转成排版；空段落输入')} <code>/</code>
+                  {t('可打开插入指令。保存与导出使用 Markdown，公开页面仍以服务端清洗后的 rendered_html 为准。')}
+                </p>
+              </>
+            ) : (
+              <>
+                <div className="editor-source-split">
+                  <div className="editor-source-pane">
+                    <div className="editor-source-head">
+                      <strong>{editorMode === 'html' ? 'HTML' : 'Markdown'}</strong>
+                      <span className="tiny faint">{t('左侧编辑源码')}</span>
+                    </div>
+                    <SourceQuickBar
+                      mode={editorMode === 'html' ? 'html' : 'markdown'}
+                      disabled={!editable}
+                      onInsert={insertSourceSnippet}
+                    />
+                    <SourceCodeEditor
+                      value={editorMode === 'html' ? htmlDraft : form.source_body}
+                      onChange={(event) =>
+                        editorMode === 'html'
+                          ? changeHtmlSource(event.target.value)
+                          : changeMarkdownSource(event.target.value)
+                      }
+                      onKeyDown={handleSourceKeyDown}
+                      inputRef={editorMode === 'html' ? htmlSourceRef : markdownSourceRef}
+                      disabled={!editable}
+                      ariaLabel={editorMode === 'html' ? 'HTML' : 'Markdown'}
+                      placeholder={
+                        editorMode === 'html'
+                          ? t('在这里写 HTML；右侧会实时预览。')
+                          : t('在这里写 Markdown；右侧会实时预览。')
+                      }
+                    />
+                  </div>
+                  <div className="editor-preview-pane">
+                    <div className="editor-source-head">
+                      <strong>{t('实时预览')}</strong>
+                      <span className="tiny faint">{t('与服务端同一套清洗规则')}</span>
+                    </div>
+                    <ResponsiveHtml
+                      className="article-body editor-preview-body"
+                      // HTML / Markdown 已经过 sanitizeHtml：脚本、事件属性与危险 URL 都会被剥掉。
+                      html={livePreview}
+                    />
+                  </div>
+                </div>
+                <p className="field-hint">
+                  {t('HTML 与 Markdown 会互相转换：在这里改完切到另一种格式，内容会同步过去；保存时统一写成 Markdown。')}
+                </p>
+              </>
+            )}
+
+            {/* 发布与访问：正文下方的折叠栏，默认收起。 */}
             <details className="editor-publish-fold">
               <summary className="editor-publish-summary">
                 <span className="editor-publish-summary-main">
@@ -1585,235 +1695,6 @@ function EditorWorkspace() {
               </div>
             </details>
 
-            <div className="editor-meta-bar">
-              <button
-                type="button"
-                className="editor-cover-card"
-                onClick={() => setCoverOpen(true)}
-                aria-label={t('设置封面')}
-                title={t('设置封面')}
-                disabled={!editable}
-              >
-                {cover?.url && !cover.hidden ? (
-                  <img src={coverSrc.src || undefined} alt="" style={coverImageStyle(cover)} />
-                ) : (
-                  <Cover seed={item?.id ?? 'draft'} label={form.title || t('未命名')} ratio="16 / 9" plain />
-                )}
-                <span className="editor-cover-card-label">
-                  <Icon name="image" size={12} /> {cover?.hidden ? t('封面已隐藏') : t('封面')}
-                </span>
-              </button>
-
-              <div className="editor-meta-block">
-                <span className="editor-meta-label">{t('分类与标签')}</span>
-                <div className="editor-meta-row">
-                  <Select
-                    className="editor-meta-category"
-                    value={form.category_id}
-                    disabled={!editable}
-                    aria-label={t('分类')}
-                    onChange={(event) => update({ category_id: event.target.value })}
-                  >
-                    <option value="">{t('未分类')}</option>
-                    {taxonomy.categories.map((term) => (
-                      <option key={term.id} value={term.id}>
-                        {term.name}
-                      </option>
-                    ))}
-                  </Select>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    icon="tag"
-                    disabled={!editable && !form.tags.length}
-                    onClick={() => setTagsOpen(true)}
-                  >
-                    {form.tags.length ? t('{count} 个标签', { count: form.tags.length }) : t('添加标签')}
-                  </Button>
-                </div>
-                <div className="editor-meta-tags">
-                  {form.tags.length ? (
-                    form.tags.map((tag) => (
-                      <span className="tag-chip is-on" key={tag}>
-                        #{tag}
-                      </span>
-                    ))
-                  ) : (
-                    <span className="field-hint">{t('还没有标签。')}</span>
-                  )}
-                </div>
-                {category?.description ? (
-                  <p className="field-hint">{category.description}</p>
-                ) : null}
-              </div>
-
-              <div className="editor-meta-block">
-                <span className="editor-meta-label">{t('发布状态')}</span>
-                <div className="editor-meta-row">
-                  {item ? (
-                    <StatusBadge status={item.status} />
-                  ) : (
-                    <Badge tone="muted">{t('未保存')}</Badge>
-                  )}
-                  <span className="tiny faint">
-                    {site ? PUBLISH_LABEL[site.publish_mode] : '—'}
-                  </span>
-                </div>
-                <p className="field-hint">
-                  {item
-                    ? t('更新于 {date}', { date: formatDateTime(item.updated_at) })
-                    : t('保存后会生成一份内容。')}
-                </p>
-              </div>
-            </div>
-
-            <input
-              className="editor-title-input"
-              value={form.title}
-              onChange={(e) => update({ title: e.target.value })}
-              placeholder={t('{kind}标题', { kind: KIND_LABEL[kind] })}
-              maxLength={200}
-              disabled={!editable}
-              aria-label={t('标题')}
-            />
-
-            <Field
-              label={t('摘要')}
-              htmlFor="editor-summary"
-              aside={`${form.summary.length}/500`}
-              hint={t('出现在列表、搜索结果与分享卡片里。留空也可以。')}
-            >
-              <Textarea
-                id="editor-summary"
-                value={form.summary}
-                onChange={(e) => update({ summary: e.target.value })}
-                maxLength={500}
-                style={{ minHeight: 70 }}
-                disabled={!editable}
-                placeholder={t('用一两句话说明这篇稿子。')}
-              />
-            </Field>
-
-            <div className="editor-controls">
-              <div className="editor-mode">
-                <span>{t('{count} 字符', { count: sourceLength.toLocaleString() })}</span>
-                {form.source_body ? (
-                  <span>{t('· 约 {count} 字', { count: effectiveWordCount.toLocaleString() })}</span>
-                ) : null}
-                {autosaveLabel ? (
-                  <span className="tiny faint" role="status" aria-live="polite">
-                    {autosaveLabel}
-                  </span>
-                ) : null}
-              </div>
-              <div className="editor-controls-right">
-                <div className="editor-mode-switch" role="group" aria-label={t('正文编辑格式')}>
-                  {(
-                    [
-                      { key: 'rich', label: t('富文本') },
-                      { key: 'html', label: 'HTML' },
-                      { key: 'markdown', label: 'Markdown' },
-                    ] as const
-                  ).map((entry) => (
-                    <button
-                      key={entry.key}
-                      type="button"
-                      className={`pill${editorMode === entry.key ? ' is-on' : ''}`}
-                      aria-pressed={editorMode === entry.key}
-                      disabled={!editable}
-                      onClick={() => switchEditorMode(entry.key)}
-                    >
-                      {entry.label}
-                    </button>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  className="editor-shortcut-hint"
-                  onClick={() => setShortcutsOpen(true)}
-                  title={t('查看写作快捷键')}
-                >
-                  <Icon name="command" size={12} /> {t('快捷键')}
-                </button>
-              </div>
-            </div>
-
-            {editorMode === 'rich' ? (
-              <>
-                <RichTextEditor
-                  initialHtml={surface.html}
-                  revision={surface.revision}
-                  disabled={!editable}
-                  onChange={(markdown, stats) => {
-                    update({ source_format: 'markdown', source_body: markdown });
-                    setWordCount(stats.text);
-                  }}
-                />
-                <p className="field-hint">
-                  {t('正文以所见即所得方式编辑：在段首输入')} <code># </code>
-                  <code>- </code>
-                  <code>1. </code>
-                  <code>&gt; </code>
-                  {t('或行内')} <code>**{t('粗体')}**</code>
-                  {t('、')}
-                  <code>[{t('文字')}](https://…)</code> {t('会即时转成排版；空段落输入')} <code>/</code>
-                  {t('可打开插入指令。保存与导出使用 Markdown，公开页面仍以服务端清洗后的 rendered_html 为准。')}
-                </p>
-              </>
-            ) : (
-              <>
-                <div className="editor-source-split">
-                  <div className="editor-source-pane">
-                    <div className="editor-source-head">
-                      <strong>{editorMode === 'html' ? 'HTML' : 'Markdown'}</strong>
-                      <span className="tiny faint">{t('左侧编辑源码')}</span>
-                    </div>
-                    <SourceQuickBar
-                      mode={editorMode === 'html' ? 'html' : 'markdown'}
-                      disabled={!editable}
-                      onInsert={insertSourceSnippet}
-                    />
-                    <SourceCodeEditor
-                      value={editorMode === 'html' ? htmlDraft : form.source_body}
-                      onChange={(event) =>
-                        editorMode === 'html'
-                          ? changeHtmlSource(event.target.value)
-                          : changeMarkdownSource(event.target.value)
-                      }
-                      onKeyDown={handleSourceKeyDown}
-                      inputRef={editorMode === 'html' ? htmlSourceRef : markdownSourceRef}
-                      disabled={!editable}
-                      ariaLabel={editorMode === 'html' ? 'HTML' : 'Markdown'}
-                      placeholder={
-                        editorMode === 'html'
-                          ? t('在这里写 HTML；右侧会实时预览。')
-                          : t('在这里写 Markdown；右侧会实时预览。')
-                      }
-                    />
-                  </div>
-                  <div className="editor-preview-pane">
-                    <div className="editor-source-head">
-                      <strong>{t('实时预览')}</strong>
-                      <span className="tiny faint">{t('与服务端同一套清洗规则')}</span>
-                    </div>
-                    <ResponsiveHtml
-                      className="article-body editor-preview-body"
-                      // HTML / Markdown 已经过 sanitizeHtml：脚本、事件属性与危险 URL 都会被剥掉。
-                      html={livePreview}
-                    />
-                  </div>
-                </div>
-                <p className="field-hint">
-                  {t('HTML 与 Markdown 会互相转换：在这里改完切到另一种格式，内容会同步过去；保存时统一写成 Markdown。')}
-                </p>
-                <p className="field-hint">
-                  {t('源码框上方的快捷插入栏可以插入提示卡片、警告卡片、折叠文本、引用与代码块。')}
-                  {' '}
-                  {t('行号只做索引，不会进入复制的源码。')}
-                </p>
-              </>
-            )}
-
             {pendingDraft && draftDeferred ? (
               <Callout tone="warn" icon="alert" title={t('有未处理的本地草稿')}>
                 <p className="small muted" style={{ margin: 0 }}>
@@ -1842,6 +1723,163 @@ function EditorWorkspace() {
           </div>
 
           <aside className="editor-side">
+            <div className="editor-format-bar">
+              <div className="editor-mode-switch" role="group" aria-label={t('正文编辑格式')}>
+                {(
+                  [
+                    { key: 'rich', label: t('富文本') },
+                    { key: 'html', label: 'HTML' },
+                    { key: 'markdown', label: 'Markdown' },
+                  ] as const
+                ).map((entry) => (
+                  <button
+                    key={entry.key}
+                    type="button"
+                    className={`pill${editorMode === entry.key ? ' is-on' : ''}`}
+                    aria-pressed={editorMode === entry.key}
+                    disabled={!editable}
+                    onClick={() => switchEditorMode(entry.key)}
+                  >
+                    {entry.label}
+                  </button>
+                ))}
+              </div>
+              <span className="editor-format-separator" aria-hidden="true" />
+              <button
+                type="button"
+                className="editor-shortcut-hint"
+                onClick={() => setShortcutsOpen(true)}
+                title={t('查看写作快捷键')}
+              >
+                <Icon name="command" size={12} /> {t('快捷键')}
+              </button>
+            </div>
+
+            <div className="panel">
+              <div className="panel-head">
+                <div>
+                  <h3>{t('发布状态')}</h3>
+                </div>
+              </div>
+              <div className="panel-body" style={{ paddingTop: 6 }}>
+                <div className="mini-list">
+                  <div className="mini-row">
+                    <span className="mini-label">{t('状态')}</span>
+                    <span className="mini-value">
+                      {item ? (
+                        <StatusBadge status={item.status} />
+                      ) : (
+                        <Badge tone="muted">{t('待发布')}</Badge>
+                      )}
+                    </span>
+                  </div>
+                  <div className="mini-row">
+                    <span className="mini-label">{t('发布模式')}</span>
+                    <span className="mini-value">
+                      {site ? PUBLISH_LABEL[site.publish_mode] : '—'}
+                    </span>
+                  </div>
+                  <div className="mini-row">
+                    <span className="mini-label">{t('更新时间')}</span>
+                    <span className="mini-value">
+                      {item ? formatDateTime(item.updated_at) : '—'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="panel">
+              <div className="panel-head">
+                <div>
+                  <h3>{t('封面与分类')}</h3>
+                </div>
+              </div>
+              <div className="panel-body editor-side-meta">
+                <button
+                  type="button"
+                  className="editor-cover-card"
+                  onClick={() => setCoverOpen(true)}
+                  aria-label={t('设置封面')}
+                  title={t('设置封面')}
+                  disabled={!editable}
+                >
+                  {cover?.url && !cover.hidden ? (
+                    <img src={coverSrc.src || undefined} alt="" style={coverImageStyle(cover)} />
+                  ) : (
+                    <Cover seed={item?.id ?? 'draft'} label={form.title || t('未命名')} ratio="16 / 9" plain />
+                  )}
+                  <span className="editor-cover-card-label">
+                    <Icon name="image" size={12} /> {cover?.hidden ? t('封面已隐藏') : t('封面')}
+                  </span>
+                </button>
+
+                <div className="editor-meta-block editor-side-taxonomy">
+                  <span className="editor-meta-label">{t('分类与标签')}</span>
+                  <div className="editor-meta-row">
+                    <Select
+                      className="editor-meta-category"
+                      value={form.category_id}
+                      disabled={!editable}
+                      aria-label={t('分类')}
+                      onChange={(event) => update({ category_id: event.target.value })}
+                    >
+                      <option value="">{t('未分类')}</option>
+                      {taxonomy.categories.map((term) => (
+                        <option key={term.id} value={term.id}>
+                          {term.name}
+                        </option>
+                      ))}
+                    </Select>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      icon="tag"
+                      disabled={!editable && !form.tags.length}
+                      onClick={() => setTagsOpen(true)}
+                    >
+                      {form.tags.length ? t('{count} 个标签', { count: form.tags.length }) : t('添加标签')}
+                    </Button>
+                  </div>
+                  <div className="editor-meta-tags">
+                    {form.tags.length ? (
+                      form.tags.map((tag) => (
+                        <span className="tag-chip is-on" key={tag}>
+                          #{tag}
+                        </span>
+                      ))
+                    ) : (
+                      <span className="field-hint">{t('还没有标签。')}</span>
+                    )}
+                  </div>
+                  {category?.description ? (
+                    <p className="field-hint">{category.description}</p>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+
+            <div className="panel">
+              <div className="panel-head">
+                <div>
+                  <h3>{t('路径（slug）')}</h3>
+                </div>
+              </div>
+              <div className="panel-body">
+                <Input
+                  id="editor-slug"
+                  aria-label={t('路径（slug）')}
+                  value={form.slug}
+                  onChange={(e) => update({ slug: e.target.value })}
+                  placeholder={t('留空自动使用文章名')}
+                  disabled={!editable}
+                />
+                <p className="field-hint" style={{ marginTop: 8 }}>
+                  {t('留空会自动使用文章名；支持中文、数字和连字符，修改后旧链接会失效。')}
+                </p>
+              </div>
+            </div>
+
             <div className="panel">
               <div className="panel-head">
                 <div>
@@ -1863,29 +1901,9 @@ function EditorWorkspace() {
                     <span className="mini-value">{formatDateTime(item?.created_at)}</span>
                   </div>
                   <div className="mini-row">
-                    <span className="mini-label">{t('更新')}</span>
-                    <span className="mini-value">{formatDateTime(item?.updated_at)}</span>
-                  </div>
-                  <div className="mini-row">
                     <span className="mini-label">{t('安全策略')}</span>
                     <span className="mini-value mono">{item?.policy_version ?? 'policy-2026.10'}</span>
                   </div>
-                </div>
-
-                <div className="mt-16">
-                  <Field
-                    label={t('路径（slug）')}
-                    htmlFor="editor-slug"
-                    hint={t('留空会自动使用文章名；支持中文、数字和连字符，修改后旧链接会失效。')}
-                  >
-                    <Input
-                      id="editor-slug"
-                      value={form.slug}
-                      onChange={(e) => update({ slug: e.target.value })}
-                      placeholder={t('留空自动使用文章名')}
-                      disabled={!editable}
-                    />
-                  </Field>
                 </div>
               </div>
             </div>
@@ -2521,7 +2539,7 @@ function EditorWorkspace() {
                 <span className="mini-label">{t('正文')}</span>
                 <span className="mini-value">
                   {t('{count} 字符', {
-                    count: countUnicodeCharacters(pendingDraft.payload.source_body).toLocaleString(),
+                    count: pendingDraft.payload.source_body.length.toLocaleString(),
                   })}
                 </span>
               </div>

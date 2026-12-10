@@ -8,7 +8,7 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
-        VERSION: "${PP_VERSION:-}"
+        VERSION: ${PP_VERSION:-development}
     restart: unless-stopped
     networks: [internal]
     ports:
