@@ -860,6 +860,7 @@ function EditorWorkspace() {
     const message = validate();
     if (message) {
       setError(message);
+      toast.push('error', t('保存失败'), message);
       return null;
     }
     setError('');
@@ -1450,6 +1451,11 @@ function EditorWorkspace() {
                 </div>
                 <p className="field-hint">
                   {t('HTML 与 Markdown 会互相转换：在这里改完切到另一种格式，内容会同步过去；保存时统一写成 Markdown。')}
+                </p>
+                <p className="field-hint">
+                  {t('源码框上方的快捷插入栏可以插入提示卡片、警告卡片、折叠文本、引用与代码块。')}
+                  {' '}
+                  {t('行号只做索引，不会进入复制的源码。')}
                 </p>
               </>
             )}
@@ -2539,7 +2545,7 @@ function EditorWorkspace() {
                 <span className="mini-label">{t('正文')}</span>
                 <span className="mini-value">
                   {t('{count} 字符', {
-                    count: pendingDraft.payload.source_body.length.toLocaleString(),
+                    count: countUnicodeCharacters(pendingDraft.payload.source_body).toLocaleString(),
                   })}
                 </span>
               </div>
