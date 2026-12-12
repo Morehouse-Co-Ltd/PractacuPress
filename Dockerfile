@@ -24,7 +24,7 @@ RUN npm ci --no-audit --no-fund \
  && npm run build \
  && test -f dist/index.html
 
-FROM --platform=$BUILDPLATFORM golang:1.27.4-bookworm AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm AS build
 
 WORKDIR /src
 
