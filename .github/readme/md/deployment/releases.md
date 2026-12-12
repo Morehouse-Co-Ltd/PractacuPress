@@ -34,6 +34,9 @@
 
 ## 版本号写到哪里
 
+- 仓库根目录的 `VERSION`：唯一手工编辑的版本来源。`node scripts/version.mjs sync` 把它同步进
+  `web/public/version.json`、`web/package.json`、`package-lock.json` 与 OpenAPI 的
+  `info.version`；`node scripts/version.mjs check` 已接在 `scripts/verify.*` 里当门禁；
 - GitHub Release 的 tag / 标题；
 - 各安装包内的 `VERSION` 与前端 `web/public/version.json`；
 - 前端构建前的源清单（`scripts/stamp-version.mjs --dist public --version …`）；

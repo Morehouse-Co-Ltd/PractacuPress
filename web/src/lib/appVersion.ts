@@ -5,9 +5,10 @@ import { parseVersion } from './version';
 /**
  * 当前前端构建版本。
  *
- * 唯一来源是仓库里的版本清单 `web/public/version.json`（构建后就是站点的
- * `/version.json`），打包时由 Vite 内联；`package.json` 的 version 必须与它一致，
- * 由 `appVersion.test.ts` 把关，避免“站点更新”页显示的版本和实际发布版本漂移。
+ * 唯一可手工编辑的来源是仓库根目录的 `VERSION`；`node scripts/version.mjs sync`
+ * 把它同步进 `web/public/version.json`（构建后就是站点的 `/version.json`，由 Vite
+ * 内联）与 `package.json` / `package-lock.json`。`scripts/version.mjs check` 在
+ * `scripts/verify.*` 里把关，`appVersion.test.ts` 再防止页面显示与实际发布版本漂移。
  *
  * 版本口径见 `web/src/lib/version.ts`（与 `internal/version/version.go` 一致）：
  * 字符串只用于展示，比较一律用整数 `version_code`。
