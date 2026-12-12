@@ -1,4 +1,4 @@
-package operator
+package backup
 
 import (
 	"context"
@@ -11,19 +11,20 @@ import (
 	"strings"
 	"time"
 
-	"github.com/practacu/practacu-press/internal/backup"
+	backuppkg "github.com/practacu/practacu-press/internal/backup"
 	"github.com/practacu/practacu-press/internal/infrastructure/db"
+	"github.com/practacu/practacu-press/internal/operator/env"
 )
 
 const backupTimeout = 30 * time.Minute
 
-// Backup creates, verifies and restores Practacu Press backup packages.
+// Run creates, verifies and restores Practacu Press backup packages.
 //
 // Restore is deliberately a CLI operation: replacing the SQLite file a running
 // server has open is not safe. The command closes its own handle, verifies the
 // package first, writes an automatic safety backup of a non-empty database, and
 // only then replaces the file and the local media roots.
-func Backup(args []string) error {
+func Run(args []string) error {
 	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
 		backupUsage()
 		return nil
@@ -37,10 +38,10 @@ func Backup(args []string) error {
 	flags := flag.NewFlagSet("backup "+command, flag.ContinueOnError)
 	flags.SetOutput(os.Stderr)
 
-	driver := flags.String("driver", envOr("DATABASE_DRIVER", "sqlite"), "database driver: sqlite, mysql, postgres")
-	dsn := flags.String("dsn", envOr("DATABASE_DSN", ""), "database connection string")
-	mediaDir := flags.String("media-dir", envOr("STORAGE_DIR", "./data/media"), "global local media root")
-	backupDir := flags.String("backup-dir", envOr("BACKUP_DIR", "./data/backups"), "directory for backup packages")
+	driver := flags.String("driver", env.EnvOr("DATABASE_DRIVER", "sqlite"), "database driver: sqlite, mysql, postgres")
+	dsn := flags.String("dsn", env.EnvOr("DATABASE_DSN", ""), "database connection string")
+	mediaDir := flags.String("media-dir", env.EnvOr("STORAGE_DIR", "./data/media"), "global local media root")
+	backupDir := flags.String("backup-dir", env.EnvOr("BACKUP_DIR", "./data/backups"), "directory for backup packages")
 	out := flags.String("out", "", "create: copy the package to this path")
 	in := flags.String("in", "", "verify/restore: package to read")
 	targetDB := flags.String("db", "", "restore: database file to replace (defaults to the DSN path)")
@@ -50,7 +51,7 @@ func Backup(args []string) error {
 	flags.Var(scopeDirs, "scope-dir", "alias=path; repeat for per-purpose local media roots")
 	keyValue := flags.String(
 		"key",
-		envOr("BACKUP_ENCRYPTION_KEY", ""),
+		env.EnvOr("BACKUP_ENCRYPTION_KEY", ""),
 		"encryption key: 64 hex characters, base64, or 32 raw bytes (env BACKUP_ENCRYPTION_KEY)",
 	)
 	encrypt := flags.Bool(
@@ -121,8 +122,8 @@ func (m *multiFlag) Set(value string) error {
 	return nil
 }
 
-func mediaRoots(mediaDir string, scopeValues []string) []backup.MediaRoot {
-	roots := []backup.MediaRoot{{Alias: "global", Driver: "local", Dir: mediaDir}}
+func mediaRoots(mediaDir string, scopeValues []string) []backuppkg.MediaRoot {
+	roots := []backuppkg.MediaRoot{{Alias: "global", Driver: "local", Dir: mediaDir}}
 	seen := map[string]bool{"global": true}
 	for _, value := range scopeValues {
 		parts := strings.SplitN(value, "=", 2)
@@ -131,19 +132,19 @@ func mediaRoots(mediaDir string, scopeValues []string) []backup.MediaRoot {
 			continue
 		}
 		seen[alias] = true
-		roots = append(roots, backup.MediaRoot{Alias: alias, Driver: "local", Dir: strings.TrimSpace(parts[1])})
+		roots = append(roots, backuppkg.MediaRoot{Alias: alias, Driver: "local", Dir: strings.TrimSpace(parts[1])})
 	}
 	return roots
 }
 
 func newBackupService(
 	driver, dsn, backupDir string,
-	snapshotter backup.Snapshotter,
-	designs backup.DesignSource,
-	mediaRootList []backup.MediaRoot,
+	snapshotter backuppkg.Snapshotter,
+	designs backuppkg.DesignSource,
+	mediaRootList []backuppkg.MediaRoot,
 	encryptionKey []byte,
-) (*backup.Service, error) {
-	return backup.NewService(backup.Config{
+) (*backuppkg.Service, error) {
+	return backuppkg.NewService(backuppkg.Config{
 		Driver:        driver,
 		DSN:           dsn,
 		Snapshotter:   snapshotter,
@@ -151,7 +152,7 @@ func newBackupService(
 		MediaRoots:    mediaRootList,
 		BackupDir:     backupDir,
 		SchemaVersion: db.SchemaVersion,
-		AppVersion:    backup.BuildVersion(),
+		AppVersion:    backuppkg.BuildVersion(),
 		EncryptionKey: encryptionKey,
 	})
 }
@@ -166,7 +167,7 @@ func createBackup(
 	if strings.TrimSpace(dsn) == "" {
 		return errors.New("--dsn or DATABASE_DSN is required")
 	}
-	key, err := backup.ParseEncryptionKey(keyValue)
+	key, err := backuppkg.ParseEncryptionKey(keyValue)
 	if err != nil {
 		return err
 	}
@@ -189,7 +190,7 @@ func createBackup(
 
 	service, err := newBackupService(
 		driver, dsn, backupDir, handle,
-		backup.NewDBDesignSource(handle),
+		backuppkg.NewDBDesignSource(handle),
 		mediaRoots(mediaDir, scopeValues),
 		key,
 	)
@@ -223,11 +224,11 @@ func verifyBackup(path, keyValue string) error {
 	if strings.TrimSpace(path) == "" {
 		return errors.New("--in is required")
 	}
-	key, err := backup.ParseEncryptionKey(keyValue)
+	key, err := backuppkg.ParseEncryptionKey(keyValue)
 	if err != nil {
 		return err
 	}
-	service, err := backup.NewService(backup.Config{
+	service, err := backuppkg.NewService(backuppkg.Config{
 		BackupDir:     filepath.Dir(path),
 		SchemaVersion: db.SchemaVersion,
 		EncryptionKey: key,
@@ -270,13 +271,13 @@ func restoreBackup(
 			driver,
 		)
 	}
-	key, err := backup.ParseEncryptionKey(keyValue)
+	key, err := backuppkg.ParseEncryptionKey(keyValue)
 	if err != nil {
 		return err
 	}
 	// A restore of an encrypted package must fail before the safety backup, with
 	// an actionable message, not part-way through replacing the database.
-	if encrypted, err := backup.IsEncryptedPackage(in); err != nil {
+	if encrypted, err := backuppkg.IsEncryptedPackage(in); err != nil {
 		return err
 	} else if encrypted && key == nil {
 		return errors.New(
@@ -284,7 +285,7 @@ func restoreBackup(
 		)
 	}
 	if strings.TrimSpace(targetDB) == "" {
-		resolved, err := backup.SQLitePathFromDSN(dsn)
+		resolved, err := backuppkg.SQLitePathFromDSN(dsn)
 		if err != nil {
 			return err
 		}
@@ -330,7 +331,7 @@ func restoreBackup(
 		// leaves a plaintext copy of the database behind during a restore.
 		service, err := newBackupService(
 			"sqlite", dsn, backupDir, handle,
-			backup.NewDBDesignSource(handle), roots, key,
+			backuppkg.NewDBDesignSource(handle), roots, key,
 		)
 		if err != nil {
 			return err
@@ -353,7 +354,7 @@ func restoreBackup(
 	if err != nil {
 		return err
 	}
-	result, err := service.Restore(ctx, backup.RestoreOptions{
+	result, err := service.Restore(ctx, backuppkg.RestoreOptions{
 		ArchivePath:    in,
 		TargetDBPath:   targetDB,
 		MediaRoots:     roots,

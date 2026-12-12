@@ -1,4 +1,4 @@
-package operator
+package mediagc
 
 import (
 	"context"
@@ -13,12 +13,13 @@ import (
 	"github.com/practacu/practacu-press/internal/infrastructure/db"
 	"github.com/practacu/practacu-press/internal/infrastructure/mediastore"
 	"github.com/practacu/practacu-press/internal/media"
+	"github.com/practacu/practacu-press/internal/operator/env"
 	"github.com/practacu/practacu-press/internal/platform/config"
 )
 
 const mediaGCTimeout = 10 * time.Minute
 
-// MediaGC removes media objects that no database row references.
+// Run removes media objects that no database row references.
 //
 // It is the offline half of media cleanup. Deleting an asset removes its variants
 // eagerly, but an interrupted delete, a rejected upload whose bytes should not be kept,
@@ -33,19 +34,19 @@ const mediaGCTimeout = 10 * time.Minute
 //
 //	practacu-press media-gc                 # dry run
 //	practacu-press media-gc -dry-run=false
-func MediaGC(args []string) error {
+func Run(args []string) error {
 	flags := flag.NewFlagSet("media-gc", flag.ContinueOnError)
 	flags.SetOutput(os.Stderr)
 	dryRun := flags.Bool("dry-run", true, "report what would be deleted without deleting anything")
-	driver := flags.String("driver", envOr("DATABASE_DRIVER", config.DriverSQLite),
+	driver := flags.String("driver", env.EnvOr("DATABASE_DRIVER", config.DriverSQLite),
 		"database driver: sqlite, mysql or postgres")
 	dsn := flags.String("dsn", os.Getenv("DATABASE_DSN"), "database connection string")
-	storageDriver := flags.String("storage-driver", envOr("STORAGE_DRIVER", config.StorageDriverLocal),
+	storageDriver := flags.String("storage-driver", env.EnvOr("STORAGE_DRIVER", config.StorageDriverLocal),
 		"global storage driver: local or s3")
-	storageDir := flags.String("storage-dir", envOr("STORAGE_DIR", "./data/media"),
+	storageDir := flags.String("storage-dir", env.EnvOr("STORAGE_DIR", "./data/media"),
 		"local storage root")
 	s3Bucket := flags.String("s3-bucket", os.Getenv("STORAGE_S3_BUCKET"), "S3 bucket")
-	s3Region := flags.String("s3-region", envOr("STORAGE_S3_REGION", "us-east-1"), "S3 region")
+	s3Region := flags.String("s3-region", env.EnvOr("STORAGE_S3_REGION", "us-east-1"), "S3 region")
 	s3Endpoint := flags.String("s3-endpoint", os.Getenv("STORAGE_S3_ENDPOINT"), "S3 compatible endpoint")
 	s3AccessKey := flags.String("s3-access-key", os.Getenv("STORAGE_S3_ACCESS_KEY"), "S3 access key")
 	s3SecretKey := flags.String("s3-secret-key", os.Getenv("STORAGE_S3_SECRET_KEY"), "S3 secret key")

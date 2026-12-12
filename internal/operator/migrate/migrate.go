@@ -1,10 +1,5 @@
-// Package operator holds the maintenance commands that the server binary runs
-// in-process: migrate, seed, backup, media-gc and searchindex.
-//
-// All of them read the same DATABASE_* / STORAGE_* environment as the API, so a
-// deployment configures one binary once instead of shipping extra executables.
-// They are reached as subcommands of that binary (`go run ./cmd/server migrate`).
-package operator
+// Package migrate applies the persistence schema as a maintenance command.
+package migrate
 
 import (
 	"context"
@@ -20,12 +15,12 @@ import (
 
 const migrateTimeout = 2 * time.Minute
 
-// Migrate applies the persistence schema to the configured database.
+// Run applies the persistence schema to the configured database.
 //
 // It is additive on purpose: dropping columns or indexes is refused, so a mistyped
 // deployment cannot silently destroy data. Production change sets are generated
 // and reviewed instead of applied by this command (see internal/migrations/README.md).
-func Migrate(args []string) error {
+func Run(args []string) error {
 	flags := flag.NewFlagSet("migrate", flag.ContinueOnError)
 	flags.SetOutput(os.Stderr)
 	driver := flags.String("driver", os.Getenv("DATABASE_DRIVER"), "database driver: sqlite, mysql, postgres")

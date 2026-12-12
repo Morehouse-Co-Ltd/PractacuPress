@@ -1,4 +1,4 @@
-package operator
+package searchindex
 
 import (
 	"context"
@@ -10,12 +10,13 @@ import (
 
 	"github.com/practacu/practacu-press/internal/infrastructure/contentstore"
 	"github.com/practacu/practacu-press/internal/infrastructure/db"
+	"github.com/practacu/practacu-press/internal/operator/env"
 	"github.com/practacu/practacu-press/internal/platform/config"
 )
 
 const searchIndexTimeout = 30 * time.Minute
 
-// SearchIndex reports and rebuilds the full text search index.
+// Run reports and rebuilds the full text search index.
 //
 // content_search is derived data, never the source of truth: the API writes it
 // after a content row commits, and this command is the repair and backfill path.
@@ -37,11 +38,11 @@ const searchIndexTimeout = 30 * time.Minute
 // fallback and reports degraded, and this command is how the operator fixes it.
 //
 // It reads the same DATABASE_DRIVER / DATABASE_DSN environment as the API.
-func SearchIndex(args []string) error {
+func Run(args []string) error {
 	flags := flag.NewFlagSet("searchindex", flag.ContinueOnError)
 	flags.SetOutput(os.Stderr)
 	rebuild := flags.Bool("rebuild", false, "truncate the index and re-derive every content row")
-	driver := flags.String("driver", envOr("DATABASE_DRIVER", config.DriverSQLite),
+	driver := flags.String("driver", env.EnvOr("DATABASE_DRIVER", config.DriverSQLite),
 		"database driver: sqlite, mysql or postgres")
 	dsn := flags.String("dsn", os.Getenv("DATABASE_DSN"), "database connection string")
 	timeout := flags.Duration("timeout", searchIndexTimeout, "overall command timeout")
@@ -114,11 +115,4 @@ func actionOf(rebuild bool) string {
 		return "rebuild"
 	}
 	return "report"
-}
-
-func envOr(name, fallback string) string {
-	if value := os.Getenv(name); value != "" {
-		return value
-	}
-	return fallback
 }
