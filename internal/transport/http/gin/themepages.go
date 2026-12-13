@@ -327,6 +327,12 @@ func (h *themePageHandler) matchArticle(
 			// SPA, which owns the unlock and login affordances.
 			continue
 		}
+		// A paid article is served by the SPA, which owns the paywall CTA. The
+		// theme renderer has no entitlement context, and injecting the full body
+		// here would bypass the projection the JSON API performs.
+		if item.PaywallEnabled {
+			continue
+		}
 		return h.articleProjection(ctx, siteID, item, slug), true
 	}
 	return themes.Article{}, false

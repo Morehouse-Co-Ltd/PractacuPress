@@ -631,6 +631,15 @@ export interface Content {
   risk_score?: number;
   /** 评分依据的英文标识，前端负责翻译成提示语。 */
   risk_flags?: string[];
+  /** 付费阅读投影；只有付费文章才有。 */
+  paywall?: ContentPaywall;
+  /** 编辑态回填：是否开启付费阅读。 */
+  paywall_enabled?: boolean;
+  price_minor?: number;
+  preview_percent?: number;
+  lock_attachments?: boolean;
+  /** 文章显式列出的附件 id，顺序即展示顺序。 */
+  attachment_ids?: string[];
 }
 
 /** 内容版本历史中的一个不可变快照。 */
@@ -867,6 +876,13 @@ export interface DraftInput {
   cover_alt?: string;
   cover_position?: 'top' | 'center' | 'bottom';
   cover_hidden?: boolean;
+  /** 付费阅读：仅允许公开访问的文章开启。 */
+  paywall_enabled?: boolean;
+  price_minor?: number;
+  /** 0–95；0 表示只展示标题/摘要。 */
+  preview_percent?: number;
+  lock_attachments?: boolean;
+  attachment_ids?: string[];
   /**
    * 乐观并发控制（Beta 1.2，契约 F 节）：编辑时带上最后读到的版本号。
    *
@@ -3386,4 +3402,201 @@ export interface EffectiveConfig {
   /** 最近一次应用储存设置的时间（RFC 3339）；来自环境变量时为 null。 */
   storage_updated_at?: string | null;
   captured_at: string;
+}
+
+/* ---------- 支付、余额、积分与会员 ---------- */
+
+/** 站点收款币种。 */
+export type PaymentCurrency = 'CNY' | 'USD' | 'EUR' | 'GBP' | 'HKD' | 'SGD' | 'JPY' | 'AUD' | 'CAD';
+
+/** 支付渠道 id。 */
+export type PaymentProviderId =
+  | 'stripe'
+  | 'paypal'
+  | 'wechat'
+  | 'alipay'
+  | 'epay'
+  | 'epay_card';
+
+export interface PaymentProviderOption {
+  id: PaymentProviderId;
+  kind: 'card' | 'paypal' | 'wechat' | 'alipay' | 'epay';
+}
+
+export interface VIPPlan {
+  enabled: boolean;
+  price_minor: number;
+  duration_days: number;
+  names: Record<string, string>;
+  icon: string;
+  color: string;
+}
+
+export interface PaymentOptions {
+  enabled: boolean;
+  currency: PaymentCurrency;
+  wallet_enabled: boolean;
+  points_enabled: boolean;
+  points_per_unit: number;
+  recharge_min_minor: number;
+  recharge_max_minor: number;
+  default_preview_percent: number;
+  attachments_locked: boolean;
+  providers: PaymentProviderOption[];
+  vip: VIPPlan;
+}
+
+export interface WalletSummary {
+  currency: PaymentCurrency;
+  balance_minor: number;
+  points: number;
+  wallet_enabled: boolean;
+  points_enabled: boolean;
+  points_per_unit: number;
+  vip: {
+    active: boolean;
+    expires_at?: string;
+    plan: VIPPlan;
+  };
+}
+
+export interface PaymentWalletEntry {
+  id: string;
+  kind: 'recharge' | 'points_earn' | 'purchase_article' | 'purchase_vip' | 'adjustment';
+  balance_delta_minor: number;
+  points_delta: number;
+  balance_after_minor: number;
+  points_after: number;
+  order_id?: string;
+  content_id?: string;
+  note?: string;
+  created_at: string;
+}
+
+export type PaymentPayloadKind = 'redirect' | 'qr' | 'form';
+
+export interface PaymentPayload {
+  kind: PaymentPayloadKind;
+  url?: string;
+  value?: string;
+  action?: string;
+  method?: string;
+  fields?: Record<string, string>;
+  expires_at?: string;
+}
+
+export type PaymentOrderStatus = 'pending' | 'paid' | 'failed' | 'expired' | 'review' | 'cancelled';
+export type PaymentPurpose = 'recharge' | 'article' | 'vip';
+
+export interface PaymentOrder {
+  id: string;
+  out_trade_no: string;
+  provider: PaymentProviderId | 'balance';
+  purpose: PaymentPurpose;
+  target_id?: string;
+  amount_minor: number;
+  currency: PaymentCurrency;
+  status: PaymentOrderStatus;
+  expires_at: string;
+  paid_at?: string;
+  created_at: string;
+  payment?: PaymentPayload;
+}
+
+export interface PaymentPurchaseResult {
+  settled: boolean;
+  already_owned?: boolean;
+  order?: PaymentOrder;
+  payment?: PaymentPayload;
+  wallet?: WalletSummary | {
+    site_id: string;
+    user_id: string;
+    currency: PaymentCurrency;
+    balance_minor: number;
+    points: number;
+    updated_at: string;
+  };
+  entitlement?: {
+    id: string;
+    content_id: string;
+    order_id?: string;
+    created_at: string;
+  };
+  membership?: {
+    id: string;
+    starts_at: string;
+    expires_at: string;
+  };
+  access: { entitled: boolean; vip: boolean; available: boolean };
+}
+
+export interface ArticleAttachment {
+  id: string;
+  file_name: string;
+  mime_type: string;
+  size: number;
+  locked: boolean;
+  url?: string;
+}
+
+export interface PaymentProviderSettings {
+  enabled: boolean;
+  gateway_url?: string;
+  pid?: string;
+  card_type?: string;
+  client_id?: string;
+  app_id?: string;
+  mchid?: string;
+  serial_no?: string;
+  sandbox?: boolean;
+}
+
+export interface PaymentSettings {
+  enabled: boolean;
+  currency: PaymentCurrency;
+  wallet_enabled: boolean;
+  points_enabled: boolean;
+  points_per_unit: number;
+  recharge_min_minor: number;
+  recharge_max_minor: number;
+  default_preview_percent: number;
+  attachments_locked: boolean;
+  notify_base_url: string;
+  vip: VIPPlan;
+  providers: Partial<Record<PaymentProviderId, PaymentProviderSettings>>;
+}
+
+export interface AdminPaymentSettings {
+  settings: PaymentSettings;
+  revision: number;
+  secrets_configured: Record<string, boolean>;
+  updated_at?: string;
+}
+
+export interface PaymentSummary {
+  currency: PaymentCurrency;
+  paid_orders: number;
+  revenue_minor: number;
+  active_vips: number;
+  wallet_balance_minor: number;
+  points_outstanding: number;
+  pending_orders: number;
+  review_orders: number;
+}
+
+export interface AdminMemberWallet {
+  user_id: string;
+  balance_minor: number;
+  points: number;
+  vip_active: boolean;
+  vip_expires_at?: string;
+}
+
+/** 付费阅读投影。 */
+export interface ContentPaywall {
+  enabled: boolean;
+  price_minor: number;
+  preview_percent: number;
+  locked: boolean;
+  available: boolean;
 }

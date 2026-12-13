@@ -18,6 +18,8 @@ type Tx struct {
 	Bookmark *BookmarkClient
 	// Comment is the client for interacting with the Comment builders.
 	Comment *CommentClient
+	// ContentEntitlement is the client for interacting with the ContentEntitlement builders.
+	ContentEntitlement *ContentEntitlementClient
 	// ContentItem is the client for interacting with the ContentItem builders.
 	ContentItem *ContentItemClient
 	// ContentRevision is the client for interacting with the ContentRevision builders.
@@ -40,6 +42,8 @@ type Tx struct {
 	MediaQuotaGuard *MediaQuotaGuardClient
 	// MediaUpload is the client for interacting with the MediaUpload builders.
 	MediaUpload *MediaUploadClient
+	// Membership is the client for interacting with the Membership builders.
+	Membership *MembershipClient
 	// Message is the client for interacting with the Message builders.
 	Message *MessageClient
 	// ModerationReport is the client for interacting with the ModerationReport builders.
@@ -52,6 +56,10 @@ type Tx struct {
 	OutboxEvent *OutboxEventClient
 	// PageView is the client for interacting with the PageView builders.
 	PageView *PageViewClient
+	// PaymentOrder is the client for interacting with the PaymentOrder builders.
+	PaymentOrder *PaymentOrderClient
+	// PaymentSetting is the client for interacting with the PaymentSetting builders.
+	PaymentSetting *PaymentSettingClient
 	// PermissionGroup is the client for interacting with the PermissionGroup builders.
 	PermissionGroup *PermissionGroupClient
 	// PhoneCode is the client for interacting with the PhoneCode builders.
@@ -92,6 +100,10 @@ type Tx struct {
 	UserIdentity *UserIdentityClient
 	// VerificationToken is the client for interacting with the VerificationToken builders.
 	VerificationToken *VerificationTokenClient
+	// Wallet is the client for interacting with the Wallet builders.
+	Wallet *WalletClient
+	// WalletEntry is the client for interacting with the WalletEntry builders.
+	WalletEntry *WalletEntryClient
 
 	// lazily loaded.
 	client     *Client
@@ -226,6 +238,7 @@ func (tx *Tx) init() {
 	tx.AuditLog = NewAuditLogClient(tx.config)
 	tx.Bookmark = NewBookmarkClient(tx.config)
 	tx.Comment = NewCommentClient(tx.config)
+	tx.ContentEntitlement = NewContentEntitlementClient(tx.config)
 	tx.ContentItem = NewContentItemClient(tx.config)
 	tx.ContentRevision = NewContentRevisionClient(tx.config)
 	tx.Conversation = NewConversationClient(tx.config)
@@ -237,12 +250,15 @@ func (tx *Tx) init() {
 	tx.MediaAsset = NewMediaAssetClient(tx.config)
 	tx.MediaQuotaGuard = NewMediaQuotaGuardClient(tx.config)
 	tx.MediaUpload = NewMediaUploadClient(tx.config)
+	tx.Membership = NewMembershipClient(tx.config)
 	tx.Message = NewMessageClient(tx.config)
 	tx.ModerationReport = NewModerationReportClient(tx.config)
 	tx.Notification = NewNotificationClient(tx.config)
 	tx.NotificationPreference = NewNotificationPreferenceClient(tx.config)
 	tx.OutboxEvent = NewOutboxEventClient(tx.config)
 	tx.PageView = NewPageViewClient(tx.config)
+	tx.PaymentOrder = NewPaymentOrderClient(tx.config)
+	tx.PaymentSetting = NewPaymentSettingClient(tx.config)
 	tx.PermissionGroup = NewPermissionGroupClient(tx.config)
 	tx.PhoneCode = NewPhoneCodeClient(tx.config)
 	tx.Reaction = NewReactionClient(tx.config)
@@ -263,6 +279,8 @@ func (tx *Tx) init() {
 	tx.User = NewUserClient(tx.config)
 	tx.UserIdentity = NewUserIdentityClient(tx.config)
 	tx.VerificationToken = NewVerificationTokenClient(tx.config)
+	tx.Wallet = NewWalletClient(tx.config)
+	tx.WalletEntry = NewWalletEntryClient(tx.config)
 }
 
 // txDriver wraps the given dialect.Tx with a nop dialect.Driver implementation.

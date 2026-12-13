@@ -203,6 +203,9 @@ const ADMIN_ICON_NAMES: ReadonlySet<string> = new Set<IconName>([
   'x',
   'mastodon',
   'rss',
+  'credit-card',
+  'wallet',
+  'coin',
 ]);
 
 /** Icon for a page's nav entry, with `grid` fallback for unknown names. */

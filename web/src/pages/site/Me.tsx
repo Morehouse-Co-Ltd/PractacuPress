@@ -3,9 +3,14 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import type {
   FollowEntry,
   InteractionEntry,
+  PaymentOptions,
+  PaymentOrder,
+  PaymentProviderId,
+  PaymentWalletEntry,
   Page,
   PublicProfile,
   ReadingHistoryEntry,
+  WalletSummary,
 } from '../../types';
 import { useBackend } from '../../lib/backend';
 import { useAuth } from '../../lib/session';
@@ -13,13 +18,23 @@ import { useAsync, useTitle } from '../../lib/hooks';
 import { formatDate } from '../../lib/format';
 import { useToast } from '../../lib/toast';
 import { useT } from '../../lib/i18n';
-import { Avatar, Button, EmptyState, PageLoading, Tabs } from '../../components/ui';
+import { Avatar, Badge, Button, EmptyState, Field, Input, PageLoading, Select, Tabs } from '../../components/ui';
 import { Icon } from '../../components/Icon';
+import { PaymentCheckout } from '../../components/PaymentCheckout';
+import {
+  formatMoney,
+  formatPoints,
+  parseMoneyInput,
+  providerLabel,
+  vipPlanName,
+  walletEntryLabel,
+} from '../../lib/payments';
+import { errorText } from '../../lib/i18n';
 
 /** 个人中心的五个视图；路由参数直接使用同一组键。 */
-type MeTab = 'bookmarks' | 'likes' | 'history' | 'following' | 'followers' | 'members';
+type MeTab = 'bookmarks' | 'likes' | 'history' | 'following' | 'followers' | 'members' | 'wallet';
 
-const TABS: MeTab[] = ['bookmarks', 'likes', 'history', 'following', 'followers', 'members'];
+const TABS: MeTab[] = ['bookmarks', 'likes', 'history', 'following', 'followers', 'members', 'wallet'];
 
 function isTab(value: string | undefined): value is MeTab {
   return !!value && (TABS as string[]).includes(value);
@@ -295,6 +310,187 @@ function MembersPanel() {
   );
 }
 
+/** 余额、积分、会员与充值。 */
+function WalletPanel() {
+  const t = useT();
+  const backend = useBackend();
+  const toast = useToast();
+  const [amount, setAmount] = useState('10');
+  const [provider, setProvider] = useState<PaymentProviderId | ''>('');
+  const [busy, setBusy] = useState(false);
+  const [checkout, setCheckout] = useState<PaymentOrder | null>(null);
+  const options = useAsync<PaymentOptions | null>(
+    () => (backend.paymentOptions ? backend.paymentOptions() : Promise.resolve(null)),
+    [backend],
+  );
+  const wallet = useAsync<WalletSummary | null>(
+    () => (backend.myWallet ? backend.myWallet() : Promise.resolve(null)),
+    [backend],
+  );
+  const entries = useAsync<{ items: PaymentWalletEntry[]; next_cursor?: string }>(
+    () =>
+      backend.walletEntries
+        ? backend.walletEntries({ limit: 20 })
+        : Promise.resolve({ items: [] }),
+    [backend],
+  );
+
+  const reload = () => {
+    wallet.reload();
+    entries.reload();
+  };
+
+  const recharge = async () => {
+    if (!backend.createRecharge || !options.data) return;
+    const minor = parseMoneyInput(amount, options.data.currency);
+    if (minor === null || minor <= 0) {
+      toast.push('error', t('请输入正确的金额'));
+      return;
+    }
+    const selected: PaymentProviderId | undefined = provider || options.data.providers[0]?.id;
+    if (!selected) {
+      toast.push('error', t('当前没有可用的支付渠道'));
+      return;
+    }
+    setBusy(true);
+    try {
+      const order = await backend.createRecharge({ amount_minor: minor, provider: selected });
+      setCheckout(order);
+    } catch (err) {
+      toast.push('error', t('创建充值订单失败'), errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (wallet.loading || options.loading) return <PageLoading label={t('正在载入钱包')} />;
+  if (wallet.error) {
+    return <EmptyState icon="wallet" title={t('无法载入钱包')} body={errorText(wallet.error)} />;
+  }
+  const summary = wallet.data;
+  if (!summary) {
+    return <EmptyState icon="wallet" title={t('钱包暂不可用')} body={t('该后端尚未启用支付模块。')} />;
+  }
+  const currency = summary.currency;
+  return (
+    <div className="form-stack">
+      <div className="pay-stat-grid">
+        <div className="panel pay-stat">
+          <span className="faint tiny">{t('余额')}</span>
+          <strong>{formatMoney(summary.balance_minor, currency)}</strong>
+          {!summary.wallet_enabled ? <span className="tiny faint">{t('本站当前不存储余额')}</span> : null}
+        </div>
+        <div className="panel pay-stat">
+          <span className="faint tiny">{t('积分')}</span>
+          <strong>{formatPoints(summary.points)}</strong>
+          <span className="tiny faint">
+            {summary.points_enabled
+              ? t('每 1 单位支付获得 {rate} 积分', { rate: summary.points_per_unit })
+              : t('积分制未开启')}
+          </span>
+        </div>
+        <div className="panel pay-stat">
+          <span className="faint tiny">{t('会员')}</span>
+          <strong>
+            {summary.vip.active ? vipPlanName(summary.vip.plan) : t('未开通')}
+          </strong>
+          {summary.vip.expires_at ? (
+            <span className="tiny faint">{formatDate(summary.vip.expires_at)}</span>
+          ) : (
+            <Link to="/vip" className="tiny">
+              {t('查看会员方案')}
+            </Link>
+          )}
+        </div>
+      </div>
+
+      {summary.wallet_enabled && (options.data?.providers.length ?? 0) > 0 ? (
+        <section className="panel">
+          <div className="panel-head">
+            <h3>{t('充值')}</h3>
+          </div>
+          <div className="panel-body">
+            <div className="form-grid">
+              <Field label={t('金额')}>
+                <Input value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" />
+              </Field>
+              <Field label={t('支付渠道')}>
+              <Select
+                value={provider}
+                onChange={(event) => setProvider(event.target.value as PaymentProviderId | '')}
+              >
+                  {options.data?.providers.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {providerLabel(item.id)}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+            <div className="row gap-8 mt-8">
+              <Button loading={busy} onClick={() => void recharge()}>
+                {t('创建充值订单')}
+              </Button>
+              <span className="tiny faint">
+                {t('单次 {min} – {max}', {
+                  min: formatMoney(options.data?.recharge_min_minor ?? 0, currency),
+                  max: formatMoney(options.data?.recharge_max_minor ?? 0, currency),
+                })}
+              </span>
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      <section className="panel">
+        <div className="panel-head">
+          <h3>{t('流水')}</h3>
+        </div>
+        <div className="panel-body">
+          {(entries.data?.items.length ?? 0) > 0 ? (
+            <div className="archive-list">
+              {entries.data!.items.map((entry) => (
+                <article className="archive-item" key={entry.id}>
+                  <span className="archive-date">{formatDate(entry.created_at)}</span>
+                  <div>
+                    <h2>{walletEntryLabel(entry.kind)}</h2>
+                    <p className="tiny faint">{entry.note}</p>
+                  </div>
+                  <div className="row gap-8">
+                    {entry.balance_delta_minor ? (
+                      <Badge tone={entry.balance_delta_minor > 0 ? 'ok' : 'neutral'}>
+                        {entry.balance_delta_minor > 0 ? '+' : ''}
+                        {formatMoney(entry.balance_delta_minor, currency)}
+                      </Badge>
+                    ) : null}
+                    {entry.points_delta ? (
+                      <Badge tone="accent">
+                        {entry.points_delta > 0 ? '+' : ''}
+                        {formatPoints(entry.points_delta)}
+                      </Badge>
+                    ) : null}
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <EmptyState icon="wallet" title={t('还没有流水')} body={t('充值或解锁内容后会出现在这里。')} />
+          )}
+        </div>
+      </section>
+
+      <PaymentCheckout
+        order={checkout}
+        onClose={() => setCheckout(null)}
+        onPaid={() => {
+          setCheckout(null);
+          reload();
+        }}
+      />
+    </div>
+  );
+}
+
 export function MePage() {
   const t = useT();
   const { tab: rawTab } = useParams();
@@ -309,6 +505,7 @@ export function MePage() {
     following: t('关注'),
     followers: t('粉丝'),
     members: t('成员目录'),
+    wallet: t('余额与积分'),
   };
 
   return (
@@ -333,8 +530,10 @@ export function MePage() {
         <InteractionPanel tab={tab} />
       ) : tab === 'following' || tab === 'followers' ? (
         <FollowPanel mode={tab} />
-      ) : (
+      ) : tab === 'members' ? (
         <MembersPanel />
+      ) : (
+        <WalletPanel />
       )}
     </div>
   );

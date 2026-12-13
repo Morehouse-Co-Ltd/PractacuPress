@@ -1,4 +1,4 @@
-﻿/* =========================================================
+/* =========================================================
    Practacu Press — 白色主题设计系统
    纸白底、墨色字、发丝线；强调色只用于链接与当前状态。
    ========================================================= */
@@ -23,6 +23,7 @@
 @import './styles/themeLivePreview.css';
 @import './styles/themeBuilderHtml.css';
 @import './styles/themeAdminPage.css';
+@import './styles/payments.css';
 
 :root {
   --bg: #ffffff;

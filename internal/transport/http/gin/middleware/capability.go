@@ -56,6 +56,11 @@ func requiredCapability(c *gin.Context) (site.Capability, bool) {
 			return site.CapabilityViewLog, true
 		case "redirects", "newsletter":
 			return site.CapabilityManageSite, true
+		case "payments":
+			// The payment settings, order queue, manual confirmation and wallet
+			// adjustments all move money or reveal member balances, so they sit
+			// behind the same capability as the rest of site administration.
+			return site.CapabilityManageSite, true
 		case "subscribers", "newsletter-stats", "email-templates", "email-logs", "newsletters":
 			// The newsletter handler predates the capability matrix; classify its
 			// admin paths here as well so a custom group cannot reach them through a

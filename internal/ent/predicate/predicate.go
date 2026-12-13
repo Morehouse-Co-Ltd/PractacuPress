@@ -15,6 +15,9 @@ type Bookmark func(*sql.Selector)
 // Comment is the predicate function for comment builders.
 type Comment func(*sql.Selector)
 
+// ContentEntitlement is the predicate function for contententitlement builders.
+type ContentEntitlement func(*sql.Selector)
+
 // ContentItem is the predicate function for contentitem builders.
 type ContentItem func(*sql.Selector)
 
@@ -48,6 +51,9 @@ type MediaQuotaGuard func(*sql.Selector)
 // MediaUpload is the predicate function for mediaupload builders.
 type MediaUpload func(*sql.Selector)
 
+// Membership is the predicate function for membership builders.
+type Membership func(*sql.Selector)
+
 // Message is the predicate function for message builders.
 type Message func(*sql.Selector)
 
@@ -65,6 +71,12 @@ type OutboxEvent func(*sql.Selector)
 
 // PageView is the predicate function for pageview builders.
 type PageView func(*sql.Selector)
+
+// PaymentOrder is the predicate function for paymentorder builders.
+type PaymentOrder func(*sql.Selector)
+
+// PaymentSetting is the predicate function for paymentsetting builders.
+type PaymentSetting func(*sql.Selector)
 
 // PermissionGroup is the predicate function for permissiongroup builders.
 type PermissionGroup func(*sql.Selector)
@@ -125,3 +137,9 @@ type UserIdentity func(*sql.Selector)
 
 // VerificationToken is the predicate function for verificationtoken builders.
 type VerificationToken func(*sql.Selector)
+
+// Wallet is the predicate function for wallet builders.
+type Wallet func(*sql.Selector)
+
+// WalletEntry is the predicate function for walletentry builders.
+type WalletEntry func(*sql.Selector)

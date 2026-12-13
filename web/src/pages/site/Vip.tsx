@@ -1,0 +1,153 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import type { PaymentOrder, PaymentPurchaseResult, PaymentOptions, WalletSummary } from '../../types';
+import { useBackend } from '../../lib/backend';
+import { useAuth } from '../../lib/session';
+import { useAsync, useTitle } from '../../lib/hooks';
+import { errorText, useT } from '../../lib/i18n';
+import { formatDate } from '../../lib/format';
+import { formatMoney, safeVipColor, safeVipIcon, vipPlanName } from '../../lib/payments';
+import { Badge, Button, Callout, EmptyState, PageLoading } from '../../components/ui';
+import { Icon } from '../../components/Icon';
+import { PaymentCheckout } from '../../components/PaymentCheckout';
+
+/** 会员方案页：公开可看，购买需要登录。 */
+export function VipPage() {
+  const t = useT();
+  useTitle(t('会员'));
+  const backend = useBackend();
+  const { me } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [checkout, setCheckout] = useState<PaymentOrder | null>(null);
+  const options = useAsync<PaymentOptions | null>(
+    () => (backend.paymentOptions ? backend.paymentOptions() : Promise.resolve(null)),
+    [backend],
+  );
+  const wallet = useAsync<WalletSummary | null>(
+    () => (me && backend.myWallet ? backend.myWallet() : Promise.resolve(null)),
+    [backend, me],
+  );
+
+  if (options.loading) return <PageLoading label={t('正在载入会员方案')} />;
+  if (options.error) {
+    return (
+      <div className="shell shell-narrow">
+        <EmptyState
+          icon="wallet"
+          title={t('会员方案暂不可用')}
+          body={errorText(options.error)}
+        />
+      </div>
+    );
+  }
+  const plan = options.data?.vip;
+  if (!plan || !plan.enabled) {
+    return (
+      <div className="shell shell-narrow">
+        <EmptyState
+          icon="wallet"
+          title={t('本站还没有开放会员')}
+          body={t('站长可以在后台「支付与会员」里配置价格、时长和展示名称。')}
+          action={
+            <Link to="/articles" className="btn btn-secondary btn-sm">
+              {t('去看看文章')}
+            </Link>
+          }
+        />
+      </div>
+    );
+  }
+
+  const active = wallet.data?.vip.active ?? false;
+  const buy = async () => {
+    if (!backend.purchasePayment) return;
+    setBusy(true);
+    setError('');
+    try {
+      const result: PaymentPurchaseResult = await backend.purchasePayment({
+        purpose: 'vip',
+        provider: options.data?.providers[0]?.id,
+      });
+      if (result.settled) {
+        wallet.reload();
+        return;
+      }
+      if (result.order) setCheckout({ ...result.order, payment: result.payment });
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const color = safeVipColor(plan.color);
+  return (
+    <div className="shell shell-narrow">
+      <header className="page-head">
+        <p className="eyebrow">Membership</p>
+        <h1 style={{ color }}>{t('会员')}</h1>
+        <p>{t('会员有效期内可以免费阅读全部付费文章，并下载文章附件。')}</p>
+      </header>
+
+      {error ? (
+        <Callout tone="danger" icon="alert">
+          {error}
+        </Callout>
+      ) : null}
+
+      <section className="panel" style={{ marginTop: 20 }}>
+        <div className="panel-head">
+          <h3 style={{ color }}>
+            <Icon name={safeVipIcon(plan.icon) as never} size={18} /> {vipPlanName(plan)}
+          </h3>
+          <p className="muted">
+            {formatMoney(plan.price_minor, options.data?.currency ?? 'CNY')} ·{' '}
+            {t('{days} 天', { days: plan.duration_days })}
+          </p>
+        </div>
+        <div className="panel-body form-stack">
+          {active ? (
+            <Callout tone="ok" icon="check-circle">
+              {t('你已经是会员。')}
+              {wallet.data?.vip.expires_at
+                ? ` ${t('到期时间：{date}', { date: formatDate(wallet.data.vip.expires_at) })}`
+                : ''}
+            </Callout>
+          ) : null}
+          <div className="row gap-8" style={{ flexWrap: 'wrap' }}>
+            <Badge tone="accent">
+              {active ? t('会员生效中') : t('会员未开通')}
+            </Badge>
+            <Badge>{t('余额：{value}', {
+              value: formatMoney(wallet.data?.balance_minor ?? 0, options.data?.currency ?? 'CNY'),
+            })}</Badge>
+          </div>
+          {me ? (
+            <div className="row gap-8" style={{ flexWrap: 'wrap' }}>
+              <Button loading={busy} onClick={() => void buy()}>
+                {active ? t('续费会员') : t('开通会员')}
+              </Button>
+              <Link to="/me/wallet" className="btn btn-secondary">
+                {t('去充值')}
+              </Link>
+            </div>
+          ) : (
+            <Link to={`/login?next=${encodeURIComponent('/vip')}`} className="btn btn-primary">
+              {t('登录后开通')}
+            </Link>
+          )}
+        </div>
+      </section>
+
+      <PaymentCheckout
+        order={checkout}
+        onClose={() => setCheckout(null)}
+        onPaid={() => {
+          setCheckout(null);
+          wallet.reload();
+        }}
+      />
+    </div>
+  );
+}

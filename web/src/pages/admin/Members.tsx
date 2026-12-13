@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { Member, Role } from '../../types';
+import type { AdminMemberWallet, Member, PaymentOptions, Role } from '../../types';
 import { useAuth } from '../../lib/session';
 import { useBackend } from '../../lib/backend';
 import { useAsync, useTitle } from '../../lib/hooks';
@@ -17,6 +17,7 @@ import { siteKindOf } from '../../lib/site';
 import { usePermissions } from '../../lib/usePermissions';
 import { errorText, useT } from '../../lib/i18n';
 import { bytesToMbString, parseMediaQuotaMbInput } from '../../lib/mediaQuota';
+import { formatMoney, formatPoints } from '../../lib/payments';
 import {
   Avatar,
   Badge,
@@ -71,6 +72,9 @@ export function MembersPage() {
   const [editDraft, setEditDraft] = useState({ display_name: '', email: '' });
   const [editError, setEditError] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<Member | null>(null);
+  const [wallets, setWallets] = useState<Record<string, AdminMemberWallet>>({});
+  const [paymentCurrency, setPaymentCurrency] = useState<PaymentOptions['currency']>('CNY');
+  const [walletReady, setWalletReady] = useState(false);
   /** 正在重置两步验证的成员 id：期间禁用按钮，避免重复点击。 */
   const [resettingTwoFactor, setResettingTwoFactor] = useState('');
   const [quotaDrafts, setQuotaDrafts] = useState<Record<string, string>>({});
@@ -79,6 +83,36 @@ export function MembersPage() {
 
   const data = useAsync(async () => (me ? backend.members(me.site_id) : []), [backend, me]);
   const members = data.data ?? [];
+  useEffect(() => {
+    if (!me || !members.length || typeof backend.adminMemberWallets !== 'function') return;
+    let cancelled = false;
+    backend
+      .adminMemberWallets(me.site_id, members.slice(0, 200).map((item) => item.user_id))
+      .then((page) => {
+        if (!cancelled) {
+          setWallets(page.items ?? {});
+          setWalletReady(true);
+        }
+      })
+      .catch(() => {
+        // 旧后端或权限不足时隐藏会员资产列，不影响用户管理本身。
+        if (!cancelled) {
+          setWallets({});
+          setWalletReady(false);
+        }
+      });
+    if (backend.paymentOptions) {
+      backend
+        .paymentOptions()
+        .then((options) => {
+          if (!cancelled) setPaymentCurrency(options.currency);
+        })
+        .catch(() => undefined);
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [backend, me, members]);
   const assignableGroups = groups.filter((item) => item.key !== 'guest');
 
   /** 成员实际落在哪个组：显式分配优先，否则按角色映射到内置组。 */
@@ -508,6 +542,13 @@ export function MembersPage() {
                   <th>{t('用户')}</th>
                   <th>{t('邮箱')}</th>
                   <th>{t('状态')}</th>
+                  {walletReady ? (
+                    <>
+                      <th>{t('余额')}</th>
+                      <th>{t('积分')}</th>
+                      <th>{t('会员')}</th>
+                    </>
+                  ) : null}
                   <th>{t('媒体额度（MB）')}</th>
                   <th>{t('用户组')}</th>
                   <th>{t('用户 ID')}</th>
@@ -549,6 +590,21 @@ export function MembersPage() {
                               : t('已停用')}
                         </Badge>
                       </td>
+                      {walletReady ? (
+                        <>
+                          <td className="tiny">
+                            {formatMoney(wallets[member.user_id]?.balance_minor ?? 0, paymentCurrency)}
+                          </td>
+                          <td className="tiny">{formatPoints(wallets[member.user_id]?.points ?? 0)}</td>
+                          <td>
+                            {wallets[member.user_id]?.vip_active ? (
+                              <Badge tone="accent">{t('会员')}</Badge>
+                            ) : (
+                              <span className="faint">—</span>
+                            )}
+                          </td>
+                        </>
+                      ) : null}
                       <td style={{ minWidth: 250 }}>
                         <div className="row gap-8">
                           <Input

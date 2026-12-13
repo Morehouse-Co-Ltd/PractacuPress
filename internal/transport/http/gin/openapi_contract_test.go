@@ -34,6 +34,7 @@ import (
 	"github.com/practacu/practacu-press/internal/newsletter"
 	"github.com/practacu/practacu-press/internal/notifications"
 	"github.com/practacu/practacu-press/internal/outbox"
+	"github.com/practacu/practacu-press/internal/payments"
 	"github.com/practacu/practacu-press/internal/platform/config"
 	"github.com/practacu/practacu-press/internal/platform/errors"
 	"github.com/practacu/practacu-press/internal/platform/page"
@@ -190,6 +191,9 @@ func buildRouter() *gin.Engine {
 		// a nil manager (they answer 500, no request reaches them here).
 		StorageAdmin: storageadmin.NewHandler(nil, storageadmin.HandlerConfig{}),
 		Newsletter:   newsletter.NewHandler(nil, newsletter.HandlerConfig{}),
+		// Payments are a first-party module; mounting with a nil service only
+		// registers the routes, which is all this contract check needs.
+		Payments: payments.NewHandler(nil, payments.HandlerConfig{}),
 	})
 }
 

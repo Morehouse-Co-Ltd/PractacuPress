@@ -42,6 +42,7 @@ import (
 	"github.com/practacu/practacu-press/internal/infrastructure/newsletterstore"
 	"github.com/practacu/practacu-press/internal/infrastructure/notificationstore"
 	"github.com/practacu/practacu-press/internal/infrastructure/outboxstore"
+	"github.com/practacu/practacu-press/internal/infrastructure/paymentstore"
 	"github.com/practacu/practacu-press/internal/infrastructure/platformstore"
 	"github.com/practacu/practacu-press/internal/infrastructure/redirectstore"
 	"github.com/practacu/practacu-press/internal/infrastructure/safetystore"
@@ -56,6 +57,7 @@ import (
 	"github.com/practacu/practacu-press/internal/observability"
 	"github.com/practacu/practacu-press/internal/operator"
 	"github.com/practacu/practacu-press/internal/outbox"
+	"github.com/practacu/practacu-press/internal/payments"
 	"github.com/practacu/practacu-press/internal/permalink"
 	"github.com/practacu/practacu-press/internal/platform/config"
 	"github.com/practacu/practacu-press/internal/platform/emailgateway"
@@ -318,6 +320,9 @@ func run() error {
 		Resolver:   storageManager,
 		References: contentRepo,
 		Design:     sitestore.NewDesignReferences(handle.Client),
+		// The explicit article attachment list is the only way an attachment
+		// becomes readable through the paid content route.
+		Attachments: contentRepo,
 		QuotaDefaults: media.QuotaDefaults{
 			UserBytes: cfg.MediaDefaultUserQuotaBytes,
 			SiteBytes: cfg.MediaDefaultSiteQuotaBytes,
@@ -581,7 +586,10 @@ func run() error {
 		// The media store plus the live storage setting bound the media bytes one
 		// article can reference per author.
 		ArticleMediaQuota: articleMediaQuota{store: mediaRepo, settings: storageManager},
-		Sanitizer:         securitySanitizer{client: securityClient},
+		// Attachments are linked through the article row; media owns the bytes and
+		// validates ownership/purpose here.
+		AttachmentValidator: mediaService,
+		Sanitizer:           securitySanitizer{client: securityClient},
 		// The same word list that filters comments also filters article and post
 		// submissions; content never publishes around the policy.
 		ContentGuard: safetyService,
@@ -603,6 +611,21 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("build content service: %w", err)
 	}
+
+	// Payments: one host-native module, not an installed extension. The content
+	// service supplies the article price and attachment list, while the payment
+	// module answers the entitlement question the content projection asks.
+	paymentRepo := paymentstore.New(handle.Client)
+	paymentService, err := payments.NewService(payments.ServiceConfig{
+		Repository: paymentRepo,
+		Content:    payments.ContentAdapter{Service: contentService},
+		Cipher:     fieldCipher,
+		Logger:     logger,
+	})
+	if err != nil {
+		return fmt.Errorf("build payment service: %w", err)
+	}
+	go runPaymentReconciler(ctx, logger, paymentService)
 
 	// The resolver needs a content lookup and the content service needs a rule
 	// writer; wiring the second edge here keeps both constructors independent.
@@ -1072,6 +1095,27 @@ func run() error {
 			// The unlock grant cookie follows the same transport policy as the
 			// session cookies.
 			CookieSecure: cfg.CookieSecure,
+			PaidAccess:   paymentAccessAdapter{service: paymentService},
+		}),
+		Payments: payments.NewHandler(paymentService, payments.HandlerConfig{
+			Principal: func(c *gin.Context) (payments.Actor, bool) {
+				principal, ok := middleware.PrincipalFrom(c)
+				if !ok {
+					return payments.Actor{}, false
+				}
+				out := payments.Actor{
+					UserID: principal.UserID,
+					SiteID: principal.SiteID,
+					Role:   principal.Role,
+				}
+				if member, ok := middleware.MembershipFrom(c); ok {
+					out.CanManageSite = member.Allows(site.CapabilityManageSite)
+				}
+				return out, true
+			},
+			Site:        func(c *gin.Context) (site.Site, bool) { return middleware.SiteFrom(c) },
+			Attachments: payments.ContentAdapter{Service: contentService},
+			Media:       payments.MediaAdapter{Service: mediaService},
 		}),
 		Analytics: analytics.NewHandler(analyticsService, analytics.HandlerConfig{
 			Principal: func(c *gin.Context) (analytics.Actor, bool) {
@@ -1775,6 +1819,26 @@ func (n contentReviewNotifier) NotifyReview(ctx context.Context, in content.Revi
 	return err
 }
 
+// paymentAccessAdapter maps the payment module's paid-access answer onto the
+// content handler's smaller question. The two types are intentionally separate:
+// content must not import payments, so the composition root is where they meet.
+type paymentAccessAdapter struct {
+	service *payments.Service
+}
+
+// PaidAccess reports whether the reader owns the article or has an active VIP.
+func (a paymentAccessAdapter) PaidAccess(ctx context.Context, siteID, userID, contentID string) (content.PaidAccess, error) {
+	access, err := a.service.PaidAccess(ctx, siteID, userID, contentID)
+	if err != nil {
+		return content.PaidAccess{}, err
+	}
+	return content.PaidAccess{
+		Entitled:  access.Entitled,
+		VIP:       access.VIP,
+		Available: access.Available,
+	}, nil
+}
+
 // membershipPermissions returns the caller's permission matrix for actor types that
 // authorize by capability rather than by role.
 //
@@ -1902,6 +1966,35 @@ func runContentScheduler(ctx context.Context, logger *slog.Logger, service *cont
 			}
 			if purged > 0 {
 				logger.Info("trash retention pass", "purged", purged)
+			}
+		}
+	}
+}
+
+// paymentReconcileInterval bounds how quickly a paid order that never reached the
+// callback endpoint is discovered by the active query.
+const paymentReconcileInterval = 60 * time.Second
+
+// runPaymentReconciler asks the gateways about pending orders. Epay has no
+// reliable query API, so those orders stay in the manual confirmation queue.
+func runPaymentReconciler(ctx context.Context, logger *slog.Logger, service *payments.Service) {
+	if service == nil {
+		return
+	}
+	ticker := time.NewTicker(paymentReconcileInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			settled, err := service.Reconcile(ctx, 50)
+			if err != nil {
+				logger.Error("payment reconcile pass failed", "error", err)
+				continue
+			}
+			if settled > 0 {
+				logger.Info("payment reconcile pass", "settled", settled)
 			}
 		}
 	}

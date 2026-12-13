@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import type { Comment, ContentKind, ReportReason, ToggleResult } from '../../types';
+import type {
+  ArticleAttachment,
+  Comment,
+  ContentKind,
+  PaymentOptions,
+  PaymentOrder,
+  ReportReason,
+  ToggleResult,
+} from '../../types';
 import { useAuth } from '../../lib/session';
 import { useBackend, isDemo } from '../../lib/backend';
 import { useAsync, useScrollProgress } from '../../lib/hooks';
@@ -10,6 +18,7 @@ import {
   KIND_LABEL,
   formatDate,
   formatDateTime,
+  formatBytes,
   readingTime,
 } from '../../lib/format';
 import {
@@ -43,9 +52,11 @@ import { ResponsiveHtml } from '../../components/ResponsiveHtml';
 import { CaptchaField, useCaptchaStatus } from '../../components/Captcha';
 import { useArticleMath } from '../../components/ArticleMath';
 import { useToast } from '../../lib/toast';
+import { errorText, useT } from '../../lib/i18n';
+import { formatMoney, previewPercentLabel } from '../../lib/payments';
+import { PaymentCheckout } from '../../components/PaymentCheckout';
 import { useSeo, articleJsonLd, breadcrumbJsonLd } from '../../lib/seo';
 import { firstImage } from '../../lib/markdown';
-import { useT } from '../../lib/i18n';
 import {
   clipTitle,
   contentPath,
@@ -278,12 +289,19 @@ export function ContentDetailPage({
   const [unlockPassword, setUnlockPassword] = useState('');
   const [unlockBusy, setUnlockBusy] = useState(false);
   const [unlockError, setUnlockError] = useState('');
+  const [payOrder, setPayOrder] = useState<PaymentOrder | null>(null);
+  const [payBusy, setPayBusy] = useState(false);
+  const [payError, setPayError] = useState('');
+  const [attachments, setAttachments] = useState<ArticleAttachment[]>([]);
 
   const content = useAsync(
     () => (initialItem ? Promise.resolve(initialItem) : backend.getContent(kind, id)),
     [backend, kind, id, initialItem?.id],
   );
-  const item = initialItem ?? content.data;
+  // The reloaded response wins over the route's initial item: after an unlock or
+  // a paid purchase the detail request returns the full body and must replace the
+  // preview the router fetched.
+  const item = content.data ?? initialItem;
   const publicPath = item
     ? contentPermalink(item, customization.seo.permalinks)
     : `/${kind === 'article' ? 'a' : 'p'}/${id}`;
@@ -313,6 +331,28 @@ export function ContentDetailPage({
       ? authorProfile.data.display_name
       : undefined;
   const authorName = item?.author_name || profileAuthorName;
+  const paymentOptions = useAsync<PaymentOptions | null>(
+    () => (backend.paymentOptions ? backend.paymentOptions() : Promise.resolve(null)),
+    [backend],
+  );
+  useEffect(() => {
+    if (!item || !backend.articleAttachments) {
+      setAttachments([]);
+      return;
+    }
+    let cancelled = false;
+    backend
+      .articleAttachments(item.id, kind)
+      .then((result) => {
+        if (!cancelled) setAttachments(result.items);
+      })
+      .catch(() => {
+        if (!cancelled) setAttachments([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [backend, item?.id, kind, item?.paywall?.locked]);
   // 作者明确隐藏封面时，整块 .article-hero 不渲染，避免留下空画框。
   // 封面已迁入内容模型（Beta 1.2）：内容对象优先，站点外观里的旧配置回退。
   const coverHidden = useCoverHidden(item?.id, item);
@@ -487,6 +527,33 @@ export function ContentDetailPage({
       setUnlockError(err instanceof Error ? err.message : t('解锁失败。'));
     } finally {
       setUnlockBusy(false);
+    }
+  };
+
+  /** 用余额/渠道购买付费文章；已购或 VIP 时服务端直接返回完整正文。 */
+  const unlockPaid = async () => {
+    if (!me) {
+      requireLogin();
+      return;
+    }
+    if (!backend.purchasePayment || !item) return;
+    setPayBusy(true);
+    setPayError('');
+    try {
+      const result = await backend.purchasePayment({
+        purpose: 'article',
+        target_id: item.id,
+        provider: paymentOptions.data?.providers[0]?.id,
+      });
+      if (result.settled) {
+        content.reload();
+        return;
+      }
+      if (result.order) setPayOrder({ ...result.order, payment: result.payment });
+    } catch (err) {
+      setPayError(errorText(err));
+    } finally {
+      setPayBusy(false);
     }
   };
 
@@ -978,6 +1045,92 @@ export function ContentDetailPage({
               html={item.rendered_html}
             />
           )}
+
+          {item.paywall?.enabled ? (
+            <div className="paywall-gate panel">
+              <div className="panel-body form-stack">
+                <div className="row gap-8" style={{ flexWrap: 'wrap' }}>
+                  <Badge tone={item.paywall.locked ? 'warn' : 'ok'} dot>
+                    {item.paywall.locked ? t('付费阅读') : t('已解锁')}
+                  </Badge>
+                  <span className="muted">
+                    {t('价格：{price}', {
+                      price: formatMoney(
+                        item.paywall.price_minor,
+                        paymentOptions.data?.currency ?? 'CNY',
+                      ),
+                    })}
+                    {' · '}
+                    {previewPercentLabel(item.paywall.preview_percent)}
+                  </span>
+                </div>
+                {item.paywall.locked ? (
+                  <>
+                    <p className="muted">
+                      {t('继续阅读需要解锁全文；解锁后永久有效，文章附件同时开放。')}
+                    </p>
+                    {payError ? (
+                      <Callout tone="danger" icon="alert">
+                        {payError}
+                      </Callout>
+                    ) : null}
+                    <div className="row gap-8" style={{ flexWrap: 'wrap' }}>
+                      {me ? (
+                        <Button
+                          loading={payBusy}
+                          disabled={!item.paywall.available}
+                          onClick={() => void unlockPaid()}
+                        >
+                          {item.paywall.available ? t('解锁阅读') : t('支付功能未启用')}
+                        </Button>
+                      ) : (
+                        <Button onClick={requireLogin}>{t('登录后解锁')}</Button>
+                      )}
+                      <Link to="/me/wallet" className="btn btn-secondary">
+                        {t('去充值')}
+                      </Link>
+                    </div>
+                  </>
+                ) : (
+                  <p className="muted tiny">{t('你已拥有这篇内容的阅读权限。')}</p>
+                )}
+              </div>
+            </div>
+          ) : null}
+
+          {attachments.length ? (
+            <section className="panel paywall-attachments">
+              <div className="panel-head">
+                <h3>{t('附件')}</h3>
+              </div>
+              <div className="panel-body form-stack">
+                {attachments.map((attachment) => (
+                  <div className="row gap-8" key={attachment.id} style={{ justifyContent: 'space-between' }}>
+                    <span>
+                      <Icon name={attachment.locked ? 'lock' : 'file'} size={15} /> {attachment.file_name}
+                      <span className="tiny faint"> · {formatBytes(attachment.size)}</span>
+                    </span>
+                    {attachment.locked || !attachment.url ? (
+                      <Badge tone="warn">{t('解锁后可下载')}</Badge>
+                    ) : (
+                      <a className="btn btn-secondary btn-sm" href={attachment.url}>
+                        {t('下载')}
+                      </a>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
+          <PaymentCheckout
+            order={payOrder}
+            onClose={() => setPayOrder(null)}
+            onPaid={() => {
+              setPayOrder(null);
+              content.reload();
+            }}
+          />
 
           <div className="article-foot">
             <div className="reaction-row">

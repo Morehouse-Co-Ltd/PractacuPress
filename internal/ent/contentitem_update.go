@@ -310,6 +310,104 @@ func (_u *ContentItemUpdate) ClearAccessPasswordHash() *ContentItemUpdate {
 	return _u
 }
 
+// SetPaywallEnabled sets the "paywall_enabled" field.
+func (_u *ContentItemUpdate) SetPaywallEnabled(v bool) *ContentItemUpdate {
+	_u.mutation.SetPaywallEnabled(v)
+	return _u
+}
+
+// SetNillablePaywallEnabled sets the "paywall_enabled" field if the given value is not nil.
+func (_u *ContentItemUpdate) SetNillablePaywallEnabled(v *bool) *ContentItemUpdate {
+	if v != nil {
+		_u.SetPaywallEnabled(*v)
+	}
+	return _u
+}
+
+// SetPriceMinor sets the "price_minor" field.
+func (_u *ContentItemUpdate) SetPriceMinor(v int64) *ContentItemUpdate {
+	_u.mutation.ResetPriceMinor()
+	_u.mutation.SetPriceMinor(v)
+	return _u
+}
+
+// SetNillablePriceMinor sets the "price_minor" field if the given value is not nil.
+func (_u *ContentItemUpdate) SetNillablePriceMinor(v *int64) *ContentItemUpdate {
+	if v != nil {
+		_u.SetPriceMinor(*v)
+	}
+	return _u
+}
+
+// AddPriceMinor adds value to the "price_minor" field.
+func (_u *ContentItemUpdate) AddPriceMinor(v int64) *ContentItemUpdate {
+	_u.mutation.AddPriceMinor(v)
+	return _u
+}
+
+// SetPreviewPercent sets the "preview_percent" field.
+func (_u *ContentItemUpdate) SetPreviewPercent(v int) *ContentItemUpdate {
+	_u.mutation.ResetPreviewPercent()
+	_u.mutation.SetPreviewPercent(v)
+	return _u
+}
+
+// SetNillablePreviewPercent sets the "preview_percent" field if the given value is not nil.
+func (_u *ContentItemUpdate) SetNillablePreviewPercent(v *int) *ContentItemUpdate {
+	if v != nil {
+		_u.SetPreviewPercent(*v)
+	}
+	return _u
+}
+
+// AddPreviewPercent adds value to the "preview_percent" field.
+func (_u *ContentItemUpdate) AddPreviewPercent(v int) *ContentItemUpdate {
+	_u.mutation.AddPreviewPercent(v)
+	return _u
+}
+
+// SetPreviewHTML sets the "preview_html" field.
+func (_u *ContentItemUpdate) SetPreviewHTML(v string) *ContentItemUpdate {
+	_u.mutation.SetPreviewHTML(v)
+	return _u
+}
+
+// SetNillablePreviewHTML sets the "preview_html" field if the given value is not nil.
+func (_u *ContentItemUpdate) SetNillablePreviewHTML(v *string) *ContentItemUpdate {
+	if v != nil {
+		_u.SetPreviewHTML(*v)
+	}
+	return _u
+}
+
+// SetLockAttachments sets the "lock_attachments" field.
+func (_u *ContentItemUpdate) SetLockAttachments(v bool) *ContentItemUpdate {
+	_u.mutation.SetLockAttachments(v)
+	return _u
+}
+
+// SetNillableLockAttachments sets the "lock_attachments" field if the given value is not nil.
+func (_u *ContentItemUpdate) SetNillableLockAttachments(v *bool) *ContentItemUpdate {
+	if v != nil {
+		_u.SetLockAttachments(*v)
+	}
+	return _u
+}
+
+// SetAttachmentIds sets the "attachment_ids" field.
+func (_u *ContentItemUpdate) SetAttachmentIds(v string) *ContentItemUpdate {
+	_u.mutation.SetAttachmentIds(v)
+	return _u
+}
+
+// SetNillableAttachmentIds sets the "attachment_ids" field if the given value is not nil.
+func (_u *ContentItemUpdate) SetNillableAttachmentIds(v *string) *ContentItemUpdate {
+	if v != nil {
+		_u.SetAttachmentIds(*v)
+	}
+	return _u
+}
+
 // SetViewCount sets the "view_count" field.
 func (_u *ContentItemUpdate) SetViewCount(v int) *ContentItemUpdate {
 	_u.mutation.ResetViewCount()
@@ -609,6 +707,16 @@ func (_u *ContentItemUpdate) check() error {
 			return &ValidationError{Name: "access_password_hash", err: fmt.Errorf(`ent: validator failed for field "ContentItem.access_password_hash": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.PriceMinor(); ok {
+		if err := contentitem.PriceMinorValidator(v); err != nil {
+			return &ValidationError{Name: "price_minor", err: fmt.Errorf(`ent: validator failed for field "ContentItem.price_minor": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.PreviewPercent(); ok {
+		if err := contentitem.PreviewPercentValidator(v); err != nil {
+			return &ValidationError{Name: "preview_percent", err: fmt.Errorf(`ent: validator failed for field "ContentItem.preview_percent": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.ViewCount(); ok {
 		if err := contentitem.ViewCountValidator(v); err != nil {
 			return &ValidationError{Name: "view_count", err: fmt.Errorf(`ent: validator failed for field "ContentItem.view_count": %w`, err)}
@@ -740,6 +848,30 @@ func (_u *ContentItemUpdate) sqlSave(ctx context.Context) (_node int, err error)
 	}
 	if _u.mutation.AccessPasswordHashCleared() {
 		_spec.ClearField(contentitem.FieldAccessPasswordHash, field.TypeString)
+	}
+	if value, ok := _u.mutation.PaywallEnabled(); ok {
+		_spec.SetField(contentitem.FieldPaywallEnabled, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.PriceMinor(); ok {
+		_spec.SetField(contentitem.FieldPriceMinor, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedPriceMinor(); ok {
+		_spec.AddField(contentitem.FieldPriceMinor, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.PreviewPercent(); ok {
+		_spec.SetField(contentitem.FieldPreviewPercent, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedPreviewPercent(); ok {
+		_spec.AddField(contentitem.FieldPreviewPercent, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.PreviewHTML(); ok {
+		_spec.SetField(contentitem.FieldPreviewHTML, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.LockAttachments(); ok {
+		_spec.SetField(contentitem.FieldLockAttachments, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.AttachmentIds(); ok {
+		_spec.SetField(contentitem.FieldAttachmentIds, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.ViewCount(); ok {
 		_spec.SetField(contentitem.FieldViewCount, field.TypeInt, value)
@@ -1091,6 +1223,104 @@ func (_u *ContentItemUpdateOne) ClearAccessPasswordHash() *ContentItemUpdateOne 
 	return _u
 }
 
+// SetPaywallEnabled sets the "paywall_enabled" field.
+func (_u *ContentItemUpdateOne) SetPaywallEnabled(v bool) *ContentItemUpdateOne {
+	_u.mutation.SetPaywallEnabled(v)
+	return _u
+}
+
+// SetNillablePaywallEnabled sets the "paywall_enabled" field if the given value is not nil.
+func (_u *ContentItemUpdateOne) SetNillablePaywallEnabled(v *bool) *ContentItemUpdateOne {
+	if v != nil {
+		_u.SetPaywallEnabled(*v)
+	}
+	return _u
+}
+
+// SetPriceMinor sets the "price_minor" field.
+func (_u *ContentItemUpdateOne) SetPriceMinor(v int64) *ContentItemUpdateOne {
+	_u.mutation.ResetPriceMinor()
+	_u.mutation.SetPriceMinor(v)
+	return _u
+}
+
+// SetNillablePriceMinor sets the "price_minor" field if the given value is not nil.
+func (_u *ContentItemUpdateOne) SetNillablePriceMinor(v *int64) *ContentItemUpdateOne {
+	if v != nil {
+		_u.SetPriceMinor(*v)
+	}
+	return _u
+}
+
+// AddPriceMinor adds value to the "price_minor" field.
+func (_u *ContentItemUpdateOne) AddPriceMinor(v int64) *ContentItemUpdateOne {
+	_u.mutation.AddPriceMinor(v)
+	return _u
+}
+
+// SetPreviewPercent sets the "preview_percent" field.
+func (_u *ContentItemUpdateOne) SetPreviewPercent(v int) *ContentItemUpdateOne {
+	_u.mutation.ResetPreviewPercent()
+	_u.mutation.SetPreviewPercent(v)
+	return _u
+}
+
+// SetNillablePreviewPercent sets the "preview_percent" field if the given value is not nil.
+func (_u *ContentItemUpdateOne) SetNillablePreviewPercent(v *int) *ContentItemUpdateOne {
+	if v != nil {
+		_u.SetPreviewPercent(*v)
+	}
+	return _u
+}
+
+// AddPreviewPercent adds value to the "preview_percent" field.
+func (_u *ContentItemUpdateOne) AddPreviewPercent(v int) *ContentItemUpdateOne {
+	_u.mutation.AddPreviewPercent(v)
+	return _u
+}
+
+// SetPreviewHTML sets the "preview_html" field.
+func (_u *ContentItemUpdateOne) SetPreviewHTML(v string) *ContentItemUpdateOne {
+	_u.mutation.SetPreviewHTML(v)
+	return _u
+}
+
+// SetNillablePreviewHTML sets the "preview_html" field if the given value is not nil.
+func (_u *ContentItemUpdateOne) SetNillablePreviewHTML(v *string) *ContentItemUpdateOne {
+	if v != nil {
+		_u.SetPreviewHTML(*v)
+	}
+	return _u
+}
+
+// SetLockAttachments sets the "lock_attachments" field.
+func (_u *ContentItemUpdateOne) SetLockAttachments(v bool) *ContentItemUpdateOne {
+	_u.mutation.SetLockAttachments(v)
+	return _u
+}
+
+// SetNillableLockAttachments sets the "lock_attachments" field if the given value is not nil.
+func (_u *ContentItemUpdateOne) SetNillableLockAttachments(v *bool) *ContentItemUpdateOne {
+	if v != nil {
+		_u.SetLockAttachments(*v)
+	}
+	return _u
+}
+
+// SetAttachmentIds sets the "attachment_ids" field.
+func (_u *ContentItemUpdateOne) SetAttachmentIds(v string) *ContentItemUpdateOne {
+	_u.mutation.SetAttachmentIds(v)
+	return _u
+}
+
+// SetNillableAttachmentIds sets the "attachment_ids" field if the given value is not nil.
+func (_u *ContentItemUpdateOne) SetNillableAttachmentIds(v *string) *ContentItemUpdateOne {
+	if v != nil {
+		_u.SetAttachmentIds(*v)
+	}
+	return _u
+}
+
 // SetViewCount sets the "view_count" field.
 func (_u *ContentItemUpdateOne) SetViewCount(v int) *ContentItemUpdateOne {
 	_u.mutation.ResetViewCount()
@@ -1403,6 +1633,16 @@ func (_u *ContentItemUpdateOne) check() error {
 			return &ValidationError{Name: "access_password_hash", err: fmt.Errorf(`ent: validator failed for field "ContentItem.access_password_hash": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.PriceMinor(); ok {
+		if err := contentitem.PriceMinorValidator(v); err != nil {
+			return &ValidationError{Name: "price_minor", err: fmt.Errorf(`ent: validator failed for field "ContentItem.price_minor": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.PreviewPercent(); ok {
+		if err := contentitem.PreviewPercentValidator(v); err != nil {
+			return &ValidationError{Name: "preview_percent", err: fmt.Errorf(`ent: validator failed for field "ContentItem.preview_percent": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.ViewCount(); ok {
 		if err := contentitem.ViewCountValidator(v); err != nil {
 			return &ValidationError{Name: "view_count", err: fmt.Errorf(`ent: validator failed for field "ContentItem.view_count": %w`, err)}
@@ -1551,6 +1791,30 @@ func (_u *ContentItemUpdateOne) sqlSave(ctx context.Context) (_node *ContentItem
 	}
 	if _u.mutation.AccessPasswordHashCleared() {
 		_spec.ClearField(contentitem.FieldAccessPasswordHash, field.TypeString)
+	}
+	if value, ok := _u.mutation.PaywallEnabled(); ok {
+		_spec.SetField(contentitem.FieldPaywallEnabled, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.PriceMinor(); ok {
+		_spec.SetField(contentitem.FieldPriceMinor, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedPriceMinor(); ok {
+		_spec.AddField(contentitem.FieldPriceMinor, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.PreviewPercent(); ok {
+		_spec.SetField(contentitem.FieldPreviewPercent, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedPreviewPercent(); ok {
+		_spec.AddField(contentitem.FieldPreviewPercent, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.PreviewHTML(); ok {
+		_spec.SetField(contentitem.FieldPreviewHTML, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.LockAttachments(); ok {
+		_spec.SetField(contentitem.FieldLockAttachments, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.AttachmentIds(); ok {
+		_spec.SetField(contentitem.FieldAttachmentIds, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.ViewCount(); ok {
 		_spec.SetField(contentitem.FieldViewCount, field.TypeInt, value)

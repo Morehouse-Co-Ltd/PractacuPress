@@ -221,6 +221,15 @@ type UnlockTokens interface {
 	VerifyContentUnlock(ctx context.Context, token, siteID, contentID string) bool
 }
 
+// AttachmentValidator checks that an attachment id may be linked to one article.
+//
+// It is a narrow port so content does not import media. The server adapts
+// media.Service; a nil port rejects every attachment id rather than storing a
+// reference nobody can validate.
+type AttachmentValidator interface {
+	ValidateAttachmentForContent(ctx context.Context, siteID, userID string, role site.Role, assetID string) error
+}
+
 // UnlockGrant is the result of a successful unlock.
 type UnlockGrant struct {
 	Token     string
@@ -269,6 +278,7 @@ type Service struct {
 	publishMode  PublishModeFunc
 	draftQuota   DraftQuotaStore
 	articleMedia ArticleMediaQuota
+	attachments  AttachmentValidator
 	notifier     ReviewNotifier
 	hasher       AccessPasswordHasher
 	unlocks      UnlockTokens
@@ -301,6 +311,10 @@ type ServiceConfig struct {
 	DraftQuota DraftQuotaStore
 	// ArticleMediaQuota enables the per-article media budget. Nil skips the check.
 	ArticleMediaQuota ArticleMediaQuota
+	// AttachmentValidator validates the explicit article attachment list. Nil
+	// rejects attachments, because an unvalidated id must never become a paid
+	// download.
+	AttachmentValidator AttachmentValidator
 	// ReviewNotifier reports publish/reject decisions to the author. Nil disables
 	// the inbox notification; the decision itself is unaffected.
 	ReviewNotifier ReviewNotifier
@@ -343,6 +357,7 @@ func NewService(cfg ServiceConfig) (*Service, error) {
 		publishMode:    cfg.PublishMode,
 		draftQuota:     cfg.DraftQuota,
 		articleMedia:   cfg.ArticleMediaQuota,
+		attachments:    cfg.AttachmentValidator,
 		notifier:       cfg.ReviewNotifier,
 		hasher:         cfg.AccessPasswordHasher,
 		unlocks:        cfg.UnlockTokens,
@@ -434,6 +449,9 @@ func (s *Service) CreateDraft(ctx context.Context, actor Actor, kind Kind, in Dr
 	if err := s.applyAccessFields(ctx, &item, validated, true); err != nil {
 		return Content{}, err
 	}
+	if err := s.applyPaidFields(ctx, actor, &item, validated); err != nil {
+		return Content{}, err
+	}
 	applySeoFields(&item, validated)
 	if err := s.applySchedule(ctx, actor, &item, validated.PublishAt, now); err != nil {
 		return Content{}, err
@@ -448,6 +466,7 @@ func (s *Service) CreateDraft(ctx context.Context, actor Actor, kind Kind, in Dr
 	}
 
 	securityErr := s.applySanitization(ctx, &item)
+	finalizePreview(&item)
 	if safetyOutcome.Review && item.Status == StatusDraft {
 		item.Status = StatusPendingReview
 	}
@@ -600,6 +619,9 @@ func (s *Service) UpdateDraft(ctx context.Context, actor Actor, contentID string
 	if err := s.applyAccessFields(ctx, &item, validated, false); err != nil {
 		return Content{}, err
 	}
+	if err := s.applyPaidFields(ctx, actor, &item, validated); err != nil {
+		return Content{}, err
+	}
 	applySeoFields(&item, validated)
 	// Scheduling only applies to a draft: a published item is already live, and a
 	// pending/rejected item has to pass its review first.
@@ -632,6 +654,7 @@ func (s *Service) UpdateDraft(ctx context.Context, actor Actor, contentID string
 		return Content{}, safetyErr
 	}
 	securityErr := s.applySanitization(ctx, &item)
+	finalizePreview(&item)
 	if safetyOutcome.Review && !wasPublished && item.Status == StatusDraft {
 		item.Status = StatusPendingReview
 	}
@@ -900,6 +923,7 @@ func (s *Service) RestoreRevision(
 
 	wasPublished := item.Status == StatusPublished
 	securityErr := s.applySanitization(ctx, &restored)
+	finalizePreview(&restored)
 	if securityErr != nil && wasPublished {
 		return Content{}, ErrSecurityUnavailable
 	}
@@ -1290,7 +1314,15 @@ func (s *Service) Search(ctx context.Context, actor Actor, query SearchQuery) (S
 	for _, item := range pageResult.Items {
 		hit := SearchHit{Content: item}
 		if query.Highlight {
-			body := PlainText(item.RenderedHTML, item.SourceBody, item.SourceFormat)
+			rendered := item.RenderedHTML
+			source := item.SourceBody
+			if item.PaywallEnabled {
+				rendered = item.PreviewHTML
+				// The raw source may contain the whole body; a snippet must not
+				// index it for the same reason the rendered body is truncated.
+				source = ""
+			}
+			body := PlainText(rendered, source, item.SourceFormat)
 			hit.Snippet = SearchSnippet(body, term, 160)
 			if hit.Snippet == "" {
 				hit.Snippet = SearchSnippet(item.Summary, term, 160)

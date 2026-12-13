@@ -31,6 +31,22 @@ type HandlerConfig struct {
 	// CookieSecure marks the unlock cookie Secure. It mirrors the site cookie
 	// policy so a password grant never travels over plain HTTP in production.
 	CookieSecure bool
+	// PaidAccess answers whether a reader may see the full body of a paid item.
+	// Nil keeps every paid item locked (the safe default for a deployment that did
+	// not wire the payment module).
+	PaidAccess PaidAccessChecker
+}
+
+// PaidAccess is the entitlement question content asks the payment module.
+type PaidAccess struct {
+	Entitled  bool
+	VIP       bool
+	Available bool
+}
+
+// PaidAccessChecker is implemented by the payment service.
+type PaidAccessChecker interface {
+	PaidAccess(ctx context.Context, siteID, userID, contentID string) (PaidAccess, error)
 }
 
 // Handler exposes content authoring and moderation over HTTP.
@@ -39,6 +55,7 @@ type Handler struct {
 	principal    PrincipalFunc
 	site         SiteFunc
 	cookieSecure bool
+	paid         PaidAccessChecker
 }
 
 // NewHandler builds a Handler.
@@ -51,7 +68,7 @@ func NewHandler(service *Service, cfg HandlerConfig) *Handler {
 	if siteOf == nil {
 		siteOf = func(*gin.Context) (site.Site, bool) { return site.Site{}, false }
 	}
-	return &Handler{service: service, principal: principal, site: siteOf, cookieSecure: cfg.CookieSecure}
+	return &Handler{service: service, principal: principal, site: siteOf, cookieSecure: cfg.CookieSecure, paid: cfg.PaidAccess}
 }
 
 // actor resolves the caller, falling back to an anonymous reader on a public site.
@@ -172,6 +189,15 @@ type contentResponse struct {
 	AccessMode        string `json:"access_mode"`
 	HasAccessPassword bool   `json:"has_access_password"`
 	CommentPolicy     string `json:"comment_policy"`
+	// Paywall is the paid reading overlay. A locked item carries only
+	// preview_html in RenderedHTML; the full body never leaves the server.
+	Paywall       *paywallResponse `json:"paywall,omitempty"`
+	AttachmentIDs []string         `json:"attachment_ids,omitempty"`
+	// The editor needs the raw configuration, not only the reader projection.
+	PaywallEnabled  bool  `json:"paywall_enabled"`
+	PriceMinor      int64 `json:"price_minor"`
+	PreviewPercent  int   `json:"preview_percent"`
+	LockAttachments bool  `json:"lock_attachments"`
 	// ViewCount is the de-duplicated read counter (FSD A-16). Lists carry it so the
 	// archive can show it without a second request per item.
 	ViewCount int       `json:"view_count"`
@@ -196,6 +222,15 @@ type contentResponse struct {
 	CoverAlt       string `json:"cover_alt"`
 	CoverPosition  string `json:"cover_position"`
 	CoverHidden    bool   `json:"cover_hidden"`
+}
+
+// paywallResponse is the client-facing description of a paid item.
+type paywallResponse struct {
+	Enabled        bool  `json:"enabled"`
+	PriceMinor     int64 `json:"price_minor"`
+	PreviewPercent int   `json:"preview_percent"`
+	Locked         bool  `json:"locked"`
+	Available      bool  `json:"available"`
 }
 
 // revisionSummary is the list projection of a history entry. The source body is
@@ -240,7 +275,14 @@ type draftRequest struct {
 	AccessMode string `json:"access_mode"`
 	// AccessPassword is write only: an empty value keeps the stored hash.
 	AccessPassword string `json:"access_password"`
-	CommentPolicy  string `json:"comment_policy"`
+	// Paid reading overlay. A save always carries the whole set, so an editor that
+	// turns the paywall off also clears the price and preview.
+	PaywallEnabled  bool     `json:"paywall_enabled"`
+	PriceMinor      int64    `json:"price_minor"`
+	PreviewPercent  int      `json:"preview_percent"`
+	LockAttachments bool     `json:"lock_attachments"`
+	AttachmentIDs   []string `json:"attachment_ids"`
+	CommentPolicy   string   `json:"comment_policy"`
 	// The SEO and cover overrides use replace semantics: the client sends the whole
 	// table on every save, and an empty value clears the override so the site
 	// template applies again.
@@ -345,7 +387,7 @@ func (h *Handler) search(c *gin.Context) {
 	views := make([]searchHitResponse, 0, len(result.Hits))
 	for _, hit := range result.Hits {
 		views = append(views, searchHitResponse{
-			contentResponse: h.view(hit.Content, actor),
+			contentResponse: h.readerView(c.Request.Context(), hit.Content, actor, false),
 			Snippet:         hit.Snippet,
 		})
 	}
@@ -528,7 +570,7 @@ func (h *Handler) list(c *gin.Context, kind Kind) {
 		// The listing is the queue's read path, so it is one of the two places that
 		// may carry the review risk fields; reviewView leaves them out for every row
 		// the caller may not moderate or that is not waiting for review.
-		views = append(views, h.reviewView(item, actor))
+		views = append(views, h.readerView(c.Request.Context(), item, actor, false))
 	}
 
 	c.JSON(http.StatusOK, gin.H{
@@ -591,7 +633,7 @@ func (h *Handler) get(c *gin.Context, kind Kind) {
 	}
 	// A moderator opening one item is the other half of the queue path, so the same
 	// review-only fields are offered here; readers and authors never receive them.
-	c.JSON(http.StatusOK, h.reviewView(item, actor))
+	c.JSON(http.StatusOK, h.readerView(c.Request.Context(), item, actor, true))
 
 	// Counting runs after the body has been rendered: the response is already the
 	// complete read, and a counter that fails must not turn it into an error. This
@@ -652,7 +694,7 @@ func (h *Handler) popular(c *gin.Context) {
 
 	views := make([]contentResponse, 0, len(items))
 	for _, item := range items {
-		views = append(views, h.view(item.Content, actor))
+		views = append(views, h.readerView(c.Request.Context(), item.Content, actor, false))
 	}
 
 	window, _ := ParsePopularWindow(query.Window)
@@ -914,6 +956,11 @@ func (h *Handler) view(item Content, actor Actor) contentResponse {
 		PublishAt:         item.PublishAt,
 		AccessMode:        string(item.AccessMode),
 		HasAccessPassword: item.AccessPasswordHash != "",
+		AttachmentIDs:     item.AttachmentIDs,
+		PaywallEnabled:    item.PaywallEnabled,
+		PriceMinor:        item.PriceMinor,
+		PreviewPercent:    item.PreviewPercent,
+		LockAttachments:   item.LockAttachments,
 		CommentPolicy:     string(item.CommentPolicy),
 		ViewCount:         item.ViewCount,
 		CreatedAt:         item.CreatedAt,
@@ -932,11 +979,55 @@ func (h *Handler) view(item Content, actor Actor) contentResponse {
 		CoverPosition:     string(item.CoverPosition),
 		CoverHidden:       item.CoverHidden,
 	}
+	if item.PaywallEnabled {
+		response.Paywall = &paywallResponse{
+			Enabled:        true,
+			PriceMinor:     item.PriceMinor,
+			PreviewPercent: item.PreviewPercent,
+			Locked:         false,
+			Available:      true,
+		}
+	}
 	// The raw source is an editing aid, not public content. A published item is
 	// readable anonymously, so the field is gated on write access rather than on
 	// read access; otherwise a reader could render the pre-sanitized markup.
 	if item.IsAuthor(actor) || actor.Role.AtLeast(site.RoleEditor) {
 		response.SourceBody = item.SourceBody
+	}
+	return response
+}
+
+// readerView projects one item for a reader surface. Detail reads ask the payment
+// module whether this caller owns the item or has an active VIP period; list,
+// search and popular rows never receive the full body of a paid item, which keeps
+// the archive from becoming a free copy of the article.
+func (h *Handler) readerView(ctx context.Context, item Content, actor Actor, detail bool) contentResponse {
+	response := h.view(item, actor)
+	if !item.PaywallEnabled {
+		return response
+	}
+	privileged := item.IsAuthor(actor) || actor.Role.AtLeast(site.RoleEditor)
+	access := PaidAccess{}
+	if !privileged && h.paid != nil {
+		if resolved, err := h.paid.PaidAccess(ctx, item.SiteID, actor.UserID, item.ID); err == nil {
+			access = resolved
+		}
+	}
+	locked := !privileged && !access.Entitled && !access.VIP
+	// A list row is never allowed to hand out the body of a paid item, even to a
+	// reader who owns it: the detail request is the one place that check is made.
+	if !detail && !privileged {
+		locked = true
+	}
+	response.Paywall = &paywallResponse{
+		Enabled:        true,
+		PriceMinor:     item.PriceMinor,
+		PreviewPercent: item.PreviewPercent,
+		Locked:         locked,
+		Available:      access.Available,
+	}
+	if locked {
+		response.RenderedHTML = item.PreviewHTML
 	}
 	return response
 }
@@ -1182,26 +1273,31 @@ func toDraftInput(req draftRequest) (DraftInput, error) {
 		format = FormatMarkdown
 	}
 	input := DraftInput{
-		Title:          req.Title,
-		Slug:           req.Slug,
-		Summary:        req.Summary,
-		SourceFormat:   format,
-		SourceBody:     req.SourceBody,
-		CategoryID:     req.CategoryID,
-		Tags:           req.Tags,
-		AccessMode:     AccessMode(strings.TrimSpace(req.AccessMode)),
-		AccessPassword: req.AccessPassword,
-		CommentPolicy:  CommentPolicy(strings.TrimSpace(req.CommentPolicy)),
-		SeoTitle:       req.SeoTitle,
-		SeoDescription: req.SeoDescription,
-		SeoKeywords:    req.SeoKeywords,
-		CanonicalURL:   req.CanonicalURL,
-		OgImage:        req.OgImage,
-		Robots:         Robots(strings.TrimSpace(req.Robots)),
-		CoverURL:       req.CoverURL,
-		CoverAlt:       req.CoverAlt,
-		CoverPosition:  CoverPosition(strings.TrimSpace(req.CoverPosition)),
-		CoverHidden:    req.CoverHidden,
+		Title:           req.Title,
+		Slug:            req.Slug,
+		Summary:         req.Summary,
+		SourceFormat:    format,
+		SourceBody:      req.SourceBody,
+		CategoryID:      req.CategoryID,
+		Tags:            req.Tags,
+		AccessMode:      AccessMode(strings.TrimSpace(req.AccessMode)),
+		AccessPassword:  req.AccessPassword,
+		PaywallEnabled:  req.PaywallEnabled,
+		PriceMinor:      req.PriceMinor,
+		PreviewPercent:  req.PreviewPercent,
+		LockAttachments: req.LockAttachments,
+		AttachmentIDs:   req.AttachmentIDs,
+		CommentPolicy:   CommentPolicy(strings.TrimSpace(req.CommentPolicy)),
+		SeoTitle:        req.SeoTitle,
+		SeoDescription:  req.SeoDescription,
+		SeoKeywords:     req.SeoKeywords,
+		CanonicalURL:    req.CanonicalURL,
+		OgImage:         req.OgImage,
+		Robots:          Robots(strings.TrimSpace(req.Robots)),
+		CoverURL:        req.CoverURL,
+		CoverAlt:        req.CoverAlt,
+		CoverPosition:   CoverPosition(strings.TrimSpace(req.CoverPosition)),
+		CoverHidden:     req.CoverHidden,
 		// The concurrency token travels with the request, not the form body.
 		Revision: req.Revision,
 	}

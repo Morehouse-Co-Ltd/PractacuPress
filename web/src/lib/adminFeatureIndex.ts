@@ -76,6 +76,10 @@ export const ADMIN_FEATURE_INDEX: AdminFeatureSeed[] = [
   { id: 'permissions-matrix', to: '/admin/permissions', label: '能力矩阵', group: '用户', icon: 'shield', keywords: ['permission', 'matrix'], requires: 'manage_permission' },
   { id: 'permissions-new', to: '/admin/permissions', label: '新建用户组', group: '用户', icon: 'plus', keywords: ['group'], requires: 'manage_permission' },
   { id: 'permissions-rename', to: '/admin/permissions', label: '重命名用户组', group: '用户', icon: 'edit', keywords: ['rename'], requires: 'manage_permission' },
+  { id: 'payments-settings', to: '/admin/payments', label: '支付设置', group: '用户', icon: 'credit-card', keywords: ['payment', 'stripe', 'epay', 'wechat', 'alipay', 'paypal'], requires: 'manage_site' },
+  { id: 'payments-vip', to: '/admin/payments', label: '会员方案', group: '用户', icon: 'sparkle', keywords: ['vip', 'membership'], requires: 'manage_site' },
+  { id: 'payments-orders', to: '/admin/payments', label: '支付订单', group: '用户', icon: 'list', keywords: ['orders', 'recharge'], requires: 'manage_site' },
+  { id: 'payments-wallets', to: '/admin/payments', label: '会员资产', group: '用户', icon: 'wallet', keywords: ['balance', 'points', 'wallet'], requires: 'manage_site' },
 
   // ---- 主题设置 ----
   { id: 'themes-library', to: '/admin/themes/choose', label: '主题库', group: '主题设置', icon: 'grid', keywords: ['theme'], requires: 'manage_site' },

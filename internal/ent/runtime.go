@@ -8,6 +8,7 @@ import (
 	"github.com/practacu/practacu-press/internal/ent/auditlog"
 	"github.com/practacu/practacu-press/internal/ent/bookmark"
 	"github.com/practacu/practacu-press/internal/ent/comment"
+	"github.com/practacu/practacu-press/internal/ent/contententitlement"
 	"github.com/practacu/practacu-press/internal/ent/contentitem"
 	"github.com/practacu/practacu-press/internal/ent/contentrevision"
 	"github.com/practacu/practacu-press/internal/ent/conversation"
@@ -19,12 +20,15 @@ import (
 	"github.com/practacu/practacu-press/internal/ent/mediaasset"
 	"github.com/practacu/practacu-press/internal/ent/mediaquotaguard"
 	"github.com/practacu/practacu-press/internal/ent/mediaupload"
+	"github.com/practacu/practacu-press/internal/ent/membership"
 	"github.com/practacu/practacu-press/internal/ent/message"
 	"github.com/practacu/practacu-press/internal/ent/moderationreport"
 	"github.com/practacu/practacu-press/internal/ent/notification"
 	"github.com/practacu/practacu-press/internal/ent/notificationpreference"
 	"github.com/practacu/practacu-press/internal/ent/outboxevent"
 	"github.com/practacu/practacu-press/internal/ent/pageview"
+	"github.com/practacu/practacu-press/internal/ent/paymentorder"
+	"github.com/practacu/practacu-press/internal/ent/paymentsetting"
 	"github.com/practacu/practacu-press/internal/ent/permissiongroup"
 	"github.com/practacu/practacu-press/internal/ent/phonecode"
 	"github.com/practacu/practacu-press/internal/ent/reaction"
@@ -46,6 +50,8 @@ import (
 	"github.com/practacu/practacu-press/internal/ent/user"
 	"github.com/practacu/practacu-press/internal/ent/useridentity"
 	"github.com/practacu/practacu-press/internal/ent/verificationtoken"
+	"github.com/practacu/practacu-press/internal/ent/wallet"
+	"github.com/practacu/practacu-press/internal/ent/walletentry"
 )
 
 // The init function reads all schema descriptors with runtime code
@@ -308,6 +314,76 @@ func init() {
 	comment.DefaultID = commentDescID.Default.(func() string)
 	// comment.IDValidator is a validator for the "id" field. It is called by the builders before save.
 	comment.IDValidator = commentDescID.Validators[0].(func(string) error)
+	contententitlementFields := schema.ContentEntitlement{}.Fields()
+	_ = contententitlementFields
+	// contententitlementDescSiteID is the schema descriptor for site_id field.
+	contententitlementDescSiteID := contententitlementFields[1].Descriptor()
+	// contententitlement.SiteIDValidator is a validator for the "site_id" field. It is called by the builders before save.
+	contententitlement.SiteIDValidator = func() func(string) error {
+		validators := contententitlementDescSiteID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(site_id string) error {
+			for _, fn := range fns {
+				if err := fn(site_id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// contententitlementDescUserID is the schema descriptor for user_id field.
+	contententitlementDescUserID := contententitlementFields[2].Descriptor()
+	// contententitlement.UserIDValidator is a validator for the "user_id" field. It is called by the builders before save.
+	contententitlement.UserIDValidator = func() func(string) error {
+		validators := contententitlementDescUserID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(user_id string) error {
+			for _, fn := range fns {
+				if err := fn(user_id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// contententitlementDescContentID is the schema descriptor for content_id field.
+	contententitlementDescContentID := contententitlementFields[3].Descriptor()
+	// contententitlement.ContentIDValidator is a validator for the "content_id" field. It is called by the builders before save.
+	contententitlement.ContentIDValidator = func() func(string) error {
+		validators := contententitlementDescContentID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(content_id string) error {
+			for _, fn := range fns {
+				if err := fn(content_id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// contententitlementDescOrderID is the schema descriptor for order_id field.
+	contententitlementDescOrderID := contententitlementFields[4].Descriptor()
+	// contententitlement.OrderIDValidator is a validator for the "order_id" field. It is called by the builders before save.
+	contententitlement.OrderIDValidator = contententitlementDescOrderID.Validators[0].(func(string) error)
+	// contententitlementDescCreatedAt is the schema descriptor for created_at field.
+	contententitlementDescCreatedAt := contententitlementFields[5].Descriptor()
+	// contententitlement.DefaultCreatedAt holds the default value on creation for the created_at field.
+	contententitlement.DefaultCreatedAt = contententitlementDescCreatedAt.Default.(func() time.Time)
+	// contententitlementDescID is the schema descriptor for id field.
+	contententitlementDescID := contententitlementFields[0].Descriptor()
+	// contententitlement.DefaultID holds the default value on creation for the id field.
+	contententitlement.DefaultID = contententitlementDescID.Default.(func() string)
+	// contententitlement.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	contententitlement.IDValidator = contententitlementDescID.Validators[0].(func(string) error)
 	contentitemFields := schema.ContentItem{}.Fields()
 	_ = contentitemFields
 	// contentitemDescSiteID is the schema descriptor for site_id field.
@@ -432,78 +508,106 @@ func init() {
 	contentitemDescAccessPasswordHash := contentitemFields[20].Descriptor()
 	// contentitem.AccessPasswordHashValidator is a validator for the "access_password_hash" field. It is called by the builders before save.
 	contentitem.AccessPasswordHashValidator = contentitemDescAccessPasswordHash.Validators[0].(func(string) error)
+	// contentitemDescPaywallEnabled is the schema descriptor for paywall_enabled field.
+	contentitemDescPaywallEnabled := contentitemFields[21].Descriptor()
+	// contentitem.DefaultPaywallEnabled holds the default value on creation for the paywall_enabled field.
+	contentitem.DefaultPaywallEnabled = contentitemDescPaywallEnabled.Default.(bool)
+	// contentitemDescPriceMinor is the schema descriptor for price_minor field.
+	contentitemDescPriceMinor := contentitemFields[22].Descriptor()
+	// contentitem.DefaultPriceMinor holds the default value on creation for the price_minor field.
+	contentitem.DefaultPriceMinor = contentitemDescPriceMinor.Default.(int64)
+	// contentitem.PriceMinorValidator is a validator for the "price_minor" field. It is called by the builders before save.
+	contentitem.PriceMinorValidator = contentitemDescPriceMinor.Validators[0].(func(int64) error)
+	// contentitemDescPreviewPercent is the schema descriptor for preview_percent field.
+	contentitemDescPreviewPercent := contentitemFields[23].Descriptor()
+	// contentitem.DefaultPreviewPercent holds the default value on creation for the preview_percent field.
+	contentitem.DefaultPreviewPercent = contentitemDescPreviewPercent.Default.(int)
+	// contentitem.PreviewPercentValidator is a validator for the "preview_percent" field. It is called by the builders before save.
+	contentitem.PreviewPercentValidator = contentitemDescPreviewPercent.Validators[0].(func(int) error)
+	// contentitemDescPreviewHTML is the schema descriptor for preview_html field.
+	contentitemDescPreviewHTML := contentitemFields[24].Descriptor()
+	// contentitem.DefaultPreviewHTML holds the default value on creation for the preview_html field.
+	contentitem.DefaultPreviewHTML = contentitemDescPreviewHTML.Default.(string)
+	// contentitemDescLockAttachments is the schema descriptor for lock_attachments field.
+	contentitemDescLockAttachments := contentitemFields[25].Descriptor()
+	// contentitem.DefaultLockAttachments holds the default value on creation for the lock_attachments field.
+	contentitem.DefaultLockAttachments = contentitemDescLockAttachments.Default.(bool)
+	// contentitemDescAttachmentIds is the schema descriptor for attachment_ids field.
+	contentitemDescAttachmentIds := contentitemFields[26].Descriptor()
+	// contentitem.DefaultAttachmentIds holds the default value on creation for the attachment_ids field.
+	contentitem.DefaultAttachmentIds = contentitemDescAttachmentIds.Default.(string)
 	// contentitemDescViewCount is the schema descriptor for view_count field.
-	contentitemDescViewCount := contentitemFields[21].Descriptor()
+	contentitemDescViewCount := contentitemFields[27].Descriptor()
 	// contentitem.DefaultViewCount holds the default value on creation for the view_count field.
 	contentitem.DefaultViewCount = contentitemDescViewCount.Default.(int)
 	// contentitem.ViewCountValidator is a validator for the "view_count" field. It is called by the builders before save.
 	contentitem.ViewCountValidator = contentitemDescViewCount.Validators[0].(func(int) error)
 	// contentitemDescCommentPolicy is the schema descriptor for comment_policy field.
-	contentitemDescCommentPolicy := contentitemFields[22].Descriptor()
+	contentitemDescCommentPolicy := contentitemFields[28].Descriptor()
 	// contentitem.DefaultCommentPolicy holds the default value on creation for the comment_policy field.
 	contentitem.DefaultCommentPolicy = contentitemDescCommentPolicy.Default.(string)
 	// contentitem.CommentPolicyValidator is a validator for the "comment_policy" field. It is called by the builders before save.
 	contentitem.CommentPolicyValidator = contentitemDescCommentPolicy.Validators[0].(func(string) error)
 	// contentitemDescSeoTitle is the schema descriptor for seo_title field.
-	contentitemDescSeoTitle := contentitemFields[24].Descriptor()
+	contentitemDescSeoTitle := contentitemFields[30].Descriptor()
 	// contentitem.DefaultSeoTitle holds the default value on creation for the seo_title field.
 	contentitem.DefaultSeoTitle = contentitemDescSeoTitle.Default.(string)
 	// contentitem.SeoTitleValidator is a validator for the "seo_title" field. It is called by the builders before save.
 	contentitem.SeoTitleValidator = contentitemDescSeoTitle.Validators[0].(func(string) error)
 	// contentitemDescSeoDescription is the schema descriptor for seo_description field.
-	contentitemDescSeoDescription := contentitemFields[25].Descriptor()
+	contentitemDescSeoDescription := contentitemFields[31].Descriptor()
 	// contentitem.DefaultSeoDescription holds the default value on creation for the seo_description field.
 	contentitem.DefaultSeoDescription = contentitemDescSeoDescription.Default.(string)
 	// contentitem.SeoDescriptionValidator is a validator for the "seo_description" field. It is called by the builders before save.
 	contentitem.SeoDescriptionValidator = contentitemDescSeoDescription.Validators[0].(func(string) error)
 	// contentitemDescSeoKeywords is the schema descriptor for seo_keywords field.
-	contentitemDescSeoKeywords := contentitemFields[26].Descriptor()
+	contentitemDescSeoKeywords := contentitemFields[32].Descriptor()
 	// contentitem.DefaultSeoKeywords holds the default value on creation for the seo_keywords field.
 	contentitem.DefaultSeoKeywords = contentitemDescSeoKeywords.Default.(string)
 	// contentitem.SeoKeywordsValidator is a validator for the "seo_keywords" field. It is called by the builders before save.
 	contentitem.SeoKeywordsValidator = contentitemDescSeoKeywords.Validators[0].(func(string) error)
 	// contentitemDescCanonicalURL is the schema descriptor for canonical_url field.
-	contentitemDescCanonicalURL := contentitemFields[27].Descriptor()
+	contentitemDescCanonicalURL := contentitemFields[33].Descriptor()
 	// contentitem.DefaultCanonicalURL holds the default value on creation for the canonical_url field.
 	contentitem.DefaultCanonicalURL = contentitemDescCanonicalURL.Default.(string)
 	// contentitem.CanonicalURLValidator is a validator for the "canonical_url" field. It is called by the builders before save.
 	contentitem.CanonicalURLValidator = contentitemDescCanonicalURL.Validators[0].(func(string) error)
 	// contentitemDescOgImage is the schema descriptor for og_image field.
-	contentitemDescOgImage := contentitemFields[28].Descriptor()
+	contentitemDescOgImage := contentitemFields[34].Descriptor()
 	// contentitem.DefaultOgImage holds the default value on creation for the og_image field.
 	contentitem.DefaultOgImage = contentitemDescOgImage.Default.(string)
 	// contentitemDescRobots is the schema descriptor for robots field.
-	contentitemDescRobots := contentitemFields[29].Descriptor()
+	contentitemDescRobots := contentitemFields[35].Descriptor()
 	// contentitem.DefaultRobots holds the default value on creation for the robots field.
 	contentitem.DefaultRobots = contentitemDescRobots.Default.(string)
 	// contentitem.RobotsValidator is a validator for the "robots" field. It is called by the builders before save.
 	contentitem.RobotsValidator = contentitemDescRobots.Validators[0].(func(string) error)
 	// contentitemDescCoverURL is the schema descriptor for cover_url field.
-	contentitemDescCoverURL := contentitemFields[30].Descriptor()
+	contentitemDescCoverURL := contentitemFields[36].Descriptor()
 	// contentitem.DefaultCoverURL holds the default value on creation for the cover_url field.
 	contentitem.DefaultCoverURL = contentitemDescCoverURL.Default.(string)
 	// contentitemDescCoverAlt is the schema descriptor for cover_alt field.
-	contentitemDescCoverAlt := contentitemFields[31].Descriptor()
+	contentitemDescCoverAlt := contentitemFields[37].Descriptor()
 	// contentitem.DefaultCoverAlt holds the default value on creation for the cover_alt field.
 	contentitem.DefaultCoverAlt = contentitemDescCoverAlt.Default.(string)
 	// contentitem.CoverAltValidator is a validator for the "cover_alt" field. It is called by the builders before save.
 	contentitem.CoverAltValidator = contentitemDescCoverAlt.Validators[0].(func(string) error)
 	// contentitemDescCoverPosition is the schema descriptor for cover_position field.
-	contentitemDescCoverPosition := contentitemFields[32].Descriptor()
+	contentitemDescCoverPosition := contentitemFields[38].Descriptor()
 	// contentitem.DefaultCoverPosition holds the default value on creation for the cover_position field.
 	contentitem.DefaultCoverPosition = contentitemDescCoverPosition.Default.(string)
 	// contentitem.CoverPositionValidator is a validator for the "cover_position" field. It is called by the builders before save.
 	contentitem.CoverPositionValidator = contentitemDescCoverPosition.Validators[0].(func(string) error)
 	// contentitemDescCoverHidden is the schema descriptor for cover_hidden field.
-	contentitemDescCoverHidden := contentitemFields[33].Descriptor()
+	contentitemDescCoverHidden := contentitemFields[39].Descriptor()
 	// contentitem.DefaultCoverHidden holds the default value on creation for the cover_hidden field.
 	contentitem.DefaultCoverHidden = contentitemDescCoverHidden.Default.(bool)
 	// contentitemDescCreatedAt is the schema descriptor for created_at field.
-	contentitemDescCreatedAt := contentitemFields[34].Descriptor()
+	contentitemDescCreatedAt := contentitemFields[40].Descriptor()
 	// contentitem.DefaultCreatedAt holds the default value on creation for the created_at field.
 	contentitem.DefaultCreatedAt = contentitemDescCreatedAt.Default.(func() time.Time)
 	// contentitemDescUpdatedAt is the schema descriptor for updated_at field.
-	contentitemDescUpdatedAt := contentitemFields[35].Descriptor()
+	contentitemDescUpdatedAt := contentitemFields[41].Descriptor()
 	// contentitem.DefaultUpdatedAt holds the default value on creation for the updated_at field.
 	contentitem.DefaultUpdatedAt = contentitemDescUpdatedAt.Default.(func() time.Time)
 	// contentitem.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
@@ -1408,6 +1512,64 @@ func init() {
 	mediaupload.DefaultID = mediauploadDescID.Default.(func() string)
 	// mediaupload.IDValidator is a validator for the "id" field. It is called by the builders before save.
 	mediaupload.IDValidator = mediauploadDescID.Validators[0].(func(string) error)
+	membershipFields := schema.Membership{}.Fields()
+	_ = membershipFields
+	// membershipDescSiteID is the schema descriptor for site_id field.
+	membershipDescSiteID := membershipFields[1].Descriptor()
+	// membership.SiteIDValidator is a validator for the "site_id" field. It is called by the builders before save.
+	membership.SiteIDValidator = func() func(string) error {
+		validators := membershipDescSiteID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(site_id string) error {
+			for _, fn := range fns {
+				if err := fn(site_id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// membershipDescUserID is the schema descriptor for user_id field.
+	membershipDescUserID := membershipFields[2].Descriptor()
+	// membership.UserIDValidator is a validator for the "user_id" field. It is called by the builders before save.
+	membership.UserIDValidator = func() func(string) error {
+		validators := membershipDescUserID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(user_id string) error {
+			for _, fn := range fns {
+				if err := fn(user_id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// membershipDescOrderID is the schema descriptor for order_id field.
+	membershipDescOrderID := membershipFields[5].Descriptor()
+	// membership.OrderIDValidator is a validator for the "order_id" field. It is called by the builders before save.
+	membership.OrderIDValidator = membershipDescOrderID.Validators[0].(func(string) error)
+	// membershipDescCreatedAt is the schema descriptor for created_at field.
+	membershipDescCreatedAt := membershipFields[6].Descriptor()
+	// membership.DefaultCreatedAt holds the default value on creation for the created_at field.
+	membership.DefaultCreatedAt = membershipDescCreatedAt.Default.(func() time.Time)
+	// membershipDescUpdatedAt is the schema descriptor for updated_at field.
+	membershipDescUpdatedAt := membershipFields[7].Descriptor()
+	// membership.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	membership.DefaultUpdatedAt = membershipDescUpdatedAt.Default.(func() time.Time)
+	// membership.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	membership.UpdateDefaultUpdatedAt = membershipDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// membershipDescID is the schema descriptor for id field.
+	membershipDescID := membershipFields[0].Descriptor()
+	// membership.DefaultID holds the default value on creation for the id field.
+	membership.DefaultID = membershipDescID.Default.(func() string)
+	// membership.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	membership.IDValidator = membershipDescID.Validators[0].(func(string) error)
 	messageFields := schema.Message{}.Fields()
 	_ = messageFields
 	// messageDescSiteID is the schema descriptor for site_id field.
@@ -1992,6 +2154,226 @@ func init() {
 	pageview.DefaultID = pageviewDescID.Default.(func() string)
 	// pageview.IDValidator is a validator for the "id" field. It is called by the builders before save.
 	pageview.IDValidator = pageviewDescID.Validators[0].(func(string) error)
+	paymentorderFields := schema.PaymentOrder{}.Fields()
+	_ = paymentorderFields
+	// paymentorderDescSiteID is the schema descriptor for site_id field.
+	paymentorderDescSiteID := paymentorderFields[1].Descriptor()
+	// paymentorder.SiteIDValidator is a validator for the "site_id" field. It is called by the builders before save.
+	paymentorder.SiteIDValidator = func() func(string) error {
+		validators := paymentorderDescSiteID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(site_id string) error {
+			for _, fn := range fns {
+				if err := fn(site_id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// paymentorderDescUserID is the schema descriptor for user_id field.
+	paymentorderDescUserID := paymentorderFields[2].Descriptor()
+	// paymentorder.UserIDValidator is a validator for the "user_id" field. It is called by the builders before save.
+	paymentorder.UserIDValidator = func() func(string) error {
+		validators := paymentorderDescUserID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(user_id string) error {
+			for _, fn := range fns {
+				if err := fn(user_id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// paymentorderDescOutTradeNo is the schema descriptor for out_trade_no field.
+	paymentorderDescOutTradeNo := paymentorderFields[3].Descriptor()
+	// paymentorder.OutTradeNoValidator is a validator for the "out_trade_no" field. It is called by the builders before save.
+	paymentorder.OutTradeNoValidator = func() func(string) error {
+		validators := paymentorderDescOutTradeNo.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(out_trade_no string) error {
+			for _, fn := range fns {
+				if err := fn(out_trade_no); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// paymentorderDescProvider is the schema descriptor for provider field.
+	paymentorderDescProvider := paymentorderFields[4].Descriptor()
+	// paymentorder.ProviderValidator is a validator for the "provider" field. It is called by the builders before save.
+	paymentorder.ProviderValidator = func() func(string) error {
+		validators := paymentorderDescProvider.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(provider string) error {
+			for _, fn := range fns {
+				if err := fn(provider); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// paymentorderDescPurpose is the schema descriptor for purpose field.
+	paymentorderDescPurpose := paymentorderFields[5].Descriptor()
+	// paymentorder.PurposeValidator is a validator for the "purpose" field. It is called by the builders before save.
+	paymentorder.PurposeValidator = func() func(string) error {
+		validators := paymentorderDescPurpose.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(purpose string) error {
+			for _, fn := range fns {
+				if err := fn(purpose); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// paymentorderDescTargetID is the schema descriptor for target_id field.
+	paymentorderDescTargetID := paymentorderFields[6].Descriptor()
+	// paymentorder.TargetIDValidator is a validator for the "target_id" field. It is called by the builders before save.
+	paymentorder.TargetIDValidator = paymentorderDescTargetID.Validators[0].(func(string) error)
+	// paymentorderDescAmountMinor is the schema descriptor for amount_minor field.
+	paymentorderDescAmountMinor := paymentorderFields[7].Descriptor()
+	// paymentorder.AmountMinorValidator is a validator for the "amount_minor" field. It is called by the builders before save.
+	paymentorder.AmountMinorValidator = paymentorderDescAmountMinor.Validators[0].(func(int64) error)
+	// paymentorderDescCurrency is the schema descriptor for currency field.
+	paymentorderDescCurrency := paymentorderFields[8].Descriptor()
+	// paymentorder.CurrencyValidator is a validator for the "currency" field. It is called by the builders before save.
+	paymentorder.CurrencyValidator = func() func(string) error {
+		validators := paymentorderDescCurrency.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(currency string) error {
+			for _, fn := range fns {
+				if err := fn(currency); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// paymentorderDescStatus is the schema descriptor for status field.
+	paymentorderDescStatus := paymentorderFields[9].Descriptor()
+	// paymentorder.DefaultStatus holds the default value on creation for the status field.
+	paymentorder.DefaultStatus = paymentorderDescStatus.Default.(string)
+	// paymentorder.StatusValidator is a validator for the "status" field. It is called by the builders before save.
+	paymentorder.StatusValidator = paymentorderDescStatus.Validators[0].(func(string) error)
+	// paymentorderDescProviderOrderID is the schema descriptor for provider_order_id field.
+	paymentorderDescProviderOrderID := paymentorderFields[10].Descriptor()
+	// paymentorder.ProviderOrderIDValidator is a validator for the "provider_order_id" field. It is called by the builders before save.
+	paymentorder.ProviderOrderIDValidator = paymentorderDescProviderOrderID.Validators[0].(func(string) error)
+	// paymentorderDescProviderTradeNo is the schema descriptor for provider_trade_no field.
+	paymentorderDescProviderTradeNo := paymentorderFields[11].Descriptor()
+	// paymentorder.ProviderTradeNoValidator is a validator for the "provider_trade_no" field. It is called by the builders before save.
+	paymentorder.ProviderTradeNoValidator = paymentorderDescProviderTradeNo.Validators[0].(func(string) error)
+	// paymentorderDescProviderEventID is the schema descriptor for provider_event_id field.
+	paymentorderDescProviderEventID := paymentorderFields[12].Descriptor()
+	// paymentorder.ProviderEventIDValidator is a validator for the "provider_event_id" field. It is called by the builders before save.
+	paymentorder.ProviderEventIDValidator = paymentorderDescProviderEventID.Validators[0].(func(string) error)
+	// paymentorderDescIdempotencyKey is the schema descriptor for idempotency_key field.
+	paymentorderDescIdempotencyKey := paymentorderFields[13].Descriptor()
+	// paymentorder.IdempotencyKeyValidator is a validator for the "idempotency_key" field. It is called by the builders before save.
+	paymentorder.IdempotencyKeyValidator = paymentorderDescIdempotencyKey.Validators[0].(func(string) error)
+	// paymentorderDescRequestHash is the schema descriptor for request_hash field.
+	paymentorderDescRequestHash := paymentorderFields[14].Descriptor()
+	// paymentorder.DefaultRequestHash holds the default value on creation for the request_hash field.
+	paymentorder.DefaultRequestHash = paymentorderDescRequestHash.Default.(string)
+	// paymentorder.RequestHashValidator is a validator for the "request_hash" field. It is called by the builders before save.
+	paymentorder.RequestHashValidator = paymentorderDescRequestHash.Validators[0].(func(string) error)
+	// paymentorderDescPayPayload is the schema descriptor for pay_payload field.
+	paymentorderDescPayPayload := paymentorderFields[15].Descriptor()
+	// paymentorder.DefaultPayPayload holds the default value on creation for the pay_payload field.
+	paymentorder.DefaultPayPayload = paymentorderDescPayPayload.Default.(string)
+	// paymentorderDescNote is the schema descriptor for note field.
+	paymentorderDescNote := paymentorderFields[16].Descriptor()
+	// paymentorder.DefaultNote holds the default value on creation for the note field.
+	paymentorder.DefaultNote = paymentorderDescNote.Default.(string)
+	// paymentorder.NoteValidator is a validator for the "note" field. It is called by the builders before save.
+	paymentorder.NoteValidator = paymentorderDescNote.Validators[0].(func(string) error)
+	// paymentorderDescCreatedAt is the schema descriptor for created_at field.
+	paymentorderDescCreatedAt := paymentorderFields[19].Descriptor()
+	// paymentorder.DefaultCreatedAt holds the default value on creation for the created_at field.
+	paymentorder.DefaultCreatedAt = paymentorderDescCreatedAt.Default.(func() time.Time)
+	// paymentorderDescUpdatedAt is the schema descriptor for updated_at field.
+	paymentorderDescUpdatedAt := paymentorderFields[20].Descriptor()
+	// paymentorder.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	paymentorder.DefaultUpdatedAt = paymentorderDescUpdatedAt.Default.(func() time.Time)
+	// paymentorder.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	paymentorder.UpdateDefaultUpdatedAt = paymentorderDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// paymentorderDescID is the schema descriptor for id field.
+	paymentorderDescID := paymentorderFields[0].Descriptor()
+	// paymentorder.DefaultID holds the default value on creation for the id field.
+	paymentorder.DefaultID = paymentorderDescID.Default.(func() string)
+	// paymentorder.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	paymentorder.IDValidator = paymentorderDescID.Validators[0].(func(string) error)
+	paymentsettingFields := schema.PaymentSetting{}.Fields()
+	_ = paymentsettingFields
+	// paymentsettingDescSiteID is the schema descriptor for site_id field.
+	paymentsettingDescSiteID := paymentsettingFields[1].Descriptor()
+	// paymentsetting.SiteIDValidator is a validator for the "site_id" field. It is called by the builders before save.
+	paymentsetting.SiteIDValidator = func() func(string) error {
+		validators := paymentsettingDescSiteID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(site_id string) error {
+			for _, fn := range fns {
+				if err := fn(site_id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// paymentsettingDescDocument is the schema descriptor for document field.
+	paymentsettingDescDocument := paymentsettingFields[2].Descriptor()
+	// paymentsetting.DefaultDocument holds the default value on creation for the document field.
+	paymentsetting.DefaultDocument = paymentsettingDescDocument.Default.(string)
+	// paymentsettingDescSecrets is the schema descriptor for secrets field.
+	paymentsettingDescSecrets := paymentsettingFields[3].Descriptor()
+	// paymentsetting.DefaultSecrets holds the default value on creation for the secrets field.
+	paymentsetting.DefaultSecrets = paymentsettingDescSecrets.Default.(string)
+	// paymentsettingDescRevision is the schema descriptor for revision field.
+	paymentsettingDescRevision := paymentsettingFields[4].Descriptor()
+	// paymentsetting.DefaultRevision holds the default value on creation for the revision field.
+	paymentsetting.DefaultRevision = paymentsettingDescRevision.Default.(int)
+	// paymentsettingDescCreatedAt is the schema descriptor for created_at field.
+	paymentsettingDescCreatedAt := paymentsettingFields[5].Descriptor()
+	// paymentsetting.DefaultCreatedAt holds the default value on creation for the created_at field.
+	paymentsetting.DefaultCreatedAt = paymentsettingDescCreatedAt.Default.(func() time.Time)
+	// paymentsettingDescUpdatedAt is the schema descriptor for updated_at field.
+	paymentsettingDescUpdatedAt := paymentsettingFields[6].Descriptor()
+	// paymentsetting.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	paymentsetting.DefaultUpdatedAt = paymentsettingDescUpdatedAt.Default.(func() time.Time)
+	// paymentsetting.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	paymentsetting.UpdateDefaultUpdatedAt = paymentsettingDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// paymentsettingDescID is the schema descriptor for id field.
+	paymentsettingDescID := paymentsettingFields[0].Descriptor()
+	// paymentsetting.DefaultID holds the default value on creation for the id field.
+	paymentsetting.DefaultID = paymentsettingDescID.Default.(func() string)
+	// paymentsetting.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	paymentsetting.IDValidator = paymentsettingDescID.Validators[0].(func(string) error)
 	permissiongroupFields := schema.PermissionGroup{}.Fields()
 	_ = permissiongroupFields
 	// permissiongroupDescSiteID is the schema descriptor for site_id field.
@@ -3440,4 +3822,186 @@ func init() {
 	verificationtoken.DefaultID = verificationtokenDescID.Default.(func() string)
 	// verificationtoken.IDValidator is a validator for the "id" field. It is called by the builders before save.
 	verificationtoken.IDValidator = verificationtokenDescID.Validators[0].(func(string) error)
+	walletFields := schema.Wallet{}.Fields()
+	_ = walletFields
+	// walletDescSiteID is the schema descriptor for site_id field.
+	walletDescSiteID := walletFields[1].Descriptor()
+	// wallet.SiteIDValidator is a validator for the "site_id" field. It is called by the builders before save.
+	wallet.SiteIDValidator = func() func(string) error {
+		validators := walletDescSiteID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(site_id string) error {
+			for _, fn := range fns {
+				if err := fn(site_id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// walletDescUserID is the schema descriptor for user_id field.
+	walletDescUserID := walletFields[2].Descriptor()
+	// wallet.UserIDValidator is a validator for the "user_id" field. It is called by the builders before save.
+	wallet.UserIDValidator = func() func(string) error {
+		validators := walletDescUserID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(user_id string) error {
+			for _, fn := range fns {
+				if err := fn(user_id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// walletDescCurrency is the schema descriptor for currency field.
+	walletDescCurrency := walletFields[3].Descriptor()
+	// wallet.DefaultCurrency holds the default value on creation for the currency field.
+	wallet.DefaultCurrency = walletDescCurrency.Default.(string)
+	// wallet.CurrencyValidator is a validator for the "currency" field. It is called by the builders before save.
+	wallet.CurrencyValidator = walletDescCurrency.Validators[0].(func(string) error)
+	// walletDescBalanceMinor is the schema descriptor for balance_minor field.
+	walletDescBalanceMinor := walletFields[4].Descriptor()
+	// wallet.DefaultBalanceMinor holds the default value on creation for the balance_minor field.
+	wallet.DefaultBalanceMinor = walletDescBalanceMinor.Default.(int64)
+	// wallet.BalanceMinorValidator is a validator for the "balance_minor" field. It is called by the builders before save.
+	wallet.BalanceMinorValidator = walletDescBalanceMinor.Validators[0].(func(int64) error)
+	// walletDescPoints is the schema descriptor for points field.
+	walletDescPoints := walletFields[5].Descriptor()
+	// wallet.DefaultPoints holds the default value on creation for the points field.
+	wallet.DefaultPoints = walletDescPoints.Default.(int64)
+	// wallet.PointsValidator is a validator for the "points" field. It is called by the builders before save.
+	wallet.PointsValidator = walletDescPoints.Validators[0].(func(int64) error)
+	// walletDescVersion is the schema descriptor for version field.
+	walletDescVersion := walletFields[6].Descriptor()
+	// wallet.DefaultVersion holds the default value on creation for the version field.
+	wallet.DefaultVersion = walletDescVersion.Default.(int)
+	// wallet.VersionValidator is a validator for the "version" field. It is called by the builders before save.
+	wallet.VersionValidator = walletDescVersion.Validators[0].(func(int) error)
+	// walletDescCreatedAt is the schema descriptor for created_at field.
+	walletDescCreatedAt := walletFields[7].Descriptor()
+	// wallet.DefaultCreatedAt holds the default value on creation for the created_at field.
+	wallet.DefaultCreatedAt = walletDescCreatedAt.Default.(func() time.Time)
+	// walletDescUpdatedAt is the schema descriptor for updated_at field.
+	walletDescUpdatedAt := walletFields[8].Descriptor()
+	// wallet.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	wallet.DefaultUpdatedAt = walletDescUpdatedAt.Default.(func() time.Time)
+	// wallet.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	wallet.UpdateDefaultUpdatedAt = walletDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// walletDescID is the schema descriptor for id field.
+	walletDescID := walletFields[0].Descriptor()
+	// wallet.DefaultID holds the default value on creation for the id field.
+	wallet.DefaultID = walletDescID.Default.(func() string)
+	// wallet.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	wallet.IDValidator = walletDescID.Validators[0].(func(string) error)
+	walletentryFields := schema.WalletEntry{}.Fields()
+	_ = walletentryFields
+	// walletentryDescSiteID is the schema descriptor for site_id field.
+	walletentryDescSiteID := walletentryFields[1].Descriptor()
+	// walletentry.SiteIDValidator is a validator for the "site_id" field. It is called by the builders before save.
+	walletentry.SiteIDValidator = func() func(string) error {
+		validators := walletentryDescSiteID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(site_id string) error {
+			for _, fn := range fns {
+				if err := fn(site_id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// walletentryDescUserID is the schema descriptor for user_id field.
+	walletentryDescUserID := walletentryFields[2].Descriptor()
+	// walletentry.UserIDValidator is a validator for the "user_id" field. It is called by the builders before save.
+	walletentry.UserIDValidator = func() func(string) error {
+		validators := walletentryDescUserID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(user_id string) error {
+			for _, fn := range fns {
+				if err := fn(user_id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// walletentryDescKind is the schema descriptor for kind field.
+	walletentryDescKind := walletentryFields[3].Descriptor()
+	// walletentry.KindValidator is a validator for the "kind" field. It is called by the builders before save.
+	walletentry.KindValidator = func() func(string) error {
+		validators := walletentryDescKind.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(kind string) error {
+			for _, fn := range fns {
+				if err := fn(kind); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// walletentryDescBalanceDeltaMinor is the schema descriptor for balance_delta_minor field.
+	walletentryDescBalanceDeltaMinor := walletentryFields[4].Descriptor()
+	// walletentry.DefaultBalanceDeltaMinor holds the default value on creation for the balance_delta_minor field.
+	walletentry.DefaultBalanceDeltaMinor = walletentryDescBalanceDeltaMinor.Default.(int64)
+	// walletentryDescPointsDelta is the schema descriptor for points_delta field.
+	walletentryDescPointsDelta := walletentryFields[5].Descriptor()
+	// walletentry.DefaultPointsDelta holds the default value on creation for the points_delta field.
+	walletentry.DefaultPointsDelta = walletentryDescPointsDelta.Default.(int64)
+	// walletentryDescBalanceAfterMinor is the schema descriptor for balance_after_minor field.
+	walletentryDescBalanceAfterMinor := walletentryFields[6].Descriptor()
+	// walletentry.DefaultBalanceAfterMinor holds the default value on creation for the balance_after_minor field.
+	walletentry.DefaultBalanceAfterMinor = walletentryDescBalanceAfterMinor.Default.(int64)
+	// walletentry.BalanceAfterMinorValidator is a validator for the "balance_after_minor" field. It is called by the builders before save.
+	walletentry.BalanceAfterMinorValidator = walletentryDescBalanceAfterMinor.Validators[0].(func(int64) error)
+	// walletentryDescPointsAfter is the schema descriptor for points_after field.
+	walletentryDescPointsAfter := walletentryFields[7].Descriptor()
+	// walletentry.DefaultPointsAfter holds the default value on creation for the points_after field.
+	walletentry.DefaultPointsAfter = walletentryDescPointsAfter.Default.(int64)
+	// walletentry.PointsAfterValidator is a validator for the "points_after" field. It is called by the builders before save.
+	walletentry.PointsAfterValidator = walletentryDescPointsAfter.Validators[0].(func(int64) error)
+	// walletentryDescOrderID is the schema descriptor for order_id field.
+	walletentryDescOrderID := walletentryFields[8].Descriptor()
+	// walletentry.OrderIDValidator is a validator for the "order_id" field. It is called by the builders before save.
+	walletentry.OrderIDValidator = walletentryDescOrderID.Validators[0].(func(string) error)
+	// walletentryDescContentID is the schema descriptor for content_id field.
+	walletentryDescContentID := walletentryFields[9].Descriptor()
+	// walletentry.ContentIDValidator is a validator for the "content_id" field. It is called by the builders before save.
+	walletentry.ContentIDValidator = walletentryDescContentID.Validators[0].(func(string) error)
+	// walletentryDescActorID is the schema descriptor for actor_id field.
+	walletentryDescActorID := walletentryFields[10].Descriptor()
+	// walletentry.ActorIDValidator is a validator for the "actor_id" field. It is called by the builders before save.
+	walletentry.ActorIDValidator = walletentryDescActorID.Validators[0].(func(string) error)
+	// walletentryDescNote is the schema descriptor for note field.
+	walletentryDescNote := walletentryFields[11].Descriptor()
+	// walletentry.DefaultNote holds the default value on creation for the note field.
+	walletentry.DefaultNote = walletentryDescNote.Default.(string)
+	// walletentry.NoteValidator is a validator for the "note" field. It is called by the builders before save.
+	walletentry.NoteValidator = walletentryDescNote.Validators[0].(func(string) error)
+	// walletentryDescCreatedAt is the schema descriptor for created_at field.
+	walletentryDescCreatedAt := walletentryFields[12].Descriptor()
+	// walletentry.DefaultCreatedAt holds the default value on creation for the created_at field.
+	walletentry.DefaultCreatedAt = walletentryDescCreatedAt.Default.(func() time.Time)
+	// walletentryDescID is the schema descriptor for id field.
+	walletentryDescID := walletentryFields[0].Descriptor()
+	// walletentry.DefaultID holds the default value on creation for the id field.
+	walletentry.DefaultID = walletentryDescID.Default.(func() string)
+	// walletentry.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	walletentry.IDValidator = walletentryDescID.Validators[0].(func(string) error)
 }

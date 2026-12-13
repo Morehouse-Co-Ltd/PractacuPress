@@ -778,6 +778,91 @@ export interface Backend {
   downloadTheme?(id: string): Promise<{ blob: Blob; filename: string }>;
   /** 读取当前主题某一页的可编排结构。 */
   inspectThemePage?(siteId: string, page: string): Promise<ThemeInspection>;
+
+  /* ---------- 支付、余额、积分与会员（内置功能） ---------- */
+
+  /** 公开支付目录；旧后端没有该端点时页面隐藏支付入口。 */
+  paymentOptions?(): Promise<import('../types').PaymentOptions>;
+  /** 当前登录用户的余额、积分与会员状态。 */
+  myWallet?(): Promise<import('../types').WalletSummary>;
+  /** 钱包流水。 */
+  walletEntries?(query?: { limit?: number; cursor?: string }): Promise<{
+    items: import('../types').PaymentWalletEntry[];
+    next_cursor?: string;
+  }>;
+  /** 创建充值订单。 */
+  createRecharge?(input: {
+    amount_minor: number;
+    provider: import('../types').PaymentProviderId;
+  }): Promise<import('../types').PaymentOrder>;
+  /** 余额购买文章 / VIP；余额关闭时返回待支付订单。 */
+  purchasePayment?(input: {
+    purpose: 'article' | 'vip';
+    target_id?: string;
+    provider?: import('../types').PaymentProviderId;
+  }): Promise<import('../types').PaymentPurchaseResult>;
+  /** 轮询订单。 */
+  paymentOrder?(orderId: string): Promise<import('../types').PaymentOrder>;
+  /** 主动向渠道确认订单。 */
+  confirmPayment?(orderId: string): Promise<import('../types').PaymentOrder>;
+  /** 公开会员徽章。 */
+  publicMembership?(userId: string): Promise<{
+    active: boolean;
+    name?: string;
+    names?: Record<string, string>;
+    icon?: string;
+    color?: string;
+  }>;
+  /** 文章附件列表。 */
+  articleAttachments?(
+    contentId: string,
+    kind?: 'article' | 'post',
+  ): Promise<{ items: import('../types').ArticleAttachment[]; locked: boolean }>;
+  /** 后台支付设置（密钥只返回已配置标记）。 */
+  adminPaymentSettings?(siteId: string): Promise<import('../types').AdminPaymentSettings>;
+  /** 保存后台支付设置。 */
+  savePaymentSettings?(
+    siteId: string,
+    update: {
+      settings: import('../types').PaymentSettings;
+      secrets?: Record<string, string>;
+      clear_secrets?: string[];
+      revision: number;
+    },
+  ): Promise<import('../types').AdminPaymentSettings>;
+  /** 后台支付概览。 */
+  adminPaymentSummary?(siteId: string): Promise<import('../types').PaymentSummary>;
+  /** 后台订单列表。 */
+  adminPaymentOrders?(
+    siteId: string,
+    query?: {
+      status?: string;
+      provider?: string;
+      purpose?: string;
+      user_id?: string;
+      limit?: number;
+      cursor?: string;
+    },
+  ): Promise<{ items: import('../types').PaymentOrder[]; next_cursor?: string }>;
+  /** 人工确认订单。 */
+  markPaymentOrderPaid?(
+    siteId: string,
+    orderId: string,
+    note: string,
+  ): Promise<import('../types').PaymentOrder>;
+  /** 重新查询渠道。 */
+  retryPaymentOrder?(siteId: string, orderId: string): Promise<import('../types').PaymentOrder>;
+  /** 批量读取会员资产。 */
+  adminMemberWallets?(
+    siteId: string,
+    userIds: string[],
+  ): Promise<{ items: Record<string, import('../types').AdminMemberWallet> }>;
+  /** 调整会员余额 / 积分。 */
+  adjustMemberWallet?(
+    siteId: string,
+    userId: string,
+    input: { balance_delta_minor: number; points_delta: number; note: string },
+  ): Promise<import('../types').WalletSummary>;
 }
 
 export function loadConfig(): WebConfig | null {

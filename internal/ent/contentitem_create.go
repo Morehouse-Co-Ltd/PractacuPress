@@ -263,6 +263,90 @@ func (_c *ContentItemCreate) SetNillableAccessPasswordHash(v *string) *ContentIt
 	return _c
 }
 
+// SetPaywallEnabled sets the "paywall_enabled" field.
+func (_c *ContentItemCreate) SetPaywallEnabled(v bool) *ContentItemCreate {
+	_c.mutation.SetPaywallEnabled(v)
+	return _c
+}
+
+// SetNillablePaywallEnabled sets the "paywall_enabled" field if the given value is not nil.
+func (_c *ContentItemCreate) SetNillablePaywallEnabled(v *bool) *ContentItemCreate {
+	if v != nil {
+		_c.SetPaywallEnabled(*v)
+	}
+	return _c
+}
+
+// SetPriceMinor sets the "price_minor" field.
+func (_c *ContentItemCreate) SetPriceMinor(v int64) *ContentItemCreate {
+	_c.mutation.SetPriceMinor(v)
+	return _c
+}
+
+// SetNillablePriceMinor sets the "price_minor" field if the given value is not nil.
+func (_c *ContentItemCreate) SetNillablePriceMinor(v *int64) *ContentItemCreate {
+	if v != nil {
+		_c.SetPriceMinor(*v)
+	}
+	return _c
+}
+
+// SetPreviewPercent sets the "preview_percent" field.
+func (_c *ContentItemCreate) SetPreviewPercent(v int) *ContentItemCreate {
+	_c.mutation.SetPreviewPercent(v)
+	return _c
+}
+
+// SetNillablePreviewPercent sets the "preview_percent" field if the given value is not nil.
+func (_c *ContentItemCreate) SetNillablePreviewPercent(v *int) *ContentItemCreate {
+	if v != nil {
+		_c.SetPreviewPercent(*v)
+	}
+	return _c
+}
+
+// SetPreviewHTML sets the "preview_html" field.
+func (_c *ContentItemCreate) SetPreviewHTML(v string) *ContentItemCreate {
+	_c.mutation.SetPreviewHTML(v)
+	return _c
+}
+
+// SetNillablePreviewHTML sets the "preview_html" field if the given value is not nil.
+func (_c *ContentItemCreate) SetNillablePreviewHTML(v *string) *ContentItemCreate {
+	if v != nil {
+		_c.SetPreviewHTML(*v)
+	}
+	return _c
+}
+
+// SetLockAttachments sets the "lock_attachments" field.
+func (_c *ContentItemCreate) SetLockAttachments(v bool) *ContentItemCreate {
+	_c.mutation.SetLockAttachments(v)
+	return _c
+}
+
+// SetNillableLockAttachments sets the "lock_attachments" field if the given value is not nil.
+func (_c *ContentItemCreate) SetNillableLockAttachments(v *bool) *ContentItemCreate {
+	if v != nil {
+		_c.SetLockAttachments(*v)
+	}
+	return _c
+}
+
+// SetAttachmentIds sets the "attachment_ids" field.
+func (_c *ContentItemCreate) SetAttachmentIds(v string) *ContentItemCreate {
+	_c.mutation.SetAttachmentIds(v)
+	return _c
+}
+
+// SetNillableAttachmentIds sets the "attachment_ids" field if the given value is not nil.
+func (_c *ContentItemCreate) SetNillableAttachmentIds(v *string) *ContentItemCreate {
+	if v != nil {
+		_c.SetAttachmentIds(*v)
+	}
+	return _c
+}
+
 // SetViewCount sets the "view_count" field.
 func (_c *ContentItemCreate) SetViewCount(v int) *ContentItemCreate {
 	_c.mutation.SetViewCount(v)
@@ -562,6 +646,30 @@ func (_c *ContentItemCreate) defaults() {
 		v := contentitem.DefaultAccessMode
 		_c.mutation.SetAccessMode(v)
 	}
+	if _, ok := _c.mutation.PaywallEnabled(); !ok {
+		v := contentitem.DefaultPaywallEnabled
+		_c.mutation.SetPaywallEnabled(v)
+	}
+	if _, ok := _c.mutation.PriceMinor(); !ok {
+		v := contentitem.DefaultPriceMinor
+		_c.mutation.SetPriceMinor(v)
+	}
+	if _, ok := _c.mutation.PreviewPercent(); !ok {
+		v := contentitem.DefaultPreviewPercent
+		_c.mutation.SetPreviewPercent(v)
+	}
+	if _, ok := _c.mutation.PreviewHTML(); !ok {
+		v := contentitem.DefaultPreviewHTML
+		_c.mutation.SetPreviewHTML(v)
+	}
+	if _, ok := _c.mutation.LockAttachments(); !ok {
+		v := contentitem.DefaultLockAttachments
+		_c.mutation.SetLockAttachments(v)
+	}
+	if _, ok := _c.mutation.AttachmentIds(); !ok {
+		v := contentitem.DefaultAttachmentIds
+		_c.mutation.SetAttachmentIds(v)
+	}
 	if _, ok := _c.mutation.ViewCount(); !ok {
 		v := contentitem.DefaultViewCount
 		_c.mutation.SetViewCount(v)
@@ -740,6 +848,34 @@ func (_c *ContentItemCreate) check() error {
 		if err := contentitem.AccessPasswordHashValidator(v); err != nil {
 			return &ValidationError{Name: "access_password_hash", err: fmt.Errorf(`ent: validator failed for field "ContentItem.access_password_hash": %w`, err)}
 		}
+	}
+	if _, ok := _c.mutation.PaywallEnabled(); !ok {
+		return &ValidationError{Name: "paywall_enabled", err: errors.New(`ent: missing required field "ContentItem.paywall_enabled"`)}
+	}
+	if _, ok := _c.mutation.PriceMinor(); !ok {
+		return &ValidationError{Name: "price_minor", err: errors.New(`ent: missing required field "ContentItem.price_minor"`)}
+	}
+	if v, ok := _c.mutation.PriceMinor(); ok {
+		if err := contentitem.PriceMinorValidator(v); err != nil {
+			return &ValidationError{Name: "price_minor", err: fmt.Errorf(`ent: validator failed for field "ContentItem.price_minor": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.PreviewPercent(); !ok {
+		return &ValidationError{Name: "preview_percent", err: errors.New(`ent: missing required field "ContentItem.preview_percent"`)}
+	}
+	if v, ok := _c.mutation.PreviewPercent(); ok {
+		if err := contentitem.PreviewPercentValidator(v); err != nil {
+			return &ValidationError{Name: "preview_percent", err: fmt.Errorf(`ent: validator failed for field "ContentItem.preview_percent": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.PreviewHTML(); !ok {
+		return &ValidationError{Name: "preview_html", err: errors.New(`ent: missing required field "ContentItem.preview_html"`)}
+	}
+	if _, ok := _c.mutation.LockAttachments(); !ok {
+		return &ValidationError{Name: "lock_attachments", err: errors.New(`ent: missing required field "ContentItem.lock_attachments"`)}
+	}
+	if _, ok := _c.mutation.AttachmentIds(); !ok {
+		return &ValidationError{Name: "attachment_ids", err: errors.New(`ent: missing required field "ContentItem.attachment_ids"`)}
 	}
 	if _, ok := _c.mutation.ViewCount(); !ok {
 		return &ValidationError{Name: "view_count", err: errors.New(`ent: missing required field "ContentItem.view_count"`)}
@@ -948,6 +1084,30 @@ func (_c *ContentItemCreate) createSpec() (*ContentItem, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.AccessPasswordHash(); ok {
 		_spec.SetField(contentitem.FieldAccessPasswordHash, field.TypeString, value)
 		_node.AccessPasswordHash = &value
+	}
+	if value, ok := _c.mutation.PaywallEnabled(); ok {
+		_spec.SetField(contentitem.FieldPaywallEnabled, field.TypeBool, value)
+		_node.PaywallEnabled = value
+	}
+	if value, ok := _c.mutation.PriceMinor(); ok {
+		_spec.SetField(contentitem.FieldPriceMinor, field.TypeInt64, value)
+		_node.PriceMinor = value
+	}
+	if value, ok := _c.mutation.PreviewPercent(); ok {
+		_spec.SetField(contentitem.FieldPreviewPercent, field.TypeInt, value)
+		_node.PreviewPercent = value
+	}
+	if value, ok := _c.mutation.PreviewHTML(); ok {
+		_spec.SetField(contentitem.FieldPreviewHTML, field.TypeString, value)
+		_node.PreviewHTML = value
+	}
+	if value, ok := _c.mutation.LockAttachments(); ok {
+		_spec.SetField(contentitem.FieldLockAttachments, field.TypeBool, value)
+		_node.LockAttachments = value
+	}
+	if value, ok := _c.mutation.AttachmentIds(); ok {
+		_spec.SetField(contentitem.FieldAttachmentIds, field.TypeString, value)
+		_node.AttachmentIds = value
 	}
 	if value, ok := _c.mutation.ViewCount(); ok {
 		_spec.SetField(contentitem.FieldViewCount, field.TypeInt, value)
@@ -1304,6 +1464,90 @@ func (u *ContentItemUpsert) UpdateAccessPasswordHash() *ContentItemUpsert {
 // ClearAccessPasswordHash clears the value of the "access_password_hash" field.
 func (u *ContentItemUpsert) ClearAccessPasswordHash() *ContentItemUpsert {
 	u.SetNull(contentitem.FieldAccessPasswordHash)
+	return u
+}
+
+// SetPaywallEnabled sets the "paywall_enabled" field.
+func (u *ContentItemUpsert) SetPaywallEnabled(v bool) *ContentItemUpsert {
+	u.Set(contentitem.FieldPaywallEnabled, v)
+	return u
+}
+
+// UpdatePaywallEnabled sets the "paywall_enabled" field to the value that was provided on create.
+func (u *ContentItemUpsert) UpdatePaywallEnabled() *ContentItemUpsert {
+	u.SetExcluded(contentitem.FieldPaywallEnabled)
+	return u
+}
+
+// SetPriceMinor sets the "price_minor" field.
+func (u *ContentItemUpsert) SetPriceMinor(v int64) *ContentItemUpsert {
+	u.Set(contentitem.FieldPriceMinor, v)
+	return u
+}
+
+// UpdatePriceMinor sets the "price_minor" field to the value that was provided on create.
+func (u *ContentItemUpsert) UpdatePriceMinor() *ContentItemUpsert {
+	u.SetExcluded(contentitem.FieldPriceMinor)
+	return u
+}
+
+// AddPriceMinor adds v to the "price_minor" field.
+func (u *ContentItemUpsert) AddPriceMinor(v int64) *ContentItemUpsert {
+	u.Add(contentitem.FieldPriceMinor, v)
+	return u
+}
+
+// SetPreviewPercent sets the "preview_percent" field.
+func (u *ContentItemUpsert) SetPreviewPercent(v int) *ContentItemUpsert {
+	u.Set(contentitem.FieldPreviewPercent, v)
+	return u
+}
+
+// UpdatePreviewPercent sets the "preview_percent" field to the value that was provided on create.
+func (u *ContentItemUpsert) UpdatePreviewPercent() *ContentItemUpsert {
+	u.SetExcluded(contentitem.FieldPreviewPercent)
+	return u
+}
+
+// AddPreviewPercent adds v to the "preview_percent" field.
+func (u *ContentItemUpsert) AddPreviewPercent(v int) *ContentItemUpsert {
+	u.Add(contentitem.FieldPreviewPercent, v)
+	return u
+}
+
+// SetPreviewHTML sets the "preview_html" field.
+func (u *ContentItemUpsert) SetPreviewHTML(v string) *ContentItemUpsert {
+	u.Set(contentitem.FieldPreviewHTML, v)
+	return u
+}
+
+// UpdatePreviewHTML sets the "preview_html" field to the value that was provided on create.
+func (u *ContentItemUpsert) UpdatePreviewHTML() *ContentItemUpsert {
+	u.SetExcluded(contentitem.FieldPreviewHTML)
+	return u
+}
+
+// SetLockAttachments sets the "lock_attachments" field.
+func (u *ContentItemUpsert) SetLockAttachments(v bool) *ContentItemUpsert {
+	u.Set(contentitem.FieldLockAttachments, v)
+	return u
+}
+
+// UpdateLockAttachments sets the "lock_attachments" field to the value that was provided on create.
+func (u *ContentItemUpsert) UpdateLockAttachments() *ContentItemUpsert {
+	u.SetExcluded(contentitem.FieldLockAttachments)
+	return u
+}
+
+// SetAttachmentIds sets the "attachment_ids" field.
+func (u *ContentItemUpsert) SetAttachmentIds(v string) *ContentItemUpsert {
+	u.Set(contentitem.FieldAttachmentIds, v)
+	return u
+}
+
+// UpdateAttachmentIds sets the "attachment_ids" field to the value that was provided on create.
+func (u *ContentItemUpsert) UpdateAttachmentIds() *ContentItemUpsert {
+	u.SetExcluded(contentitem.FieldAttachmentIds)
 	return u
 }
 
@@ -1831,6 +2075,104 @@ func (u *ContentItemUpsertOne) UpdateAccessPasswordHash() *ContentItemUpsertOne 
 func (u *ContentItemUpsertOne) ClearAccessPasswordHash() *ContentItemUpsertOne {
 	return u.Update(func(s *ContentItemUpsert) {
 		s.ClearAccessPasswordHash()
+	})
+}
+
+// SetPaywallEnabled sets the "paywall_enabled" field.
+func (u *ContentItemUpsertOne) SetPaywallEnabled(v bool) *ContentItemUpsertOne {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.SetPaywallEnabled(v)
+	})
+}
+
+// UpdatePaywallEnabled sets the "paywall_enabled" field to the value that was provided on create.
+func (u *ContentItemUpsertOne) UpdatePaywallEnabled() *ContentItemUpsertOne {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.UpdatePaywallEnabled()
+	})
+}
+
+// SetPriceMinor sets the "price_minor" field.
+func (u *ContentItemUpsertOne) SetPriceMinor(v int64) *ContentItemUpsertOne {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.SetPriceMinor(v)
+	})
+}
+
+// AddPriceMinor adds v to the "price_minor" field.
+func (u *ContentItemUpsertOne) AddPriceMinor(v int64) *ContentItemUpsertOne {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.AddPriceMinor(v)
+	})
+}
+
+// UpdatePriceMinor sets the "price_minor" field to the value that was provided on create.
+func (u *ContentItemUpsertOne) UpdatePriceMinor() *ContentItemUpsertOne {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.UpdatePriceMinor()
+	})
+}
+
+// SetPreviewPercent sets the "preview_percent" field.
+func (u *ContentItemUpsertOne) SetPreviewPercent(v int) *ContentItemUpsertOne {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.SetPreviewPercent(v)
+	})
+}
+
+// AddPreviewPercent adds v to the "preview_percent" field.
+func (u *ContentItemUpsertOne) AddPreviewPercent(v int) *ContentItemUpsertOne {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.AddPreviewPercent(v)
+	})
+}
+
+// UpdatePreviewPercent sets the "preview_percent" field to the value that was provided on create.
+func (u *ContentItemUpsertOne) UpdatePreviewPercent() *ContentItemUpsertOne {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.UpdatePreviewPercent()
+	})
+}
+
+// SetPreviewHTML sets the "preview_html" field.
+func (u *ContentItemUpsertOne) SetPreviewHTML(v string) *ContentItemUpsertOne {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.SetPreviewHTML(v)
+	})
+}
+
+// UpdatePreviewHTML sets the "preview_html" field to the value that was provided on create.
+func (u *ContentItemUpsertOne) UpdatePreviewHTML() *ContentItemUpsertOne {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.UpdatePreviewHTML()
+	})
+}
+
+// SetLockAttachments sets the "lock_attachments" field.
+func (u *ContentItemUpsertOne) SetLockAttachments(v bool) *ContentItemUpsertOne {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.SetLockAttachments(v)
+	})
+}
+
+// UpdateLockAttachments sets the "lock_attachments" field to the value that was provided on create.
+func (u *ContentItemUpsertOne) UpdateLockAttachments() *ContentItemUpsertOne {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.UpdateLockAttachments()
+	})
+}
+
+// SetAttachmentIds sets the "attachment_ids" field.
+func (u *ContentItemUpsertOne) SetAttachmentIds(v string) *ContentItemUpsertOne {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.SetAttachmentIds(v)
+	})
+}
+
+// UpdateAttachmentIds sets the "attachment_ids" field to the value that was provided on create.
+func (u *ContentItemUpsertOne) UpdateAttachmentIds() *ContentItemUpsertOne {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.UpdateAttachmentIds()
 	})
 }
 
@@ -2555,6 +2897,104 @@ func (u *ContentItemUpsertBulk) UpdateAccessPasswordHash() *ContentItemUpsertBul
 func (u *ContentItemUpsertBulk) ClearAccessPasswordHash() *ContentItemUpsertBulk {
 	return u.Update(func(s *ContentItemUpsert) {
 		s.ClearAccessPasswordHash()
+	})
+}
+
+// SetPaywallEnabled sets the "paywall_enabled" field.
+func (u *ContentItemUpsertBulk) SetPaywallEnabled(v bool) *ContentItemUpsertBulk {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.SetPaywallEnabled(v)
+	})
+}
+
+// UpdatePaywallEnabled sets the "paywall_enabled" field to the value that was provided on create.
+func (u *ContentItemUpsertBulk) UpdatePaywallEnabled() *ContentItemUpsertBulk {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.UpdatePaywallEnabled()
+	})
+}
+
+// SetPriceMinor sets the "price_minor" field.
+func (u *ContentItemUpsertBulk) SetPriceMinor(v int64) *ContentItemUpsertBulk {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.SetPriceMinor(v)
+	})
+}
+
+// AddPriceMinor adds v to the "price_minor" field.
+func (u *ContentItemUpsertBulk) AddPriceMinor(v int64) *ContentItemUpsertBulk {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.AddPriceMinor(v)
+	})
+}
+
+// UpdatePriceMinor sets the "price_minor" field to the value that was provided on create.
+func (u *ContentItemUpsertBulk) UpdatePriceMinor() *ContentItemUpsertBulk {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.UpdatePriceMinor()
+	})
+}
+
+// SetPreviewPercent sets the "preview_percent" field.
+func (u *ContentItemUpsertBulk) SetPreviewPercent(v int) *ContentItemUpsertBulk {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.SetPreviewPercent(v)
+	})
+}
+
+// AddPreviewPercent adds v to the "preview_percent" field.
+func (u *ContentItemUpsertBulk) AddPreviewPercent(v int) *ContentItemUpsertBulk {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.AddPreviewPercent(v)
+	})
+}
+
+// UpdatePreviewPercent sets the "preview_percent" field to the value that was provided on create.
+func (u *ContentItemUpsertBulk) UpdatePreviewPercent() *ContentItemUpsertBulk {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.UpdatePreviewPercent()
+	})
+}
+
+// SetPreviewHTML sets the "preview_html" field.
+func (u *ContentItemUpsertBulk) SetPreviewHTML(v string) *ContentItemUpsertBulk {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.SetPreviewHTML(v)
+	})
+}
+
+// UpdatePreviewHTML sets the "preview_html" field to the value that was provided on create.
+func (u *ContentItemUpsertBulk) UpdatePreviewHTML() *ContentItemUpsertBulk {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.UpdatePreviewHTML()
+	})
+}
+
+// SetLockAttachments sets the "lock_attachments" field.
+func (u *ContentItemUpsertBulk) SetLockAttachments(v bool) *ContentItemUpsertBulk {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.SetLockAttachments(v)
+	})
+}
+
+// UpdateLockAttachments sets the "lock_attachments" field to the value that was provided on create.
+func (u *ContentItemUpsertBulk) UpdateLockAttachments() *ContentItemUpsertBulk {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.UpdateLockAttachments()
+	})
+}
+
+// SetAttachmentIds sets the "attachment_ids" field.
+func (u *ContentItemUpsertBulk) SetAttachmentIds(v string) *ContentItemUpsertBulk {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.SetAttachmentIds(v)
+	})
+}
+
+// UpdateAttachmentIds sets the "attachment_ids" field to the value that was provided on create.
+func (u *ContentItemUpsertBulk) UpdateAttachmentIds() *ContentItemUpsertBulk {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.UpdateAttachmentIds()
 	})
 }
 

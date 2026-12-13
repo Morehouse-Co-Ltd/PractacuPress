@@ -375,6 +375,16 @@ export function AdminShell() {
     ...(can('manage_site')
       ? ([{ to: '/admin/login-settings', label: t('登录设置'), icon: 'lock', keyword: '登录设置' }] as NavItem[])
       : []),
+    ...(can('manage_site')
+      ? ([
+          {
+            to: '/admin/payments',
+            label: t('支付与会员'),
+            icon: 'credit-card',
+            keyword: '支付 会员 余额 积分',
+          },
+        ] as NavItem[])
+      : []),
     // 「站点更新」排在「登录设置」之后：安装 / 登录相关入口在前，更新属于维护动作。
     ...(can('manage_site')
       ? ([{ to: '/admin/update', label: t('站点更新'), icon: 'refresh', keyword: '站点更新' }] as NavItem[])

@@ -115,6 +115,33 @@ var (
 			},
 		},
 	}
+	// ContentEntitlementsColumns holds the columns for the "content_entitlements" table.
+	ContentEntitlementsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString, Unique: true, Size: 36},
+		{Name: "site_id", Type: field.TypeString, Size: 36},
+		{Name: "user_id", Type: field.TypeString, Size: 36},
+		{Name: "content_id", Type: field.TypeString, Size: 36},
+		{Name: "order_id", Type: field.TypeString, Nullable: true, Size: 36},
+		{Name: "created_at", Type: field.TypeTime},
+	}
+	// ContentEntitlementsTable holds the schema information for the "content_entitlements" table.
+	ContentEntitlementsTable = &schema.Table{
+		Name:       "content_entitlements",
+		Columns:    ContentEntitlementsColumns,
+		PrimaryKey: []*schema.Column{ContentEntitlementsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "contententitlement_site_id_user_id_content_id",
+				Unique:  true,
+				Columns: []*schema.Column{ContentEntitlementsColumns[1], ContentEntitlementsColumns[2], ContentEntitlementsColumns[3]},
+			},
+			{
+				Name:    "contententitlement_site_id_content_id",
+				Unique:  false,
+				Columns: []*schema.Column{ContentEntitlementsColumns[1], ContentEntitlementsColumns[3]},
+			},
+		},
+	}
 	// ContentItemsColumns holds the columns for the "content_items" table.
 	ContentItemsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeString, Unique: true, Size: 36},
@@ -138,6 +165,12 @@ var (
 		{Name: "publish_attempts", Type: field.TypeInt, Default: 0},
 		{Name: "access_mode", Type: field.TypeString, Default: "public"},
 		{Name: "access_password_hash", Type: field.TypeString, Nullable: true, Size: 255},
+		{Name: "paywall_enabled", Type: field.TypeBool, Default: false},
+		{Name: "price_minor", Type: field.TypeInt64, Default: 0},
+		{Name: "preview_percent", Type: field.TypeInt, Default: 30},
+		{Name: "preview_html", Type: field.TypeString, Size: 2147483647, Default: ""},
+		{Name: "lock_attachments", Type: field.TypeBool, Default: true},
+		{Name: "attachment_ids", Type: field.TypeString, Size: 2147483647, Default: "[]"},
 		{Name: "view_count", Type: field.TypeInt, Default: 0},
 		{Name: "comment_policy", Type: field.TypeString, Default: "inherit"},
 		{Name: "deleted_at", Type: field.TypeTime, Nullable: true},
@@ -183,12 +216,12 @@ var (
 			{
 				Name:    "contentitem_site_id_status_view_count",
 				Unique:  false,
-				Columns: []*schema.Column{ContentItemsColumns[1], ContentItemsColumns[4], ContentItemsColumns[21]},
+				Columns: []*schema.Column{ContentItemsColumns[1], ContentItemsColumns[4], ContentItemsColumns[27]},
 			},
 			{
 				Name:    "contentitem_site_id_deleted_at",
 				Unique:  false,
-				Columns: []*schema.Column{ContentItemsColumns[1], ContentItemsColumns[23]},
+				Columns: []*schema.Column{ContentItemsColumns[1], ContentItemsColumns[29]},
 			},
 		},
 	}
@@ -490,6 +523,30 @@ var (
 			},
 		},
 	}
+	// MembershipsColumns holds the columns for the "memberships" table.
+	MembershipsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString, Unique: true, Size: 36},
+		{Name: "site_id", Type: field.TypeString, Size: 36},
+		{Name: "user_id", Type: field.TypeString, Size: 36},
+		{Name: "starts_at", Type: field.TypeTime},
+		{Name: "expires_at", Type: field.TypeTime},
+		{Name: "order_id", Type: field.TypeString, Nullable: true, Size: 36},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+	}
+	// MembershipsTable holds the schema information for the "memberships" table.
+	MembershipsTable = &schema.Table{
+		Name:       "memberships",
+		Columns:    MembershipsColumns,
+		PrimaryKey: []*schema.Column{MembershipsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "membership_site_id_user_id_expires_at",
+				Unique:  false,
+				Columns: []*schema.Column{MembershipsColumns[1], MembershipsColumns[2], MembershipsColumns[4]},
+			},
+		},
+	}
 	// MessagesColumns holds the columns for the "messages" table.
 	MessagesColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeString, Unique: true, Size: 36},
@@ -707,6 +764,76 @@ var (
 				Name:    "pageview_site_id_device_created_at",
 				Unique:  false,
 				Columns: []*schema.Column{PageViewsColumns[1], PageViewsColumns[9], PageViewsColumns[10]},
+			},
+		},
+	}
+	// PaymentOrdersColumns holds the columns for the "payment_orders" table.
+	PaymentOrdersColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString, Unique: true, Size: 36},
+		{Name: "site_id", Type: field.TypeString, Size: 36},
+		{Name: "user_id", Type: field.TypeString, Size: 36},
+		{Name: "out_trade_no", Type: field.TypeString, Unique: true, Size: 32},
+		{Name: "provider", Type: field.TypeString, Size: 20},
+		{Name: "purpose", Type: field.TypeString, Size: 20},
+		{Name: "target_id", Type: field.TypeString, Nullable: true, Size: 36},
+		{Name: "amount_minor", Type: field.TypeInt64},
+		{Name: "currency", Type: field.TypeString, Size: 3},
+		{Name: "status", Type: field.TypeString, Default: "pending"},
+		{Name: "provider_order_id", Type: field.TypeString, Nullable: true, Size: 128},
+		{Name: "provider_trade_no", Type: field.TypeString, Nullable: true, Size: 128},
+		{Name: "provider_event_id", Type: field.TypeString, Nullable: true, Size: 128},
+		{Name: "idempotency_key", Type: field.TypeString, Nullable: true, Size: 100},
+		{Name: "request_hash", Type: field.TypeString, Size: 64, Default: ""},
+		{Name: "pay_payload", Type: field.TypeString, Size: 2147483647, Default: ""},
+		{Name: "note", Type: field.TypeString, Size: 500, Default: ""},
+		{Name: "expires_at", Type: field.TypeTime},
+		{Name: "paid_at", Type: field.TypeTime, Nullable: true},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+	}
+	// PaymentOrdersTable holds the schema information for the "payment_orders" table.
+	PaymentOrdersTable = &schema.Table{
+		Name:       "payment_orders",
+		Columns:    PaymentOrdersColumns,
+		PrimaryKey: []*schema.Column{PaymentOrdersColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "paymentorder_site_id_status_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{PaymentOrdersColumns[1], PaymentOrdersColumns[9], PaymentOrdersColumns[19]},
+			},
+			{
+				Name:    "paymentorder_site_id_user_id_idempotency_key",
+				Unique:  true,
+				Columns: []*schema.Column{PaymentOrdersColumns[1], PaymentOrdersColumns[2], PaymentOrdersColumns[13]},
+			},
+			{
+				Name:    "paymentorder_provider_provider_trade_no",
+				Unique:  false,
+				Columns: []*schema.Column{PaymentOrdersColumns[4], PaymentOrdersColumns[11]},
+			},
+		},
+	}
+	// PaymentSettingsColumns holds the columns for the "payment_settings" table.
+	PaymentSettingsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString, Unique: true, Size: 36},
+		{Name: "site_id", Type: field.TypeString, Size: 36},
+		{Name: "document", Type: field.TypeString, Size: 2147483647, Default: "{}"},
+		{Name: "secrets", Type: field.TypeString, Size: 2147483647, Default: "{}"},
+		{Name: "revision", Type: field.TypeInt, Default: 1},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+	}
+	// PaymentSettingsTable holds the schema information for the "payment_settings" table.
+	PaymentSettingsTable = &schema.Table{
+		Name:       "payment_settings",
+		Columns:    PaymentSettingsColumns,
+		PrimaryKey: []*schema.Column{PaymentSettingsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "paymentsetting_site_id",
+				Unique:  true,
+				Columns: []*schema.Column{PaymentSettingsColumns[1]},
 			},
 		},
 	}
@@ -1318,11 +1445,71 @@ var (
 			},
 		},
 	}
+	// WalletsColumns holds the columns for the "wallets" table.
+	WalletsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString, Unique: true, Size: 36},
+		{Name: "site_id", Type: field.TypeString, Size: 36},
+		{Name: "user_id", Type: field.TypeString, Size: 36},
+		{Name: "currency", Type: field.TypeString, Size: 3, Default: "CNY"},
+		{Name: "balance_minor", Type: field.TypeInt64, Default: 0},
+		{Name: "points", Type: field.TypeInt64, Default: 0},
+		{Name: "version", Type: field.TypeInt, Default: 0},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+	}
+	// WalletsTable holds the schema information for the "wallets" table.
+	WalletsTable = &schema.Table{
+		Name:       "wallets",
+		Columns:    WalletsColumns,
+		PrimaryKey: []*schema.Column{WalletsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "wallet_site_id_user_id",
+				Unique:  true,
+				Columns: []*schema.Column{WalletsColumns[1], WalletsColumns[2]},
+			},
+		},
+	}
+	// WalletEntriesColumns holds the columns for the "wallet_entries" table.
+	WalletEntriesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString, Unique: true, Size: 36},
+		{Name: "site_id", Type: field.TypeString, Size: 36},
+		{Name: "user_id", Type: field.TypeString, Size: 36},
+		{Name: "kind", Type: field.TypeString, Size: 30},
+		{Name: "balance_delta_minor", Type: field.TypeInt64, Default: 0},
+		{Name: "points_delta", Type: field.TypeInt64, Default: 0},
+		{Name: "balance_after_minor", Type: field.TypeInt64, Default: 0},
+		{Name: "points_after", Type: field.TypeInt64, Default: 0},
+		{Name: "order_id", Type: field.TypeString, Nullable: true, Size: 36},
+		{Name: "content_id", Type: field.TypeString, Nullable: true, Size: 36},
+		{Name: "actor_id", Type: field.TypeString, Nullable: true, Size: 36},
+		{Name: "note", Type: field.TypeString, Size: 200, Default: ""},
+		{Name: "created_at", Type: field.TypeTime},
+	}
+	// WalletEntriesTable holds the schema information for the "wallet_entries" table.
+	WalletEntriesTable = &schema.Table{
+		Name:       "wallet_entries",
+		Columns:    WalletEntriesColumns,
+		PrimaryKey: []*schema.Column{WalletEntriesColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "walletentry_site_id_user_id_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{WalletEntriesColumns[1], WalletEntriesColumns[2], WalletEntriesColumns[12]},
+			},
+			{
+				Name:    "walletentry_order_id_kind",
+				Unique:  true,
+				Columns: []*schema.Column{WalletEntriesColumns[8], WalletEntriesColumns[3]},
+			},
+		},
+	}
 	// Tables holds all the tables in the schema.
 	Tables = []*schema.Table{
 		AuditLogsTable,
 		BookmarksTable,
 		CommentsTable,
+		ContentEntitlementsTable,
 		ContentItemsTable,
 		ContentRevisionsTable,
 		ConversationsTable,
@@ -1334,12 +1521,15 @@ var (
 		MediaAssetsTable,
 		MediaQuotaGuardsTable,
 		MediaUploadsTable,
+		MembershipsTable,
 		MessagesTable,
 		ModerationReportsTable,
 		NotificationsTable,
 		NotificationPreferencesTable,
 		OutboxEventsTable,
 		PageViewsTable,
+		PaymentOrdersTable,
+		PaymentSettingsTable,
 		PermissionGroupsTable,
 		PhoneCodesTable,
 		ReactionsTable,
@@ -1360,6 +1550,8 @@ var (
 		UsersTable,
 		UserIdentitiesTable,
 		VerificationTokensTable,
+		WalletsTable,
+		WalletEntriesTable,
 	}
 )
 

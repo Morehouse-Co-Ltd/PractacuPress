@@ -57,6 +57,18 @@ type ContentItem struct {
 	AccessMode string `json:"access_mode,omitempty"`
 	// AccessPasswordHash holds the value of the "access_password_hash" field.
 	AccessPasswordHash *string `json:"access_password_hash,omitempty"`
+	// PaywallEnabled holds the value of the "paywall_enabled" field.
+	PaywallEnabled bool `json:"paywall_enabled,omitempty"`
+	// PriceMinor holds the value of the "price_minor" field.
+	PriceMinor int64 `json:"price_minor,omitempty"`
+	// PreviewPercent holds the value of the "preview_percent" field.
+	PreviewPercent int `json:"preview_percent,omitempty"`
+	// PreviewHTML holds the value of the "preview_html" field.
+	PreviewHTML string `json:"preview_html,omitempty"`
+	// LockAttachments holds the value of the "lock_attachments" field.
+	LockAttachments bool `json:"lock_attachments,omitempty"`
+	// AttachmentIds holds the value of the "attachment_ids" field.
+	AttachmentIds string `json:"attachment_ids,omitempty"`
 	// ViewCount holds the value of the "view_count" field.
 	ViewCount int `json:"view_count,omitempty"`
 	// CommentPolicy holds the value of the "comment_policy" field.
@@ -95,11 +107,11 @@ func (*ContentItem) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case contentitem.FieldCoverHidden:
+		case contentitem.FieldPaywallEnabled, contentitem.FieldLockAttachments, contentitem.FieldCoverHidden:
 			values[i] = new(sql.NullBool)
-		case contentitem.FieldRevision, contentitem.FieldPublishAttempts, contentitem.FieldViewCount:
+		case contentitem.FieldRevision, contentitem.FieldPublishAttempts, contentitem.FieldPriceMinor, contentitem.FieldPreviewPercent, contentitem.FieldViewCount:
 			values[i] = new(sql.NullInt64)
-		case contentitem.FieldID, contentitem.FieldSiteID, contentitem.FieldAuthorID, contentitem.FieldKind, contentitem.FieldStatus, contentitem.FieldTitle, contentitem.FieldSlug, contentitem.FieldSummary, contentitem.FieldSourceFormat, contentitem.FieldSourceBody, contentitem.FieldRenderedHTML, contentitem.FieldPolicyVersion, contentitem.FieldCategoryID, contentitem.FieldTags, contentitem.FieldAccessMode, contentitem.FieldAccessPasswordHash, contentitem.FieldCommentPolicy, contentitem.FieldSeoTitle, contentitem.FieldSeoDescription, contentitem.FieldSeoKeywords, contentitem.FieldCanonicalURL, contentitem.FieldOgImage, contentitem.FieldRobots, contentitem.FieldCoverURL, contentitem.FieldCoverAlt, contentitem.FieldCoverPosition:
+		case contentitem.FieldID, contentitem.FieldSiteID, contentitem.FieldAuthorID, contentitem.FieldKind, contentitem.FieldStatus, contentitem.FieldTitle, contentitem.FieldSlug, contentitem.FieldSummary, contentitem.FieldSourceFormat, contentitem.FieldSourceBody, contentitem.FieldRenderedHTML, contentitem.FieldPolicyVersion, contentitem.FieldCategoryID, contentitem.FieldTags, contentitem.FieldAccessMode, contentitem.FieldAccessPasswordHash, contentitem.FieldPreviewHTML, contentitem.FieldAttachmentIds, contentitem.FieldCommentPolicy, contentitem.FieldSeoTitle, contentitem.FieldSeoDescription, contentitem.FieldSeoKeywords, contentitem.FieldCanonicalURL, contentitem.FieldOgImage, contentitem.FieldRobots, contentitem.FieldCoverURL, contentitem.FieldCoverAlt, contentitem.FieldCoverPosition:
 			values[i] = new(sql.NullString)
 		case contentitem.FieldPublishedAt, contentitem.FieldArchivedAt, contentitem.FieldPublishAt, contentitem.FieldDeletedAt, contentitem.FieldCreatedAt, contentitem.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
@@ -248,6 +260,42 @@ func (_m *ContentItem) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.AccessPasswordHash = new(string)
 				*_m.AccessPasswordHash = value.String
+			}
+		case contentitem.FieldPaywallEnabled:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field paywall_enabled", values[i])
+			} else if value.Valid {
+				_m.PaywallEnabled = value.Bool
+			}
+		case contentitem.FieldPriceMinor:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field price_minor", values[i])
+			} else if value.Valid {
+				_m.PriceMinor = value.Int64
+			}
+		case contentitem.FieldPreviewPercent:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field preview_percent", values[i])
+			} else if value.Valid {
+				_m.PreviewPercent = int(value.Int64)
+			}
+		case contentitem.FieldPreviewHTML:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field preview_html", values[i])
+			} else if value.Valid {
+				_m.PreviewHTML = value.String
+			}
+		case contentitem.FieldLockAttachments:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field lock_attachments", values[i])
+			} else if value.Valid {
+				_m.LockAttachments = value.Bool
+			}
+		case contentitem.FieldAttachmentIds:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field attachment_ids", values[i])
+			} else if value.Valid {
+				_m.AttachmentIds = value.String
 			}
 		case contentitem.FieldViewCount:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
@@ -445,6 +493,24 @@ func (_m *ContentItem) String() string {
 		builder.WriteString("access_password_hash=")
 		builder.WriteString(*v)
 	}
+	builder.WriteString(", ")
+	builder.WriteString("paywall_enabled=")
+	builder.WriteString(fmt.Sprintf("%v", _m.PaywallEnabled))
+	builder.WriteString(", ")
+	builder.WriteString("price_minor=")
+	builder.WriteString(fmt.Sprintf("%v", _m.PriceMinor))
+	builder.WriteString(", ")
+	builder.WriteString("preview_percent=")
+	builder.WriteString(fmt.Sprintf("%v", _m.PreviewPercent))
+	builder.WriteString(", ")
+	builder.WriteString("preview_html=")
+	builder.WriteString(_m.PreviewHTML)
+	builder.WriteString(", ")
+	builder.WriteString("lock_attachments=")
+	builder.WriteString(fmt.Sprintf("%v", _m.LockAttachments))
+	builder.WriteString(", ")
+	builder.WriteString("attachment_ids=")
+	builder.WriteString(_m.AttachmentIds)
 	builder.WriteString(", ")
 	builder.WriteString("view_count=")
 	builder.WriteString(fmt.Sprintf("%v", _m.ViewCount))

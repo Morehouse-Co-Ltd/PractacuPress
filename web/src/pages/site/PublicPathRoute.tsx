@@ -1,6 +1,7 @@
 import { useLocation } from 'react-router-dom';
 import { PageLoading } from '../../components/ui';
 import { useBackend } from '../../lib/backend';
+import { ApiError } from '../../lib/api';
 import { useAsync } from '../../lib/hooks';
 import { matchContentPermalinks } from '../../lib/permalinks';
 import { useCustomization } from '../../lib/customize';
@@ -19,8 +20,14 @@ export function PublicPathRoute() {
     for (const match of matches) {
       try {
         const item = await backend.getContent(match.kind, match.key, previewToken);
-        return { kind: match.kind, item };
-      } catch {
+        return { kind: match.kind, key: match.key, item };
+      } catch (error) {
+        // A password/members-only item answers 401/403 with a reason the detail
+        // page knows how to render. Returning null here would hide that UI behind
+        // a 404; only a real miss falls through to the next permalink candidate.
+        if (error instanceof ApiError && (error.problem.status === 401 || error.problem.status === 403)) {
+          return { kind: match.kind, key: match.key, item: null };
+        }
         continue;
       }
     }
@@ -33,8 +40,8 @@ export function PublicPathRoute() {
       return (
         <ContentDetailPage
           kind={result.data.kind}
-          contentKey={result.data.item.id}
-          initialItem={result.data.item}
+          contentKey={result.data.item?.id ?? result.data.key}
+          initialItem={result.data.item ?? undefined}
         />
       );
     }

@@ -460,7 +460,7 @@ func itemURL(origin string, item content.Content, settings permalink.Settings) s
 // fullText returns the sanitized body when the owner enabled full text, otherwise
 // the empty string (the summary is rendered separately).
 func fullText(item content.Content, enabled bool) string {
-	if !enabled {
+	if !enabled || item.PaywallEnabled {
 		return ""
 	}
 	return strings.TrimSpace(item.RenderedHTML)
@@ -472,7 +472,11 @@ func summary(item content.Content) string {
 	if value := strings.TrimSpace(item.Summary); value != "" {
 		return value
 	}
-	return truncateRunes(plainText(item.RenderedHTML), 280)
+	body := item.RenderedHTML
+	if item.PaywallEnabled {
+		body = item.PreviewHTML
+	}
+	return truncateRunes(plainText(body), 280)
 }
 
 var (

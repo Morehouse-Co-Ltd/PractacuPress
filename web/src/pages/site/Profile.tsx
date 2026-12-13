@@ -14,6 +14,7 @@ import { ArticleCard } from '../../components/blocks/DataBlocks';
 import { useToast } from '../../lib/toast';
 import { useSeo, personJsonLd } from '../../lib/seo';
 import { useT } from '../../lib/i18n';
+import { vipPlanName } from '../../lib/payments';
 import { useMediaSrc } from '../../lib/assetUrl';
 import {
   passwordCreationProblem,
@@ -89,6 +90,14 @@ export function ProfilePage() {
   const [busy, setBusy] = useState(false);
 
   const profile = useAsync(async () => backend.publicUser(id), [backend, id]);
+  const membership = useAsync(async () => {
+    if (!backend.publicMembership || !id) return null;
+    try {
+      return await backend.publicMembership(id);
+    } catch {
+      return null;
+    }
+  }, [backend, id]);
 
   // 作者筛选走既有的 `author_id` 列表参数（服务端只返回调用者可见的内容），
   // 文章与帖子两个端点各自取 100 条后合并；卡片按发布时间倒序，与归档页同口径。
@@ -349,7 +358,25 @@ export function ProfilePage() {
       <header className="profile-head">
         <AvatarImage assetId={user.avatar_media_id} name={user.display_name} size={76} />
         <div>
-          <h1>{user.display_name}</h1>
+          <h1>
+            {user.display_name}
+            {membership.data?.active ? (
+              <span
+                className="badge badge-accent"
+                style={{ marginLeft: 8, color: membership.data.color }}
+                title={
+                  membership.data.names
+                    ? vipPlanName({ names: membership.data.names })
+                    : membership.data.name
+                }
+              >
+                <Icon name={(membership.data.icon as never) || 'sparkle'} size={12} />{' '}
+                {(membership.data.names
+                  ? vipPlanName({ names: membership.data.names })
+                  : membership.data.name) || t('会员')}
+              </span>
+            ) : null}
+          </h1>
           <p>
             {role ? `${ROLE_LABEL[role as keyof typeof ROLE_LABEL]} · ` : ''}
             {t('加入于 {date} · {site}', {

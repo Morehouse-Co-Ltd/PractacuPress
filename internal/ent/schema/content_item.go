@@ -96,6 +96,23 @@ func (ContentItem) Fields() []ent.Field {
 			Default(ContentAccessPublic).
 			Validate(oneOf(ContentAccessPublic, ContentAccessPassword, ContentAccessMembers)),
 		field.String("access_password_hash").MaxLen(255).Optional().Nillable(),
+		// Paid reading is an overlay on a public item, not a fourth access mode.
+		// Keeping access_mode=public means listings, search, feeds, sitemaps and
+		// published image references keep working; only the rendered body is
+		// projected down to preview_html for a reader who has not paid.
+		field.Bool("paywall_enabled").Default(false),
+		field.Int64("price_minor").NonNegative().Default(0),
+		// preview_percent is a percentage of the article's plain text. It is
+		// bounded below 100 so a paid item always hides something.
+		field.Int("preview_percent").NonNegative().Default(30),
+		// preview_html is computed after sanitization and stored so a reader
+		// does not pay the truncation cost on every request.
+		field.Text("preview_html").Default(""),
+		field.Bool("lock_attachments").Default(true),
+		// attachment_ids is a JSON array of media asset ids in display order.
+		// It is explicit rather than a substring search over the body so an
+		// asset mentioned in prose is never treated as a paid download.
+		field.Text("attachment_ids").Default("[]"),
 		// view_count is the de-duplicated number of reads of a published item. It is
 		// a counter column rather than a derived aggregate because every listing and
 		// the detail response already load the row, and the "popular" query sorts on

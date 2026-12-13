@@ -23,6 +23,7 @@ import (
 	"github.com/practacu/practacu-press/internal/notifications"
 	"github.com/practacu/practacu-press/internal/observability"
 	"github.com/practacu/practacu-press/internal/outbox"
+	"github.com/practacu/practacu-press/internal/payments"
 	"github.com/practacu/practacu-press/internal/platform/config"
 	"github.com/practacu/practacu-press/internal/platformadmin"
 	"github.com/practacu/practacu-press/internal/plugins"
@@ -175,6 +176,9 @@ type Dependencies struct {
 	// Newsletter mounts the public subscription endpoints, the account preference and
 	// the site level subscriber, template, log and send endpoints.
 	Newsletter *newsletter.Handler
+	// Payments mounts the wallet, recharge, order, VIP and attachment endpoints.
+	// Nil keeps the module out of the process for API-only test routers.
+	Payments *payments.Handler
 }
 
 // FeedDependencies is what the syndication feeds need.

@@ -194,6 +194,38 @@ would fail on the page_views half. The down script drops the indexes before the 
 and columns they reference — SQLite refuses to drop an indexed column — and the page
 view rows themselves survive the rollback.
 
+### 2026-12-13 payments, wallets, VIP and paid content
+
+`20261213000000_payments.up.sql` adds six site scoped tables and six columns to
+`content_items`:
+
+- `payment_settings` — one row per site: a non-secret JSON configuration document,
+  a JSON object of fieldcrypto sealed gateway credentials, and a revision counter
+  for optimistic saves. Keeping it out of `site_configs` means payment secrets are
+  never part of the document a `manage_site` browser downloads.
+- `wallets` — one balance and points row per `(site_id, user_id)`. Money is int64
+  minor units; `version` is the optimistic token a debit uses so two concurrent
+  purchases cannot spend the same balance twice.
+- `wallet_entries` — the append-only ledger. `(order_id, kind)` is unique, which is
+  the last line of defence against a replayed payment callback paying twice.
+- `payment_orders` — one purchase attempt. `out_trade_no` is a separate 32 character
+  identifier because WeChat Pay caps that field at 32 characters. The unique
+  `(site_id, user_id, idempotency_key)` index backs the browser supplied
+  `Idempotency-Key`.
+- `memberships` — append-only VIP periods; active state is derived from `expires_at`.
+- `content_entitlements` — one permanent article unlock per `(site, user, content)`.
+  Attachments follow the article, so no separate attachment table is needed.
+
+`content_items` gains `paywall_enabled`, `price_minor`, `preview_percent`,
+`preview_html`, `lock_attachments` and `attachment_ids`. `access_mode` deliberately
+stays `public` for paid items: listings, search, feeds, sitemaps and published image
+references keep working, while the API projects `rendered_html` down to
+`preview_html` for a reader without an entitlement or an active VIP period.
+
+Every new column has a default mirroring the Ent schema, so existing rows need no
+backfill. Apply the script matching the deployment database before deploying the
+binary that reads these tables, and use the paired `.down.sql` for rollback.
+
 ## Rollback
 
 Every migration must be paired with a reviewed rollback statement in the same

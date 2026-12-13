@@ -47,6 +47,13 @@ type DesignReferenceChecker interface {
 	DesignAssetReference(ctx context.Context, siteID, assetID string) (bool, error)
 }
 
+// PublishedAttachmentChecker reports whether a published article explicitly lists
+// the attachment. Only an explicit content_attachments link may make an attachment
+// readable; a substring in prose is never enough.
+type PublishedAttachmentChecker interface {
+	PublishedAttachmentReference(ctx context.Context, siteID, assetID string) (bool, error)
+}
+
 // AssetUsageChecker reports whether any content item still references an asset,
 // published or not.
 //
@@ -104,6 +111,7 @@ type Service struct {
 	storages      map[Purpose]Storage
 	resolver      StorageResolver
 	references    PublishedReferenceChecker
+	attachments   PublishedAttachmentChecker
 	design        DesignReferenceChecker
 	now           func() time.Time
 	// usage is the delete guard. It answers "does any content item still point at this
@@ -139,6 +147,9 @@ type ServiceConfig struct {
 	// References lets the read path serve a content image anonymously once it is
 	// referenced by published content. Nil denies that case altogether.
 	References PublishedReferenceChecker
+	// Attachments lets a paid article's explicit attachment list be served through
+	// the dedicated content download route. Nil keeps attachments owner-only.
+	Attachments PublishedAttachmentChecker
 	// Design lets a content image referenced only by the page builder load for an
 	// anonymous visitor. Nil keeps the previous behaviour.
 	Design         DesignReferenceChecker
@@ -188,6 +199,7 @@ func NewService(cfg ServiceConfig) (*Service, error) {
 		storages:        storages,
 		resolver:        cfg.Resolver,
 		references:      cfg.References,
+		attachments:     cfg.Attachments,
 		design:          cfg.Design,
 		usage:           usageChecker(cfg),
 		now:             cfg.Now,
@@ -619,6 +631,76 @@ func (s *Service) DeleteAsset(ctx context.Context, actor Actor, assetID string) 
 		return err
 	}
 	return s.repo.DeleteAsset(ctx, actor.SiteID, assetID)
+}
+
+// AttachmentInfo is the metadata the article page renders for one attachment.
+type AttachmentInfo struct {
+	ID       string `json:"id"`
+	FileName string `json:"file_name"`
+	MIME     string `json:"mime_type"`
+	Size     int64  `json:"size"`
+}
+
+// ValidateAttachmentForContent checks that an attachment may be linked to an
+// article by this author. It is the only write path that can add an asset id to a
+// paid download list, so it refuses another member's upload and any non-attachment
+// purpose.
+func (s *Service) ValidateAttachmentForContent(ctx context.Context, siteID, userID string, role site.Role, assetID string) error {
+	if siteID == "" || assetID == "" {
+		return ErrNotFound
+	}
+	asset, err := s.repo.FindAsset(ctx, siteID, assetID)
+	if err != nil {
+		return err
+	}
+	if !asset.Referenceable() || asset.Purpose != PurposeAttachment {
+		return ErrNotFound
+	}
+	if asset.OwnerID != userID && !role.AtLeast(site.RoleEditor) {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// DescribeAttachment returns the metadata of a clean attachment without opening
+// its bytes. The caller has already checked the reader's entitlement.
+func (s *Service) DescribeAttachment(ctx context.Context, siteID, assetID string) (AttachmentInfo, error) {
+	if siteID == "" || assetID == "" {
+		return AttachmentInfo{}, ErrNotFound
+	}
+	asset, err := s.repo.FindAsset(ctx, siteID, assetID)
+	if err != nil {
+		return AttachmentInfo{}, err
+	}
+	if !asset.Referenceable() || asset.Purpose != PurposeAttachment {
+		return AttachmentInfo{}, ErrNotFound
+	}
+	return AttachmentInfo{
+		ID: asset.ID, FileName: asset.FileName, MIME: asset.MIME, Size: asset.Size,
+	}, nil
+}
+
+// OpenAttachment opens one attachment that is explicitly listed by a published
+// article. The content handler performs the entitlement check first; this method
+// only enforces the published-reference rule, so a direct /media URL still cannot
+// reach an attachment.
+func (s *Service) OpenAttachment(ctx context.Context, siteID, assetID string) (Asset, io.ReadCloser, error) {
+	return s.openAsset(ctx, siteID, assetID, func(asset Asset) error {
+		if asset.Purpose != PurposeAttachment {
+			return ErrNotFound
+		}
+		if s.attachments == nil {
+			return ErrNotFound
+		}
+		published, err := s.attachments.PublishedAttachmentReference(ctx, asset.SiteID, asset.ID)
+		if err != nil {
+			return err
+		}
+		if !published {
+			return ErrNotFound
+		}
+		return nil
+	})
 }
 
 // canDeleteAsset reports whether actor may remove asset.

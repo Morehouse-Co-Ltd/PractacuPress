@@ -90,6 +90,9 @@ import { ThemesPage } from './pages/admin/Themes';
 import { ChooseThemePage } from './pages/admin/ChooseTheme';
 import { ExtensionsPage } from './pages/admin/Extensions';
 import { SeoPage } from './pages/admin/Seo';
+import { PaymentsPage } from './pages/admin/Payments';
+import { VipPage } from './pages/site/Vip';
+import { PayResultPage } from './pages/site/PayResult';
 import { PageLoading } from './components/ui';
 import { ExtensionBoot } from './components/ExtensionBoot';
 import { AdminExtensionPage } from './components/AdminExtensionPage';
@@ -576,7 +579,16 @@ export default function App() {
                 <Route path="a/:id" element={<PublicPathRoute />} />
                 <Route path="p/:id" element={<PublicPathRoute />} />
                 <Route path="search" element={<SearchPage />} />
-                <Route path="u/:id" element={<ProfilePage />} />
+              <Route path="u/:id" element={<ProfilePage />} />
+              <Route path="vip" element={<VipPage />} />
+              <Route
+                path="pay/return"
+                element={
+                  <RequireAuth>
+                    <PayResultPage />
+                  </RequireAuth>
+                }
+              />
                 <Route
                   path="me"
                   element={
@@ -664,6 +676,7 @@ export default function App() {
                   旧的 /admin/system 保留重定向，老书签/文档链接不会 404。
                 */}
                 <Route path="ext/:pageId" element={<AdminExtensionPage />} />
+                <Route path="payments" element={<PaymentsPage />} />
                 <Route path="system" element={<Navigate to="/admin/ext/system" replace />} />
                 <Route path="content" element={<ContentListPage />} />
                 <Route path="content/new/:kind" element={<EditorPage />} />

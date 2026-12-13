@@ -393,6 +393,15 @@ type Content struct {
 	// AccessPasswordHash is the Argon2id hash of the access password. It is never
 	// returned to a client.
 	AccessPasswordHash string
+	// Paid reading is an overlay on a public item: the full body is served only to
+	// the author, an editor, an entitled reader or an active VIP. Everyone else
+	// receives PreviewHTML.
+	PaywallEnabled  bool
+	PriceMinor      int64
+	PreviewPercent  int
+	PreviewHTML     string
+	LockAttachments bool
+	AttachmentIDs   []string
 	// CommentPolicy overrides the site comment switches for this item (C-19).
 	CommentPolicy CommentPolicy
 	// ViewCount is the de-duplicated number of reads of the published item
@@ -538,6 +547,13 @@ type DraftInput struct {
 	// AccessPassword is the plaintext new access password. Empty keeps the stored
 	// hash; switching away from AccessPassword clears it.
 	AccessPassword string
+	// PaywallEnabled, PriceMinor and PreviewPercent are the paid reading overlay.
+	// They are only valid together with AccessPublic.
+	PaywallEnabled  bool
+	PriceMinor      int64
+	PreviewPercent  int
+	LockAttachments bool
+	AttachmentIDs   []string
 	// CommentPolicy is empty on an update that keeps the stored policy; an empty
 	// value on create means CommentPolicyInherit.
 	CommentPolicy CommentPolicy
@@ -818,6 +834,34 @@ func ValidateDraftWithMaxSourceLength(in DraftInput, maxSourceLength int) (Draft
 	if in.CommentPolicy != "" && !in.CommentPolicy.Valid() {
 		return DraftInput{}, invalidField("comment_policy", "unknown", "unknown comment policy")
 	}
+	if in.PaywallEnabled {
+		if in.AccessMode != "" && in.AccessMode != AccessPublic {
+			return DraftInput{}, invalidField("paywall_enabled", "not_allowed",
+				"paid reading requires public access")
+		}
+		if in.PriceMinor <= 0 {
+			return DraftInput{}, invalidField("price_minor", "required",
+				"a paid item needs a positive price")
+		}
+		if in.PriceMinor > MaxPriceMinor {
+			return DraftInput{}, invalidField("price_minor", "out_of_range",
+				"price is too large")
+		}
+		if in.PreviewPercent < 0 || in.PreviewPercent > MaxPreviewPercent {
+			return DraftInput{}, invalidField("preview_percent", "out_of_range",
+				"preview percent must be between 0 and 95")
+		}
+	}
+	if len(in.AttachmentIDs) > MaxAttachments {
+		return DraftInput{}, invalidField("attachment_ids", "out_of_range",
+			"too many attachments")
+	}
+	for _, id := range in.AttachmentIDs {
+		if len(id) != 36 {
+			return DraftInput{}, invalidField("attachment_ids", "malformed",
+				"attachment id is malformed")
+		}
+	}
 
 	// The SEO and cover overrides are bounded here rather than only by the column
 	// validator: a too long value must come back as a field error the editor can
@@ -851,6 +895,17 @@ func ValidateDraftWithMaxSourceLength(in DraftInput, maxSourceLength int) (Draft
 
 	return in, nil
 }
+
+// Attachment validation bounds.
+const (
+	// MaxAttachments bounds the explicit article attachment list.
+	MaxAttachments = 20
+	// MaxPriceMinor bounds one paid item in minor units (100,000 major units for a
+	// two decimal currency).
+	MaxPriceMinor int64 = 10_000_000
+	// MaxPreviewPercent keeps a paid item from revealing the whole body.
+	MaxPreviewPercent = 95
+)
 
 // NormalizeTags trims labels, drops blanks and duplicates, and enforces the
 // per item bounds. Order is preserved because the author chose it and the editor

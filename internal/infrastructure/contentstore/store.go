@@ -85,6 +85,12 @@ func (s *Store) Insert(ctx context.Context, item content.Content, audit site.Aud
 		SetTags(content.EncodeTags(item.Tags)).
 		SetRevision(item.Revision).
 		SetAccessMode(string(item.AccessMode)).
+		SetPaywallEnabled(item.PaywallEnabled).
+		SetPriceMinor(item.PriceMinor).
+		SetPreviewPercent(item.PreviewPercent).
+		SetPreviewHTML(item.PreviewHTML).
+		SetLockAttachments(item.LockAttachments).
+		SetAttachmentIds(content.EncodeAttachmentIDs(item.AttachmentIDs)).
 		SetCommentPolicy(string(item.CommentPolicy)).
 		SetPublishAttempts(item.PublishAttempts).
 		SetSeoTitle(item.SeoTitle).
@@ -177,6 +183,12 @@ func (s *Store) SaveDraft(ctx context.Context, item content.Content, audit site.
 		SetStatus(string(item.Status)).
 		SetRevision(fromRevision + 1).
 		SetAccessMode(string(item.AccessMode)).
+		SetPaywallEnabled(item.PaywallEnabled).
+		SetPriceMinor(item.PriceMinor).
+		SetPreviewPercent(item.PreviewPercent).
+		SetPreviewHTML(item.PreviewHTML).
+		SetLockAttachments(item.LockAttachments).
+		SetAttachmentIds(content.EncodeAttachmentIDs(item.AttachmentIDs)).
 		SetCommentPolicy(string(item.CommentPolicy)).
 		SetPublishAttempts(item.PublishAttempts).
 		SetSeoTitle(item.SeoTitle).
@@ -794,6 +806,7 @@ func (s *Store) RestoreRevision(
 		SetSourceFormat(string(item.SourceFormat)).
 		SetSourceBody(item.SourceBody).
 		SetRenderedHTML(item.RenderedHTML).
+		SetPreviewHTML(item.PreviewHTML).
 		SetPolicyVersion(item.PolicyVersion).
 		SetTags(content.EncodeTags(item.Tags)).
 		SetStatus(string(item.Status)).
@@ -989,6 +1002,40 @@ func (s *Store) PublishedAssetReference(ctx context.Context, siteID, assetID str
 			),
 		).
 		Exist(ctx)
+}
+
+// PublishedAttachmentReference reports whether one published, public item lists
+// the asset in its explicit attachment list.
+//
+// It is deliberately separate from PublishedAssetReference: a content image is
+// public because it appears in a published body, while an attachment is only
+// servable through the paid content route after its article lists it.
+func (s *Store) PublishedAttachmentReference(ctx context.Context, siteID, assetID string) (bool, error) {
+	if siteID == "" || assetID == "" {
+		return false, nil
+	}
+	rows, err := s.client.ContentItem.Query().
+		Where(
+			contentitem.SiteIDEQ(siteID),
+			contentitem.StatusEQ(string(content.StatusPublished)),
+			contentitem.AccessModeEQ(string(content.AccessPublic)),
+			contentitem.DeletedAtIsNil(),
+			contentitem.AttachmentIdsContains(assetID),
+		).
+		Select(contentitem.FieldAttachmentIds).
+		Limit(5).
+		All(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, row := range rows {
+		for _, id := range content.DecodeAttachmentIDs(row.AttachmentIds) {
+			if id == assetID {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }
 
 // DueSchedules returns drafts whose publish_at is due, oldest first.//
@@ -1250,6 +1297,12 @@ func toContent(row *entgen.ContentItem) content.Content {
 		DeletedAt:       row.DeletedAt,
 		PublishAt:       row.PublishAt,
 		AccessMode:      content.AccessMode(row.AccessMode),
+		PaywallEnabled:  row.PaywallEnabled,
+		PriceMinor:      row.PriceMinor,
+		PreviewPercent:  row.PreviewPercent,
+		PreviewHTML:     row.PreviewHTML,
+		LockAttachments: row.LockAttachments,
+		AttachmentIDs:   content.DecodeAttachmentIDs(row.AttachmentIds),
 		CommentPolicy:   content.CommentPolicy(row.CommentPolicy),
 		ViewCount:       row.ViewCount,
 		CreatedAt:       row.CreatedAt,

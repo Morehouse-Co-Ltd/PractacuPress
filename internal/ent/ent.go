@@ -15,6 +15,7 @@ import (
 	"github.com/practacu/practacu-press/internal/ent/auditlog"
 	"github.com/practacu/practacu-press/internal/ent/bookmark"
 	"github.com/practacu/practacu-press/internal/ent/comment"
+	"github.com/practacu/practacu-press/internal/ent/contententitlement"
 	"github.com/practacu/practacu-press/internal/ent/contentitem"
 	"github.com/practacu/practacu-press/internal/ent/contentrevision"
 	"github.com/practacu/practacu-press/internal/ent/conversation"
@@ -26,12 +27,15 @@ import (
 	"github.com/practacu/practacu-press/internal/ent/mediaasset"
 	"github.com/practacu/practacu-press/internal/ent/mediaquotaguard"
 	"github.com/practacu/practacu-press/internal/ent/mediaupload"
+	"github.com/practacu/practacu-press/internal/ent/membership"
 	"github.com/practacu/practacu-press/internal/ent/message"
 	"github.com/practacu/practacu-press/internal/ent/moderationreport"
 	"github.com/practacu/practacu-press/internal/ent/notification"
 	"github.com/practacu/practacu-press/internal/ent/notificationpreference"
 	"github.com/practacu/practacu-press/internal/ent/outboxevent"
 	"github.com/practacu/practacu-press/internal/ent/pageview"
+	"github.com/practacu/practacu-press/internal/ent/paymentorder"
+	"github.com/practacu/practacu-press/internal/ent/paymentsetting"
 	"github.com/practacu/practacu-press/internal/ent/permissiongroup"
 	"github.com/practacu/practacu-press/internal/ent/phonecode"
 	"github.com/practacu/practacu-press/internal/ent/reaction"
@@ -52,6 +56,8 @@ import (
 	"github.com/practacu/practacu-press/internal/ent/user"
 	"github.com/practacu/practacu-press/internal/ent/useridentity"
 	"github.com/practacu/practacu-press/internal/ent/verificationtoken"
+	"github.com/practacu/practacu-press/internal/ent/wallet"
+	"github.com/practacu/practacu-press/internal/ent/walletentry"
 )
 
 // ent aliases to avoid import conflicts in user's code.
@@ -115,6 +121,7 @@ func checkColumn(t, c string) error {
 			auditlog.Table:               auditlog.ValidColumn,
 			bookmark.Table:               bookmark.ValidColumn,
 			comment.Table:                comment.ValidColumn,
+			contententitlement.Table:     contententitlement.ValidColumn,
 			contentitem.Table:            contentitem.ValidColumn,
 			contentrevision.Table:        contentrevision.ValidColumn,
 			conversation.Table:           conversation.ValidColumn,
@@ -126,12 +133,15 @@ func checkColumn(t, c string) error {
 			mediaasset.Table:             mediaasset.ValidColumn,
 			mediaquotaguard.Table:        mediaquotaguard.ValidColumn,
 			mediaupload.Table:            mediaupload.ValidColumn,
+			membership.Table:             membership.ValidColumn,
 			message.Table:                message.ValidColumn,
 			moderationreport.Table:       moderationreport.ValidColumn,
 			notification.Table:           notification.ValidColumn,
 			notificationpreference.Table: notificationpreference.ValidColumn,
 			outboxevent.Table:            outboxevent.ValidColumn,
 			pageview.Table:               pageview.ValidColumn,
+			paymentorder.Table:           paymentorder.ValidColumn,
+			paymentsetting.Table:         paymentsetting.ValidColumn,
 			permissiongroup.Table:        permissiongroup.ValidColumn,
 			phonecode.Table:              phonecode.ValidColumn,
 			reaction.Table:               reaction.ValidColumn,
@@ -152,6 +162,8 @@ func checkColumn(t, c string) error {
 			user.Table:                   user.ValidColumn,
 			useridentity.Table:           useridentity.ValidColumn,
 			verificationtoken.Table:      verificationtoken.ValidColumn,
+			wallet.Table:                 wallet.ValidColumn,
+			walletentry.Table:            walletentry.ValidColumn,
 		})
 	})
 	return columnCheck(t, c)

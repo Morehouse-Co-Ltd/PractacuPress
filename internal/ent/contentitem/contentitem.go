@@ -53,6 +53,18 @@ const (
 	FieldAccessMode = "access_mode"
 	// FieldAccessPasswordHash holds the string denoting the access_password_hash field in the database.
 	FieldAccessPasswordHash = "access_password_hash"
+	// FieldPaywallEnabled holds the string denoting the paywall_enabled field in the database.
+	FieldPaywallEnabled = "paywall_enabled"
+	// FieldPriceMinor holds the string denoting the price_minor field in the database.
+	FieldPriceMinor = "price_minor"
+	// FieldPreviewPercent holds the string denoting the preview_percent field in the database.
+	FieldPreviewPercent = "preview_percent"
+	// FieldPreviewHTML holds the string denoting the preview_html field in the database.
+	FieldPreviewHTML = "preview_html"
+	// FieldLockAttachments holds the string denoting the lock_attachments field in the database.
+	FieldLockAttachments = "lock_attachments"
+	// FieldAttachmentIds holds the string denoting the attachment_ids field in the database.
+	FieldAttachmentIds = "attachment_ids"
 	// FieldViewCount holds the string denoting the view_count field in the database.
 	FieldViewCount = "view_count"
 	// FieldCommentPolicy holds the string denoting the comment_policy field in the database.
@@ -110,6 +122,12 @@ var Columns = []string{
 	FieldPublishAttempts,
 	FieldAccessMode,
 	FieldAccessPasswordHash,
+	FieldPaywallEnabled,
+	FieldPriceMinor,
+	FieldPreviewPercent,
+	FieldPreviewHTML,
+	FieldLockAttachments,
+	FieldAttachmentIds,
 	FieldViewCount,
 	FieldCommentPolicy,
 	FieldDeletedAt,
@@ -186,6 +204,22 @@ var (
 	AccessModeValidator func(string) error
 	// AccessPasswordHashValidator is a validator for the "access_password_hash" field. It is called by the builders before save.
 	AccessPasswordHashValidator func(string) error
+	// DefaultPaywallEnabled holds the default value on creation for the "paywall_enabled" field.
+	DefaultPaywallEnabled bool
+	// DefaultPriceMinor holds the default value on creation for the "price_minor" field.
+	DefaultPriceMinor int64
+	// PriceMinorValidator is a validator for the "price_minor" field. It is called by the builders before save.
+	PriceMinorValidator func(int64) error
+	// DefaultPreviewPercent holds the default value on creation for the "preview_percent" field.
+	DefaultPreviewPercent int
+	// PreviewPercentValidator is a validator for the "preview_percent" field. It is called by the builders before save.
+	PreviewPercentValidator func(int) error
+	// DefaultPreviewHTML holds the default value on creation for the "preview_html" field.
+	DefaultPreviewHTML string
+	// DefaultLockAttachments holds the default value on creation for the "lock_attachments" field.
+	DefaultLockAttachments bool
+	// DefaultAttachmentIds holds the default value on creation for the "attachment_ids" field.
+	DefaultAttachmentIds string
 	// DefaultViewCount holds the default value on creation for the "view_count" field.
 	DefaultViewCount int
 	// ViewCountValidator is a validator for the "view_count" field. It is called by the builders before save.
@@ -346,6 +380,36 @@ func ByAccessMode(opts ...sql.OrderTermOption) OrderOption {
 // ByAccessPasswordHash orders the results by the access_password_hash field.
 func ByAccessPasswordHash(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldAccessPasswordHash, opts...).ToFunc()
+}
+
+// ByPaywallEnabled orders the results by the paywall_enabled field.
+func ByPaywallEnabled(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldPaywallEnabled, opts...).ToFunc()
+}
+
+// ByPriceMinor orders the results by the price_minor field.
+func ByPriceMinor(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldPriceMinor, opts...).ToFunc()
+}
+
+// ByPreviewPercent orders the results by the preview_percent field.
+func ByPreviewPercent(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldPreviewPercent, opts...).ToFunc()
+}
+
+// ByPreviewHTML orders the results by the preview_html field.
+func ByPreviewHTML(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldPreviewHTML, opts...).ToFunc()
+}
+
+// ByLockAttachments orders the results by the lock_attachments field.
+func ByLockAttachments(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldLockAttachments, opts...).ToFunc()
+}
+
+// ByAttachmentIds orders the results by the attachment_ids field.
+func ByAttachmentIds(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldAttachmentIds, opts...).ToFunc()
 }
 
 // ByViewCount orders the results by the view_count field.

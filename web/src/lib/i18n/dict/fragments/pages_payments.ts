@@ -1,0 +1,266 @@
+import type { Dictionary } from '../../plural';
+
+/**
+ * 支付、余额、积分与会员（内置功能）的英文文案。
+ *
+ * 中文原文是键；这里按功能分组，页面与服务层共用的渠道/状态文案也放在一起，
+ * 避免运行时 `t(常量)` 查不到英文而回退中文。
+ */
+const fragment: Dictionary = {
+  // 通用 / 渠道 / 状态
+  支付与会员: 'Payments and membership',
+  支付: 'Payment',
+  余额: 'Balance',
+  积分: 'Points',
+  会员: 'Member',
+  订单: 'Orders',
+  渠道: 'Provider',
+  金额: 'Amount',
+  订单号: 'Order number',
+  充值: 'Top up',
+  流水: 'Activity',
+  '银行卡（Stripe）': 'Card (Stripe)',
+  PayPal: 'PayPal',
+  微信支付: 'WeChat Pay',
+  支付宝: 'Alipay',
+  易支付: 'Epay',
+  易支付银行卡: 'Epay card',
+  待支付: 'Pending payment',
+  已支付: 'Paid',
+  失败: 'Failed',
+  已过期: 'Expired',
+  待人工确认: 'Awaiting manual review',
+  已取消: 'Cancelled',
+  支付获得积分: 'Points earned',
+  解锁文章: 'Article unlock',
+  购买会员: 'Membership purchase',
+  管理员调整: 'Administrator adjustment',
+  '可免费阅读 {percent}%': 'Free preview: {percent}%',
+
+  // 内置后台页 / 导航
+  支付设置: 'Payment settings',
+  会员方案: 'Membership plan',
+  支付订单: 'Payment orders',
+  会员资产: 'Member balances',
+
+  // 附件选择与支付弹窗
+  '无法读取附件素材。': 'Could not load attachment assets.',
+  '媒体库里还没有附件。请先在「媒体库」上传用途为“附件”的文件。':
+    'There are no attachments in the media library yet. Upload a file with the attachment purpose first.',
+  '订单已结束，请重新发起支付。': 'This order has ended. Start a new payment.',
+  '订单已过期，请重新发起支付。': 'This order has expired. Start a new payment.',
+  '支付 {amount}': 'Pay {amount}',
+  稍后支付: 'Pay later',
+  我已完成支付: 'I have paid',
+  余额支付: 'Paid from balance',
+  扫码支付: 'Scan to pay',
+  '请使用手机扫码完成支付；本页会自动确认。':
+    'Scan with your phone to pay. This page confirms automatically.',
+  '即将跳转到支付渠道完成付款。': 'You will be redirected to the payment provider.',
+  前往支付: 'Continue to payment',
+  '订单已创建，请刷新订单状态或重新发起支付。':
+    'The order was created. Refresh its status or start a new payment.',
+
+  // 头部入口
+  余额与积分: 'Balance and points',
+  会员中心: 'Membership',
+
+  // 编辑器付费阅读
+  '付费阅读只能用于公开访问的文章。': 'Paid reading is only available for public articles.',
+  '付费文章需要填写正确的价格。': 'A paid article needs a valid price.',
+  '免费预览比例必须在 0 到 95 之间。': 'The free preview must be between 0 and 95.',
+  付费阅读与附件: 'Paid reading and attachments',
+  '未购买者只看到按比例截断的正文；解锁后永久可读。':
+    'Readers without a purchase see a proportional preview; an unlock is permanent.',
+  付费: 'Paid',
+  免费: 'Free',
+  启用付费阅读: 'Enable paid reading',
+  '价格使用站点收款币种；解锁后永久有效。':
+    'The price uses the site currency. An unlock never expires.',
+  '密码或仅登录内容不能同时启用付费阅读。':
+    'Password and members-only content cannot also be paid.',
+  '站点尚未启用支付；读者仍会看到预览，但无法完成购买。':
+    'Payments are not enabled on this site. Readers still see the preview but cannot buy.',
+  '价格（{currency}）': 'Price ({currency})',
+  免费预览比例: 'Free preview percentage',
+  '0–95；0 表示只展示标题和摘要。': '0-95. 0 shows only the title and summary.',
+  附件随文章解锁: 'Attachments unlock with the article',
+  '关闭后附件对所有人可下载（仍只允许已发布文章的附件）。':
+    'When off, attachments are downloadable by everyone, but only from published articles.',
+  文章附件: 'Article attachments',
+  '顺序即前台展示顺序。': 'The order here is the order shown on the site.',
+
+  // 后台设置与订单
+  '当前后端未启用支付模块。': 'The current backend has not enabled the payment module.',
+  无法读取订单: 'Could not load orders',
+  无法读取会员资产: 'Could not load member balances',
+  支付设置已保存: 'Payment settings saved',
+  请填写人工确认备注: 'Add a note for the manual confirmation',
+  订单已人工确认: 'Order manually confirmed',
+  已重新查询渠道: 'Provider queried again',
+  查询失败: 'Query failed',
+  余额格式不正确: 'The balance amount is invalid',
+  积分必须是整数: 'Points must be a whole number',
+  请填写调整备注: 'Add a note for the adjustment',
+  资产调整已保存: 'Adjustment saved',
+  调整失败: 'Adjustment failed',
+  正在载入支付设置: 'Loading payment settings',
+  支付模块不可用: 'Payment module unavailable',
+  '银行卡、PayPal、微信支付、支付宝与易支付；余额、积分、会员和付费文章都在这里配置。':
+    'Card, PayPal, WeChat Pay, Alipay and Epay. Configure balance, points, membership and paid articles here.',
+  总开关与币种: 'Master switch and currency',
+  '币种是站点级的；存在余额或历史订单时不能修改。':
+    'The currency is site-wide. It cannot change while balances or orders exist.',
+  启用支付功能: 'Enable payments',
+  '关闭后付费文章仍然锁定，但不会展示支付按钮。':
+    'Paid articles stay locked after disabling payments, but no payment button is shown.',
+  收款币种: 'Settlement currency',
+  回调基础地址: 'Callback base URL',
+  '例如 https://example.com；留空时按请求地址推导。':
+    'For example https://example.com. Leave empty to use the request origin.',
+  '余额、积分与预览': 'Balance, points and preview',
+  存储余额: 'Store balance',
+  '关闭后禁止充值，文章与会员改为单次渠道支付。':
+    'Disabling this stops top-ups; articles and membership use one-off payments.',
+  开启积分制: 'Enable points',
+  '支付成功时按每 1 货币单位发放积分；余额消费不返积分。':
+    'Points are awarded per unit paid to a provider; spending stored balance earns none.',
+  付费文章的附件需要解锁: 'Paid article attachments require an unlock',
+  '关闭后附件不随文章收费。': 'When off, attachments are not charged with the article.',
+  每单位积分: 'Points per unit',
+  默认免费预览比例: 'Default free preview',
+  '0–95，仅作为编辑器默认值。': '0-95. Only pre-fills the editor.',
+  单次充值最小金额: 'Minimum top-up',
+  单次充值最大金额: 'Maximum top-up',
+  '单一套餐；有效期内免费阅读付费文章并下载附件。':
+    'One plan. While active it includes paid articles and their attachments.',
+  启用会员方案: 'Enable the membership plan',
+  '时长（天）': 'Duration (days)',
+  中文名称: 'Chinese name',
+  英文名称: 'English name',
+  '图标名，例如 sparkle、credit-card。': 'An icon name such as sparkle or credit-card.',
+  字体颜色: 'Text color',
+  '{days} 天': '{days} days',
+  支付渠道: 'Payment providers',
+  '留空密钥表示保持不变；勾选“清除”后保存会删除已存储的密钥。':
+    'Leave a secret empty to keep it. Checking Clear deletes the stored value on save.',
+  网关地址: 'Gateway URL',
+  '商户号 PID': 'Merchant PID',
+  '银行卡通道 type': 'Card channel type',
+  测试模式: 'Test mode',
+  '使用 sk_test_ 密钥时自动进入测试模式。':
+    'A sk_test_ key automatically uses test mode.',
+  'Client ID': 'Client ID',
+  沙箱: 'Sandbox',
+  沙箱环境: 'Sandbox environment',
+  '应用 App ID': 'Alipay app ID',
+  '商户号 mchid': 'Merchant mchid',
+  商户证书序列号: 'Merchant certificate serial',
+  '密钥 {field}': 'Secret {field}',
+  '已配置；留空保持不变。': 'Configured. Leave empty to keep it.',
+  '尚未配置。': 'Not configured.',
+  '密钥只写不读；保存后生效。': 'Secrets are write-only and take effect after saving.',
+  保存支付设置: 'Save payment settings',
+  '回调地址示例：{base}/api/v1/payments/callbacks/{provider}/{site}':
+    'Callback example: {base}/api/v1/payments/callbacks/{provider}/{site}',
+  站点域名: 'site domain',
+  'Epay 没有可靠查单接口，未到账的订单可以人工确认。':
+    'Epay has no reliable query API; unconfirmed orders can be confirmed manually.',
+  人工确认: 'Confirm manually',
+  重查: 'Query again',
+  还没有订单: 'No orders yet',
+  '用户充值或购买后会出现在这里。': 'Top-ups and purchases appear here.',
+  '余额与积分调整会写入流水和审计日志。':
+    'Balance and points adjustments are written to the ledger and audit log.',
+  调整: 'Adjust',
+  还没有成员: 'No members yet',
+  '成员加入后会出现在这里。': 'Members appear here after they join.',
+  人工确认订单: 'Manually confirm order',
+  确认已收款: 'Confirm payment received',
+  '只在渠道后台已确认到账时使用。备注会写入审计日志。':
+    'Use only after the provider dashboard shows the payment. The note is audited.',
+  调整会员资产: 'Adjust member balance',
+  保存调整: 'Save adjustment',
+  '余额变化（可负）': 'Balance change (may be negative)',
+  '积分变化（可负）': 'Points change (may be negative)',
+  已支付订单: 'Paid orders',
+  平台收入: 'Revenue',
+  有效会员: 'Active members',
+  余额负债: 'Balance liability',
+  未消费积分: 'Outstanding points',
+  待确认订单: 'Orders awaiting review',
+  '支付功能：': 'Payments: ',
+  '余额：': 'Balance: ',
+  存储: 'Stored',
+  单次支付: 'One-off payments',
+  '积分：': 'Points: ',
+  '已配置密钥：{count}': 'Configured secrets: {count}',
+  '会员方案：{name} · {price} / {days} 天':
+    'Membership: {name} · {price} / {days} days',
+  '会员方案尚未启用。': 'The membership plan is not enabled.',
+
+  // 文章付费墙
+  付费阅读: 'Paid reading',
+  已解锁: 'Unlocked',
+  '价格：{price}': 'Price: {price}',
+  '继续阅读需要解锁全文；解锁后永久有效，文章附件同时开放。':
+    'Unlock the full text to continue. The unlock is permanent and also opens the attachments.',
+  支付功能未启用: 'Payments are not enabled',
+  登录后解锁: 'Sign in to unlock',
+  去充值: 'Top up',
+  '你已拥有这篇内容的阅读权限。': 'You already have access to this content.',
+  解锁后可下载: 'Unlock to download',
+
+  // 钱包
+  '请输入正确的金额': 'Enter a valid amount',
+  '当前没有可用的支付渠道': 'No payment provider is available',
+  创建充值订单失败: 'Could not create the top-up order',
+  正在载入钱包: 'Loading wallet',
+  无法载入钱包: 'Could not load the wallet',
+  钱包暂不可用: 'Wallet unavailable',
+  '该后端尚未启用支付模块。': 'This backend has not enabled the payment module.',
+  本站当前不存储余额: 'This site does not store a balance.',
+  '每 1 单位支付获得 {rate} 积分': 'Earn {rate} points per unit paid',
+  积分制未开启: 'Points are disabled',
+  未开通: 'Not active',
+  查看会员方案: 'View membership',
+  创建充值订单: 'Create top-up order',
+  '单次 {min} – {max}': 'Per top-up: {min} - {max}',
+  还没有流水: 'No activity yet',
+  '充值或解锁内容后会出现在这里。': 'Top-ups and unlocks appear here.',
+
+  // 支付结果
+  支付结果: 'Payment result',
+  '缺少订单信息。': 'Order information is missing.',
+  正在确认支付: 'Confirming payment',
+  支付成功: 'Payment successful',
+  '已到账 {amount}。': '{amount} was credited.',
+  查看余额: 'View balance',
+  支付结果待确认: 'Payment still pending',
+  '渠道尚未确认到账（当前状态：{status}）。稍后刷新即可，不要重复支付。':
+    'The provider has not confirmed the payment yet (status: {status}). Refresh later and do not pay twice.',
+  再查一次: 'Check again',
+  无法确认支付结果: 'Could not confirm the payment',
+  返回余额: 'Back to balance',
+  '订单状态以服务端为准；渠道回跳参数不会被当作支付依据。':
+    'The server is authoritative. Provider return parameters are never treated as proof of payment.',
+
+  // 会员页
+  正在载入会员方案: 'Loading membership plans',
+  会员方案暂不可用: 'Membership plans are unavailable',
+  本站还没有开放会员: 'This site has not opened membership yet',
+  '站长可以在后台「支付与会员」里配置价格、时长和展示名称。':
+    'The site owner can configure price, duration and display name in Payments and membership.',
+  '会员有效期内可以免费阅读全部付费文章，并下载文章附件。':
+    'While active, membership includes all paid articles and their attachments.',
+  '你已经是会员。': 'You are already a member.',
+  '到期时间：{date}': 'Expires: {date}',
+  会员生效中: 'Membership active',
+  会员未开通: 'Membership inactive',
+  '余额：{value}': 'Balance: {value}',
+  续费会员: 'Renew membership',
+  开通会员: 'Get membership',
+  登录后开通: 'Sign in to join',
+};
+
+export default fragment;

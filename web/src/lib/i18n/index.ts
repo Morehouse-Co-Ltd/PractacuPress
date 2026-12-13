@@ -116,6 +116,21 @@ const ERROR_MESSAGE_EN: Record<string, string> = {
   provider_not_configured: 'This sign-in provider is not configured.',
   invalid_database_driver: 'The database driver is not supported.',
   email_not_configured: 'Outgoing email is not configured.',
+  payment_not_enabled: 'Payments are not enabled on this site.',
+  payment_provider_not_configured: 'This payment provider is not fully configured.',
+  payment_provider_error: 'The payment provider is temporarily unavailable.',
+  payment_currency_unsupported: 'The provider does not support the site currency.',
+  insufficient_balance: 'Your balance is not enough for this purchase.',
+  payment_required: 'Sign in and complete payment to continue.',
+  wallet_disabled: 'This site does not store a balance.',
+  vip_not_available: 'The membership plan is not available.',
+  purchase_not_allowed: 'This item cannot be purchased.',
+  order_not_found: 'This order does not exist.',
+  order_not_payable: 'This order cannot be paid in its current state.',
+  payment_amount_mismatch: 'The provider amount or currency does not match the order.',
+  payment_signature_invalid: 'The payment notification signature is invalid.',
+  invalid_payment_settings: 'The payment settings are invalid.',
+  currency_locked: 'The currency cannot change while balances or orders exist.',
 };
 
 function codeOf(err: unknown): string | null {

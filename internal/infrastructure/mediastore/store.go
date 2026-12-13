@@ -457,6 +457,7 @@ func contentMentions(needle string) predicate.ContentItem {
 		contentitem.SourceBodyContains(needle),
 		contentitem.CoverURLContains(needle),
 		contentitem.OgImageContains(needle),
+		contentitem.AttachmentIdsContains(needle),
 	)
 }
 

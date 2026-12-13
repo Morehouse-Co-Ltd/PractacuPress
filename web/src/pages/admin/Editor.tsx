@@ -57,6 +57,7 @@ import {
   Select,
   StatusBadge,
   Textarea,
+  Toggle,
 } from '../../components/ui';
 import { Icon } from '../../components/Icon';
 import { RoleGate } from '../../components/Guards';
@@ -82,6 +83,9 @@ import {
 } from '../../lib/richBlocks';
 import { useTaxonomy } from '../../lib/useTaxonomy';
 import { useToast } from '../../lib/toast';
+import type { PaymentOptions } from '../../types';
+import { minorToAmountInput, parseMoneyInput } from '../../lib/payments';
+import { AttachmentPicker } from '../../components/AttachmentPicker';
 
 interface FormState {
   title: string;
@@ -119,6 +123,12 @@ interface FormState {
   cover_alt: string;
   cover_position: CoverPosition;
   cover_hidden: boolean;
+  /** 付费阅读。价格在表单里是十进制文本，提交时转成最小单位。 */
+  paywall_enabled: boolean;
+  price: string;
+  preview_percent: number;
+  lock_attachments: boolean;
+  attachment_ids: string[];
 }
 
 /** 单篇 robots 指令：空串表示继承站点开关。 */
@@ -209,6 +219,11 @@ const EMPTY: FormState = {
   cover_alt: '',
   cover_position: 'center',
   cover_hidden: false,
+  paywall_enabled: false,
+  price: '0.00',
+  preview_percent: 30,
+  lock_attachments: true,
+  attachment_ids: [],
 };
 
 /** 源码编辑器只有这两种模式；快捷插入栏与行号编辑器都按它分支。 */
@@ -325,6 +340,11 @@ function EditorWorkspace() {
   const seed = (location.state as { content?: Content } | null)?.content;
 
   const [form, setForm] = useState<FormState>(EMPTY);
+  const paymentOptions = useAsync<PaymentOptions | null>(
+    () => (backend.paymentOptions ? backend.paymentOptions() : Promise.resolve(null)),
+    [backend],
+  );
+  const paymentCurrency = paymentOptions.data?.currency ?? 'CNY';
   const [initial, setInitial] = useState<FormState>(EMPTY);
   const [loadedId, setLoadedId] = useState('');
   const [busy, setBusy] = useState(false);
@@ -454,6 +474,11 @@ function EditorWorkspace() {
         cover_alt: current.cover_alt ?? '',
         cover_position: current.cover_position ?? 'center',
         cover_hidden: !!current.cover_hidden,
+        paywall_enabled: !!current.paywall_enabled,
+        price: minorToAmountInput(current.price_minor ?? 0, paymentOptions.data?.currency ?? 'CNY'),
+        preview_percent: current.preview_percent ?? 30,
+        lock_attachments: current.lock_attachments !== false,
+        attachment_ids: current.attachment_ids ?? [],
       };
       // ---- 一次性读穿迁移（Beta 1.2）----
       // 封面以前挂在站点外观配置里（`SiteCustomization.covers`，按内容 id 索引），
@@ -559,6 +584,11 @@ function EditorWorkspace() {
       cover_alt: payload.cover_alt ?? '',
       cover_position: payload.cover_position ?? 'center',
       cover_hidden: payload.cover_hidden ?? false,
+      paywall_enabled: payload.paywall_enabled ?? false,
+      price: payload.price ?? '0.00',
+      preview_percent: payload.preview_percent ?? 30,
+      lock_attachments: payload.lock_attachments ?? true,
+      attachment_ids: payload.attachment_ids ?? [],
     });
     setRestoredSavedAt(draft.saved_at);
     // 正文要从草稿的 Markdown 重新渲染，不能只替换表单字段。
@@ -814,6 +844,18 @@ function EditorWorkspace() {
     if (form.publish_at && new Date(form.publish_at).getTime() <= Date.now()) {
       return t('预约发布时间必须晚于现在。');
     }
+    if (form.paywall_enabled) {
+      if (form.access_mode !== 'public') {
+        return t('付费阅读只能用于公开访问的文章。');
+      }
+      const price = parseMoneyInput(form.price, paymentCurrency);
+      if (price === null || price <= 0) {
+        return t('付费文章需要填写正确的价格。');
+      }
+      if (form.preview_percent < 0 || form.preview_percent > 95) {
+        return t('免费预览比例必须在 0 到 95 之间。');
+      }
+    }
     return '';
   };
 
@@ -893,6 +935,13 @@ function EditorWorkspace() {
         cover_alt: form.cover_alt.trim(),
         cover_position: form.cover_position,
         cover_hidden: form.cover_hidden,
+        paywall_enabled: form.paywall_enabled && form.access_mode === 'public',
+        price_minor: form.paywall_enabled
+          ? parseMoneyInput(form.price, paymentCurrency) ?? 0
+          : 0,
+        preview_percent: form.preview_percent,
+        lock_attachments: form.lock_attachments,
+        attachment_ids: form.attachment_ids,
       };
       if (isNew) {
         // 新建没有「上次读到的版本」，不带 revision。
@@ -1579,6 +1628,87 @@ function EditorWorkspace() {
                                       <option value="review">{t('先审后发')}</option>
                                     </Select>
                                   </Field>
+                </div>
+              </div>
+            </details>
+
+            {/* 付费阅读：正文预览比例、价格与显式附件列表。 */}
+            <details className="editor-publish-fold">
+              <summary className="editor-publish-summary">
+                <span className="editor-publish-summary-main">
+                  <Icon name="credit-card" size={14} />
+                  <strong>{t('付费阅读与附件')}</strong>
+                  <span className="tiny faint">
+                    {t('未购买者只看到按比例截断的正文；解锁后永久可读。')}
+                  </span>
+                </span>
+                <span className="editor-publish-summary-meta">
+                  {form.paywall_enabled && form.access_mode === 'public'
+                    ? t('付费')
+                    : t('免费')}
+                  <Icon name="chevron-down" size={14} />
+                </span>
+              </summary>
+              <div className="editor-publish-body">
+                <div className="form-stack">
+                  <Toggle
+                    checked={form.paywall_enabled && form.access_mode === 'public'}
+                    onChange={(checked) => update({ paywall_enabled: checked })}
+                    label={t('启用付费阅读')}
+                    description={
+                      form.access_mode === 'public'
+                        ? t('价格使用站点收款币种；解锁后永久有效。')
+                        : t('密码或仅登录内容不能同时启用付费阅读。')
+                    }
+                    disabled={!editable || form.access_mode !== 'public'}
+                  />
+                  {!paymentOptions.data?.enabled ? (
+                    <Callout tone="warn" icon="alert">
+                      {t('站点尚未启用支付；读者仍会看到预览，但无法完成购买。')}
+                    </Callout>
+                  ) : null}
+                  {form.paywall_enabled && form.access_mode === 'public' ? (
+                    <>
+                      <div className="form-grid">
+                        <Field label={t('价格（{currency}）', { currency: paymentCurrency })}>
+                          <Input
+                            value={form.price}
+                            inputMode="decimal"
+                            disabled={!editable}
+                            onChange={(event) => update({ price: event.target.value })}
+                          />
+                        </Field>
+                        <Field
+                          label={t('免费预览比例')}
+                          hint={t('0–95；0 表示只展示标题和摘要。')}
+                        >
+                          <Input
+                            type="number"
+                            min={0}
+                            max={95}
+                            value={String(form.preview_percent)}
+                            disabled={!editable}
+                            onChange={(event) =>
+                              update({ preview_percent: Number(event.target.value) || 0 })
+                            }
+                          />
+                        </Field>
+                      </div>
+                      <Toggle
+                        checked={form.lock_attachments}
+                        onChange={(checked) => update({ lock_attachments: checked })}
+                        label={t('附件随文章解锁')}
+                        description={t('关闭后附件对所有人可下载（仍只允许已发布文章的附件）。')}
+                        disabled={!editable}
+                      />
+                      <Field label={t('文章附件')} hint={t('顺序即前台展示顺序。')}>
+                        <AttachmentPicker
+                          value={form.attachment_ids}
+                          onChange={(next) => update({ attachment_ids: next })}
+                        />
+                      </Field>
+                    </>
+                  ) : null}
                 </div>
               </div>
             </details>

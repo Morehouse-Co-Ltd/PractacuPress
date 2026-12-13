@@ -164,6 +164,36 @@ func AccessPasswordHash(v string) predicate.ContentItem {
 	return predicate.ContentItem(sql.FieldEQ(FieldAccessPasswordHash, v))
 }
 
+// PaywallEnabled applies equality check predicate on the "paywall_enabled" field. It's identical to PaywallEnabledEQ.
+func PaywallEnabled(v bool) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldEQ(FieldPaywallEnabled, v))
+}
+
+// PriceMinor applies equality check predicate on the "price_minor" field. It's identical to PriceMinorEQ.
+func PriceMinor(v int64) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldEQ(FieldPriceMinor, v))
+}
+
+// PreviewPercent applies equality check predicate on the "preview_percent" field. It's identical to PreviewPercentEQ.
+func PreviewPercent(v int) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldEQ(FieldPreviewPercent, v))
+}
+
+// PreviewHTML applies equality check predicate on the "preview_html" field. It's identical to PreviewHTMLEQ.
+func PreviewHTML(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldEQ(FieldPreviewHTML, v))
+}
+
+// LockAttachments applies equality check predicate on the "lock_attachments" field. It's identical to LockAttachmentsEQ.
+func LockAttachments(v bool) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldEQ(FieldLockAttachments, v))
+}
+
+// AttachmentIds applies equality check predicate on the "attachment_ids" field. It's identical to AttachmentIdsEQ.
+func AttachmentIds(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldEQ(FieldAttachmentIds, v))
+}
+
 // ViewCount applies equality check predicate on the "view_count" field. It's identical to ViewCountEQ.
 func ViewCount(v int) predicate.ContentItem {
 	return predicate.ContentItem(sql.FieldEQ(FieldViewCount, v))
@@ -1462,6 +1492,236 @@ func AccessPasswordHashEqualFold(v string) predicate.ContentItem {
 // AccessPasswordHashContainsFold applies the ContainsFold predicate on the "access_password_hash" field.
 func AccessPasswordHashContainsFold(v string) predicate.ContentItem {
 	return predicate.ContentItem(sql.FieldContainsFold(FieldAccessPasswordHash, v))
+}
+
+// PaywallEnabledEQ applies the EQ predicate on the "paywall_enabled" field.
+func PaywallEnabledEQ(v bool) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldEQ(FieldPaywallEnabled, v))
+}
+
+// PaywallEnabledNEQ applies the NEQ predicate on the "paywall_enabled" field.
+func PaywallEnabledNEQ(v bool) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldNEQ(FieldPaywallEnabled, v))
+}
+
+// PriceMinorEQ applies the EQ predicate on the "price_minor" field.
+func PriceMinorEQ(v int64) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldEQ(FieldPriceMinor, v))
+}
+
+// PriceMinorNEQ applies the NEQ predicate on the "price_minor" field.
+func PriceMinorNEQ(v int64) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldNEQ(FieldPriceMinor, v))
+}
+
+// PriceMinorIn applies the In predicate on the "price_minor" field.
+func PriceMinorIn(vs ...int64) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldIn(FieldPriceMinor, vs...))
+}
+
+// PriceMinorNotIn applies the NotIn predicate on the "price_minor" field.
+func PriceMinorNotIn(vs ...int64) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldNotIn(FieldPriceMinor, vs...))
+}
+
+// PriceMinorGT applies the GT predicate on the "price_minor" field.
+func PriceMinorGT(v int64) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldGT(FieldPriceMinor, v))
+}
+
+// PriceMinorGTE applies the GTE predicate on the "price_minor" field.
+func PriceMinorGTE(v int64) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldGTE(FieldPriceMinor, v))
+}
+
+// PriceMinorLT applies the LT predicate on the "price_minor" field.
+func PriceMinorLT(v int64) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldLT(FieldPriceMinor, v))
+}
+
+// PriceMinorLTE applies the LTE predicate on the "price_minor" field.
+func PriceMinorLTE(v int64) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldLTE(FieldPriceMinor, v))
+}
+
+// PreviewPercentEQ applies the EQ predicate on the "preview_percent" field.
+func PreviewPercentEQ(v int) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldEQ(FieldPreviewPercent, v))
+}
+
+// PreviewPercentNEQ applies the NEQ predicate on the "preview_percent" field.
+func PreviewPercentNEQ(v int) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldNEQ(FieldPreviewPercent, v))
+}
+
+// PreviewPercentIn applies the In predicate on the "preview_percent" field.
+func PreviewPercentIn(vs ...int) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldIn(FieldPreviewPercent, vs...))
+}
+
+// PreviewPercentNotIn applies the NotIn predicate on the "preview_percent" field.
+func PreviewPercentNotIn(vs ...int) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldNotIn(FieldPreviewPercent, vs...))
+}
+
+// PreviewPercentGT applies the GT predicate on the "preview_percent" field.
+func PreviewPercentGT(v int) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldGT(FieldPreviewPercent, v))
+}
+
+// PreviewPercentGTE applies the GTE predicate on the "preview_percent" field.
+func PreviewPercentGTE(v int) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldGTE(FieldPreviewPercent, v))
+}
+
+// PreviewPercentLT applies the LT predicate on the "preview_percent" field.
+func PreviewPercentLT(v int) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldLT(FieldPreviewPercent, v))
+}
+
+// PreviewPercentLTE applies the LTE predicate on the "preview_percent" field.
+func PreviewPercentLTE(v int) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldLTE(FieldPreviewPercent, v))
+}
+
+// PreviewHTMLEQ applies the EQ predicate on the "preview_html" field.
+func PreviewHTMLEQ(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldEQ(FieldPreviewHTML, v))
+}
+
+// PreviewHTMLNEQ applies the NEQ predicate on the "preview_html" field.
+func PreviewHTMLNEQ(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldNEQ(FieldPreviewHTML, v))
+}
+
+// PreviewHTMLIn applies the In predicate on the "preview_html" field.
+func PreviewHTMLIn(vs ...string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldIn(FieldPreviewHTML, vs...))
+}
+
+// PreviewHTMLNotIn applies the NotIn predicate on the "preview_html" field.
+func PreviewHTMLNotIn(vs ...string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldNotIn(FieldPreviewHTML, vs...))
+}
+
+// PreviewHTMLGT applies the GT predicate on the "preview_html" field.
+func PreviewHTMLGT(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldGT(FieldPreviewHTML, v))
+}
+
+// PreviewHTMLGTE applies the GTE predicate on the "preview_html" field.
+func PreviewHTMLGTE(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldGTE(FieldPreviewHTML, v))
+}
+
+// PreviewHTMLLT applies the LT predicate on the "preview_html" field.
+func PreviewHTMLLT(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldLT(FieldPreviewHTML, v))
+}
+
+// PreviewHTMLLTE applies the LTE predicate on the "preview_html" field.
+func PreviewHTMLLTE(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldLTE(FieldPreviewHTML, v))
+}
+
+// PreviewHTMLContains applies the Contains predicate on the "preview_html" field.
+func PreviewHTMLContains(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldContains(FieldPreviewHTML, v))
+}
+
+// PreviewHTMLHasPrefix applies the HasPrefix predicate on the "preview_html" field.
+func PreviewHTMLHasPrefix(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldHasPrefix(FieldPreviewHTML, v))
+}
+
+// PreviewHTMLHasSuffix applies the HasSuffix predicate on the "preview_html" field.
+func PreviewHTMLHasSuffix(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldHasSuffix(FieldPreviewHTML, v))
+}
+
+// PreviewHTMLEqualFold applies the EqualFold predicate on the "preview_html" field.
+func PreviewHTMLEqualFold(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldEqualFold(FieldPreviewHTML, v))
+}
+
+// PreviewHTMLContainsFold applies the ContainsFold predicate on the "preview_html" field.
+func PreviewHTMLContainsFold(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldContainsFold(FieldPreviewHTML, v))
+}
+
+// LockAttachmentsEQ applies the EQ predicate on the "lock_attachments" field.
+func LockAttachmentsEQ(v bool) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldEQ(FieldLockAttachments, v))
+}
+
+// LockAttachmentsNEQ applies the NEQ predicate on the "lock_attachments" field.
+func LockAttachmentsNEQ(v bool) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldNEQ(FieldLockAttachments, v))
+}
+
+// AttachmentIdsEQ applies the EQ predicate on the "attachment_ids" field.
+func AttachmentIdsEQ(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldEQ(FieldAttachmentIds, v))
+}
+
+// AttachmentIdsNEQ applies the NEQ predicate on the "attachment_ids" field.
+func AttachmentIdsNEQ(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldNEQ(FieldAttachmentIds, v))
+}
+
+// AttachmentIdsIn applies the In predicate on the "attachment_ids" field.
+func AttachmentIdsIn(vs ...string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldIn(FieldAttachmentIds, vs...))
+}
+
+// AttachmentIdsNotIn applies the NotIn predicate on the "attachment_ids" field.
+func AttachmentIdsNotIn(vs ...string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldNotIn(FieldAttachmentIds, vs...))
+}
+
+// AttachmentIdsGT applies the GT predicate on the "attachment_ids" field.
+func AttachmentIdsGT(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldGT(FieldAttachmentIds, v))
+}
+
+// AttachmentIdsGTE applies the GTE predicate on the "attachment_ids" field.
+func AttachmentIdsGTE(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldGTE(FieldAttachmentIds, v))
+}
+
+// AttachmentIdsLT applies the LT predicate on the "attachment_ids" field.
+func AttachmentIdsLT(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldLT(FieldAttachmentIds, v))
+}
+
+// AttachmentIdsLTE applies the LTE predicate on the "attachment_ids" field.
+func AttachmentIdsLTE(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldLTE(FieldAttachmentIds, v))
+}
+
+// AttachmentIdsContains applies the Contains predicate on the "attachment_ids" field.
+func AttachmentIdsContains(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldContains(FieldAttachmentIds, v))
+}
+
+// AttachmentIdsHasPrefix applies the HasPrefix predicate on the "attachment_ids" field.
+func AttachmentIdsHasPrefix(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldHasPrefix(FieldAttachmentIds, v))
+}
+
+// AttachmentIdsHasSuffix applies the HasSuffix predicate on the "attachment_ids" field.
+func AttachmentIdsHasSuffix(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldHasSuffix(FieldAttachmentIds, v))
+}
+
+// AttachmentIdsEqualFold applies the EqualFold predicate on the "attachment_ids" field.
+func AttachmentIdsEqualFold(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldEqualFold(FieldAttachmentIds, v))
+}
+
+// AttachmentIdsContainsFold applies the ContainsFold predicate on the "attachment_ids" field.
+func AttachmentIdsContainsFold(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldContainsFold(FieldAttachmentIds, v))
 }
 
 // ViewCountEQ applies the EQ predicate on the "view_count" field.

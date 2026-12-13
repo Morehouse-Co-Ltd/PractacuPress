@@ -70,7 +70,10 @@ export type IconName =
   | 'github'
   | 'x'
   | 'mastodon'
-  | 'rss';
+  | 'rss'
+  | 'credit-card'
+  | 'wallet'
+  | 'coin';
 
 const ICONS: Record<IconName, ReactNode> = {
   tag: (
@@ -432,6 +435,24 @@ const ICONS: Record<IconName, ReactNode> = {
     <>
       <circle cx="6" cy="18" r="1.4" />
       <path d="M5.2 11.2A7.6 7.6 0 0 1 12.8 18.8M5.2 5.2A13.6 13.6 0 0 1 18.8 18.8" />
+    </>
+  ),
+  'credit-card': (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2.5" />
+      <path d="M3 10h18M7 15h4" />
+    </>
+  ),
+  wallet: (
+    <>
+      <path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6.5A2.5 2.5 0 0 1 4 16.5v-9Z" />
+      <path d="M16 12h4M16 12a2 2 0 1 0 0 4h4" />
+    </>
+  ),
+  coin: (
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <path d="M9.5 9.5h4a2 2 0 0 1 0 4h-3a2 2 0 0 0 0 4h4M12 7.5v9" />
     </>
   ),
 };

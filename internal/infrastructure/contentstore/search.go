@@ -136,7 +136,13 @@ func (s *Store) indexContent(ctx context.Context, item content.Content) {
 	}
 
 	dialect := s.searchDialect()
-	plainBody := content.PlainText(item.RenderedHTML, item.SourceBody, item.SourceFormat)
+	body := item.RenderedHTML
+	source := item.SourceBody
+	if item.PaywallEnabled {
+		body = item.PreviewHTML
+		source = ""
+	}
+	plainBody := content.PlainText(body, source, item.SourceFormat)
 	rawTitle, rawSummary, rawBody := "", "", ""
 	if dialect == searchMySQL {
 		// MySQL's ngram parser indexes the readable text directly; the other
@@ -580,8 +586,17 @@ func (s *Store) searchLike(ctx context.Context, filter content.SearchFilter) (co
 	query = query.Where(contentitem.Or(
 		contentitem.TitleContainsFold(filter.Term),
 		contentitem.SummaryContainsFold(filter.Term),
-		contentitem.SourceBodyContainsFold(filter.Term),
-		contentitem.RenderedHTMLContainsFold(filter.Term),
+		contentitem.And(
+			contentitem.PaywallEnabledEQ(false),
+			contentitem.Or(
+				contentitem.SourceBodyContainsFold(filter.Term),
+				contentitem.RenderedHTMLContainsFold(filter.Term),
+			),
+		),
+		contentitem.And(
+			contentitem.PaywallEnabledEQ(true),
+			contentitem.PreviewHTMLContainsFold(filter.Term),
+		),
 	))
 
 	total, err := query.Clone().Count(ctx)

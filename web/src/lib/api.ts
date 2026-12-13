@@ -2471,6 +2471,161 @@ export class HttpBackend {
     });
   }
 
+  /* ---------- 支付、余额、积分与会员 ---------- */
+
+  async paymentOptions(): Promise<import('../types').PaymentOptions> {
+    return this.request('/payments/options');
+  }
+
+  async myWallet(): Promise<import('../types').WalletSummary> {
+    return this.performRequest('/me/wallet');
+  }
+
+  async walletEntries(
+    query: { limit?: number; cursor?: string } = {},
+  ): Promise<{ items: import('../types').PaymentWalletEntry[]; next_cursor?: string }> {
+    const params = new URLSearchParams();
+    if (query.limit) params.set('limit', String(query.limit));
+    if (query.cursor) params.set('cursor', query.cursor);
+    const suffix = params.toString() ? `?${params.toString()}` : '';
+    return this.performRequest(`/me/wallet/entries${suffix}`);
+  }
+
+  async createRecharge(input: {
+    amount_minor: number;
+    provider: import('../types').PaymentProviderId;
+  }): Promise<import('../types').PaymentOrder> {
+    return this.request('/me/recharges', {
+      method: 'POST',
+      headers: { 'Idempotency-Key': uuid() },
+      body: JSON.stringify(input),
+    });
+  }
+
+  async purchasePayment(input: {
+    purpose: 'article' | 'vip';
+    target_id?: string;
+    provider?: import('../types').PaymentProviderId;
+  }): Promise<import('../types').PaymentPurchaseResult> {
+    return this.request('/payments/purchases', {
+      method: 'POST',
+      headers: { 'Idempotency-Key': uuid() },
+      body: JSON.stringify(input),
+    });
+  }
+
+  async paymentOrder(orderId: string): Promise<import('../types').PaymentOrder> {
+    return this.performRequest(`/payments/orders/${encodeURIComponent(orderId)}`);
+  }
+
+  async confirmPayment(orderId: string): Promise<import('../types').PaymentOrder> {
+    return this.request(`/payments/orders/${encodeURIComponent(orderId)}/confirm`, {
+      method: 'POST',
+    });
+  }
+
+  async publicMembership(userId: string): Promise<{
+    active: boolean;
+    name?: string;
+    icon?: string;
+    color?: string;
+  }> {
+    return this.request(`/payments/users/${encodeURIComponent(userId)}/membership`);
+  }
+
+  async articleAttachments(
+    contentId: string,
+    kind: 'article' | 'post' = 'article',
+  ): Promise<{ items: import('../types').ArticleAttachment[]; locked: boolean }> {
+    const segment = kind === 'post' ? 'posts' : 'articles';
+    return this.request(`/${segment}/${encodeURIComponent(contentId)}/attachments`);
+  }
+
+  async adminPaymentSettings(siteId: string): Promise<import('../types').AdminPaymentSettings> {
+    return this.performRequest(`/sites/${encodeURIComponent(siteId)}/payments/settings`);
+  }
+
+  async savePaymentSettings(
+    siteId: string,
+    update: {
+      settings: import('../types').PaymentSettings;
+      secrets?: Record<string, string>;
+      clear_secrets?: string[];
+      revision: number;
+    },
+  ): Promise<import('../types').AdminPaymentSettings> {
+    return this.request(`/sites/${encodeURIComponent(siteId)}/payments/settings`, {
+      method: 'PUT',
+      body: JSON.stringify(update),
+    });
+  }
+
+  async adminPaymentSummary(siteId: string): Promise<import('../types').PaymentSummary> {
+    return this.performRequest(`/sites/${encodeURIComponent(siteId)}/payments/summary`);
+  }
+
+  async adminPaymentOrders(
+    siteId: string,
+    query: {
+      status?: string;
+      provider?: string;
+      purpose?: string;
+      user_id?: string;
+      limit?: number;
+      cursor?: string;
+    } = {},
+  ): Promise<{ items: import('../types').PaymentOrder[]; next_cursor?: string }> {
+    const params = new URLSearchParams();
+    for (const key of ['status', 'provider', 'purpose', 'user_id', 'cursor'] as const) {
+      if (query[key]) params.set(key, query[key]!);
+    }
+    if (query.limit) params.set('limit', String(query.limit));
+    const suffix = params.toString() ? `?${params.toString()}` : '';
+    return this.performRequest(`/sites/${encodeURIComponent(siteId)}/payments/orders${suffix}`);
+  }
+
+  async markPaymentOrderPaid(
+    siteId: string,
+    orderId: string,
+    note: string,
+  ): Promise<import('../types').PaymentOrder> {
+    return this.request(
+      `/sites/${encodeURIComponent(siteId)}/payments/orders/${encodeURIComponent(orderId)}/mark-paid`,
+      { method: 'POST', body: JSON.stringify({ note }) },
+    );
+  }
+
+  async retryPaymentOrder(
+    siteId: string,
+    orderId: string,
+  ): Promise<import('../types').PaymentOrder> {
+    return this.request(
+      `/sites/${encodeURIComponent(siteId)}/payments/orders/${encodeURIComponent(orderId)}/retry`,
+      { method: 'POST' },
+    );
+  }
+
+  async adminMemberWallets(
+    siteId: string,
+    userIds: string[],
+  ): Promise<{ items: Record<string, import('../types').AdminMemberWallet> }> {
+    return this.request(`/sites/${encodeURIComponent(siteId)}/payments/wallets/query`, {
+      method: 'POST',
+      body: JSON.stringify({ user_ids: userIds }),
+    });
+  }
+
+  async adjustMemberWallet(
+    siteId: string,
+    userId: string,
+    input: { balance_delta_minor: number; points_delta: number; note: string },
+  ): Promise<import('../types').WalletSummary> {
+    return this.request(
+      `/sites/${encodeURIComponent(siteId)}/payments/members/${encodeURIComponent(userId)}/adjust`,
+      { method: 'POST', body: JSON.stringify(input) },
+    );
+  }
+
   /**
    * 下载一个二进制响应。
    *

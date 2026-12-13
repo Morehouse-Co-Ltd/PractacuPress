@@ -64,6 +64,10 @@ var addedColumns = map[string][]string{
 		"deleted_at", "seo_title", "seo_description", "seo_keywords",
 		"canonical_url", "og_image", "robots",
 		"cover_url", "cover_alt", "cover_position", "cover_hidden",
+		// Paid reading overlay: price, free preview, stored preview HTML and the
+		// explicit attachment list. access_mode stays public on purpose.
+		"paywall_enabled", "price_minor", "preview_percent", "preview_html",
+		"lock_attachments", "attachment_ids",
 	},
 	"media_assets": {
 		// Beta 1.2: the display name the uploader declared.
@@ -91,6 +95,10 @@ var addedTables = []string{
 	// Redirect rules, newsletter subscribers, the outbound mail log, the editable
 	// mail templates and the short lived SMS login codes.
 	"redirects", "subscribers", "email_logs", "email_templates", "phone_codes",
+	// Payment settings, wallets and their ledger, orders, VIP periods and article
+	// entitlements.
+	"payment_settings", "wallets", "wallet_entries", "payment_orders",
+	"memberships", "content_entitlements",
 }
 
 // addedTablesByDialect holds the objects only one engine needs. SQLite keeps the
@@ -143,6 +151,20 @@ var addedIndexes = []string{
 	// The page view source and device breakdowns over one time window.
 	"pageview_site_id_source_created_at",
 	"pageview_site_id_device_created_at",
+	// Payments: one row per site, one balance row per member, the ledger order,
+	// order lookup by state, the idempotency key and provider trade number, VIP
+	// expiry lookup and the two entitlement keys.
+	"paymentsetting_site_id",
+	"wallet_site_id_user_id",
+	"walletentry_site_id_user_id_created_at",
+	"walletentry_order_id_kind",
+	"paymentorder_out_trade_no",
+	"paymentorder_site_id_status_created_at",
+	"paymentorder_site_id_user_id_idempotency_key",
+	"paymentorder_provider_provider_trade_no",
+	"membership_site_id_user_id_expires_at",
+	"contententitlement_site_id_user_id_content_id",
+	"contententitlement_site_id_content_id",
 }
 
 // addedIndexesByDialect holds the engine specific search index: FULLTEXT with the

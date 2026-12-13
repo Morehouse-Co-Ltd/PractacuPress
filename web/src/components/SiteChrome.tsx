@@ -3,6 +3,8 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import type { NavChild, NavTab, SocialLink } from '../types';
 import { useAuth } from '../lib/session';
 import { useBackend, isDemo } from '../lib/backend';
+import { useAsync } from '../lib/hooks';
+import { formatMoney, formatPoints, vipPlanName } from '../lib/payments';
 import { ROLE_LABEL, VISIBILITY_LABEL, PUBLISH_LABEL } from '../lib/format';
 import { useClickOutside } from '../lib/hooks';
 import { useT } from '../lib/i18n';
@@ -55,6 +57,10 @@ export function SiteChrome() {
   const { customization } = useCustomization();
   const { can, adminEntry } = usePermissions();
   const backend = useBackend();
+  const wallet = useAsync(
+    () => (me && backend.myWallet ? backend.myWallet() : Promise.resolve(null)),
+    [backend, me?.user.id],
+  );
   const demo = isDemo(backend);
   const personal = isPersonalSite(config);
   // O-3：站点关闭自助注册时不再显示注册入口；服务端仍会拒绝注册请求。
@@ -353,12 +359,28 @@ export function SiteChrome() {
                           {ROLE_LABEL[me.role]}
                           {demo ? ` · ${t('演示数据')}` : ''}
                         </span>
+                        {wallet.data ? (
+                          <span className="tiny faint">
+                            {formatMoney(wallet.data.balance_minor, wallet.data.currency)}
+                            {' · '}
+                            {formatPoints(wallet.data.points)} {t('积分')}
+                            {wallet.data.vip.active
+                              ? ` · ${vipPlanName(wallet.data.vip.plan)}`
+                              : ''}
+                          </span>
+                        ) : null}
                       </div>
                       <Link to={`/u/${me.user.id}`} className="menu-item" role="menuitem">
                         <Icon name="user" size={15} /> {t('个人主页')}
                       </Link>
                       <Link to="/me/bookmarks" className="menu-item" role="menuitem">
                         <Icon name="bookmark" size={15} /> {t('我的互动')}
+                      </Link>
+                      <Link to="/me/wallet" className="menu-item" role="menuitem">
+                        <Icon name="wallet" size={15} /> {t('余额与积分')}
+                      </Link>
+                      <Link to="/vip" className="menu-item" role="menuitem">
+                        <Icon name="sparkle" size={15} /> {t('会员中心')}
                       </Link>
                       {can('write_content') ? (
                         <Link to={writeHref} className="menu-item" role="menuitem">
