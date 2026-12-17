@@ -134,6 +134,39 @@ func TestCurrencyChangeIsLockedByOrderHistory(t *testing.T) {
 	require.ErrorIs(t, err, payments.ErrCurrencyLocked)
 }
 
+func TestRefundWalletPaidVIPRestoresBalanceAndRevokesMembership(t *testing.T) {
+	ctx := context.Background()
+	service, actor := newPaymentService(t)
+	settings := payments.DefaultSettings()
+	settings.VIP.Enabled = true
+	settings.VIP.PriceMinor = 300
+	settings.VIP.DurationDays = 30
+	_, err := service.SaveSettings(ctx, actor, actor.SiteID, payments.SettingsUpdate{Settings: settings}, "")
+	require.NoError(t, err)
+	_, err = service.AdjustWallet(ctx, actor, actor.SiteID, actor.UserID, 500, 0, "seed", "")
+	require.NoError(t, err)
+
+	purchased, err := service.Purchase(ctx, actor, payments.PurchaseInput{Purpose: payments.PurposeVIP})
+	require.NoError(t, err)
+	require.True(t, purchased.Settled)
+	require.NotNil(t, purchased.Order)
+	wallet, err := service.WalletSummary(ctx, actor)
+	require.NoError(t, err)
+	require.EqualValues(t, 200, wallet.BalanceMinor)
+	require.True(t, wallet.VIP.Active)
+
+	outcome, err := service.RefundOrder(ctx, actor, actor.SiteID, purchased.Order.ID, payments.RefundInput{
+		Reason: "requested_by_customer",
+	}, "")
+	require.NoError(t, err)
+	require.Equal(t, "succeeded", outcome.Refund.Status)
+	require.Equal(t, payments.StatusRefunded, outcome.Order.Status)
+	require.EqualValues(t, 500, outcome.Wallet.BalanceMinor)
+	wallet, err = service.WalletSummary(ctx, actor)
+	require.NoError(t, err)
+	require.False(t, wallet.VIP.Active)
+}
+
 func testEpaySignature(values map[string]string, key string) string {
 	keys := make([]string, 0, len(values))
 	for name, value := range values {

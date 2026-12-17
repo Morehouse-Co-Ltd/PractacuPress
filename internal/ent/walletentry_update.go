@@ -238,11 +238,6 @@ func (_u *WalletEntryUpdate) check() error {
 			return &ValidationError{Name: "kind", err: fmt.Errorf(`ent: validator failed for field "WalletEntry.kind": %w`, err)}
 		}
 	}
-	if v, ok := _u.mutation.BalanceAfterMinor(); ok {
-		if err := walletentry.BalanceAfterMinorValidator(v); err != nil {
-			return &ValidationError{Name: "balance_after_minor", err: fmt.Errorf(`ent: validator failed for field "WalletEntry.balance_after_minor": %w`, err)}
-		}
-	}
 	if v, ok := _u.mutation.PointsAfter(); ok {
 		if err := walletentry.PointsAfterValidator(v); err != nil {
 			return &ValidationError{Name: "points_after", err: fmt.Errorf(`ent: validator failed for field "WalletEntry.points_after": %w`, err)}
@@ -573,11 +568,6 @@ func (_u *WalletEntryUpdateOne) check() error {
 	if v, ok := _u.mutation.Kind(); ok {
 		if err := walletentry.KindValidator(v); err != nil {
 			return &ValidationError{Name: "kind", err: fmt.Errorf(`ent: validator failed for field "WalletEntry.kind": %w`, err)}
-		}
-	}
-	if v, ok := _u.mutation.BalanceAfterMinor(); ok {
-		if err := walletentry.BalanceAfterMinorValidator(v); err != nil {
-			return &ValidationError{Name: "balance_after_minor", err: fmt.Errorf(`ent: validator failed for field "WalletEntry.balance_after_minor": %w`, err)}
 		}
 	}
 	if v, ok := _u.mutation.PointsAfter(); ok {

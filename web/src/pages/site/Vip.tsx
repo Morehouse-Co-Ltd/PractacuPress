@@ -6,7 +6,15 @@ import { useAuth } from '../../lib/session';
 import { useAsync, useTitle } from '../../lib/hooks';
 import { errorText, useT } from '../../lib/i18n';
 import { formatDate } from '../../lib/format';
-import { formatMoney, safeVipColor, safeVipIcon, vipPlanName } from '../../lib/payments';
+import {
+  formatMoney,
+  isWeChatOAuthRequired,
+  safeVipColor,
+  safeVipIcon,
+  startWeChatOAuth,
+  vipPlanName,
+  weChatScene,
+} from '../../lib/payments';
 import { Badge, Button, Callout, EmptyState, PageLoading } from '../../components/ui';
 import { Icon } from '../../components/Icon';
 import { PaymentCheckout } from '../../components/PaymentCheckout';
@@ -65,9 +73,11 @@ export function VipPage() {
     setBusy(true);
     setError('');
     try {
+      const provider = options.data?.providers[0]?.id;
       const result: PaymentPurchaseResult = await backend.purchasePayment({
         purpose: 'vip',
-        provider: options.data?.providers[0]?.id,
+        provider,
+        scene: provider === 'wechat' ? weChatScene() : undefined,
       });
       if (result.settled) {
         wallet.reload();
@@ -75,6 +85,14 @@ export function VipPage() {
       }
       if (result.order) setCheckout({ ...result.order, payment: result.payment });
     } catch (err) {
+      if (isWeChatOAuthRequired(err)) {
+        try {
+          if (await startWeChatOAuth(backend, window.location.pathname + window.location.search)) return;
+        } catch (oauthErr) {
+          setError(errorText(oauthErr));
+          return;
+        }
+      }
       setError(errorText(err));
     } finally {
       setBusy(false);

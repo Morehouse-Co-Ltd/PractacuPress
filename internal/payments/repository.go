@@ -12,6 +12,7 @@ type Repository interface {
 	// SaveSetting upserts the document with a revision compare-and-swap. A stale
 	// expectedRevision reports ErrConflict.
 	SaveSetting(ctx context.Context, in SettingInput) (SettingRecord, error)
+	Audit(ctx context.Context, audit Audit) error
 
 	Wallet(ctx context.Context, siteID, userID string) (Wallet, error)
 	Entries(ctx context.Context, siteID, userID string, limit int, after Cursor) ([]WalletEntry, string, error)
@@ -19,6 +20,7 @@ type Repository interface {
 	CreateOrder(ctx context.Context, order Order) (Order, error)
 	Order(ctx context.Context, siteID, orderID string) (Order, error)
 	OrderByOutTradeNo(ctx context.Context, outTradeNo string) (Order, error)
+	OrderByProviderTradeNo(ctx context.Context, provider, providerTradeNo string) (Order, error)
 	OrderByIdempotency(ctx context.Context, siteID, userID, key string) (Order, error)
 	UpdateOrderPayload(ctx context.Context, orderID, providerOrderID, payload string) error
 	SetOrderStatus(ctx context.Context, orderID string, from []string, to, note string) (bool, error)
@@ -43,6 +45,27 @@ type Repository interface {
 	// CurrencyChangeAllowed reports whether the site has no non-zero wallet and no
 	// order history, the only state in which the settlement currency may change.
 	CurrencyChangeAllowed(ctx context.Context, siteID string) (bool, error)
+
+	CreateRefund(ctx context.Context, refund Refund) (Refund, error)
+	Refund(ctx context.Context, siteID, refundID string) (Refund, error)
+	RefundByIdempotency(ctx context.Context, siteID, userID, key string) (Refund, error)
+	SetRefundStatus(ctx context.Context, refundID, status, providerRefundID, note string) error
+	ListRefunds(ctx context.Context, filter RefundFilter) ([]Refund, error)
+	// ApplyRefund succeeds a pending refund and reverses the wallet/entitlement
+	// effects in one transaction.
+	ApplyRefund(ctx context.Context, in RefundApplication) (Order, Wallet, error)
+
+	CreateDispute(ctx context.Context, dispute Dispute) (Dispute, error)
+	Dispute(ctx context.Context, siteID, disputeID string) (Dispute, error)
+	DisputeByProviderID(ctx context.Context, provider, providerDisputeID string) (Dispute, error)
+	ListDisputes(ctx context.Context, filter DisputeFilter) ([]Dispute, error)
+	SetDisputeStatus(ctx context.Context, disputeID, status, note string, resolvedAt *time.Time) error
+	// ApplyDispute revokes the benefits of the order and marks it disputed. It is
+	// idempotent through the wallet entry keyed by the order and dispute kind.
+	ApplyDispute(ctx context.Context, in DisputeApplication) (Order, Wallet, error)
+
+	Identity(ctx context.Context, siteID, userID, provider string) (PaymentIdentity, error)
+	SaveIdentity(ctx context.Context, identity PaymentIdentity) (PaymentIdentity, error)
 }
 
 // SettingRecord is the raw stored configuration plus its revision.
@@ -134,6 +157,54 @@ type Summary struct {
 	PointsOutstanding  int64  `json:"points_outstanding"`
 	PendingOrders      int    `json:"pending_orders"`
 	ReviewOrders       int    `json:"review_orders"`
+	RefundedMinor      int64  `json:"refunded_minor"`
+	OpenDisputes       int    `json:"open_disputes"`
+}
+
+// RefundFilter narrows the admin after-sales list.
+type RefundFilter struct {
+	SiteID  string
+	OrderID string
+	Status  string
+	Limit   int
+}
+
+// DisputeFilter narrows the admin chargeback list.
+type DisputeFilter struct {
+	SiteID  string
+	OrderID string
+	Status  string
+	Limit   int
+}
+
+// RefundApplication succeeds a refund row and applies its financial reversal.
+type RefundApplication struct {
+	RefundID         string
+	SiteID           string
+	ProviderRefundID string
+	Note             string
+	Audit            Audit
+	At               time.Time
+}
+
+// DisputeApplication applies the financial reversal for one dispute row.
+type DisputeApplication struct {
+	DisputeID string
+	SiteID    string
+	Note      string
+	Audit     Audit
+	At        time.Time
+}
+
+// PaymentIdentity is one provider payer identity (currently WeChat OpenID).
+type PaymentIdentity struct {
+	ID        string    `json:"id"`
+	SiteID    string    `json:"site_id"`
+	UserID    string    `json:"user_id"`
+	Provider  string    `json:"provider"`
+	OpenID    string    `json:"open_id"`
+	UnionID   string    `json:"union_id,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 // MemberWallet is one row of the admin member asset table.

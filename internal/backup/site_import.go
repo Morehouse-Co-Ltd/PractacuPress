@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"path"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -52,17 +53,19 @@ type ImportItem struct {
 
 // ImportReport is the whole import outcome.
 type ImportReport struct {
-	Format        string       `json:"format"`
-	FormatVersion int          `json:"format_version"`
-	SiteID        string       `json:"site_id"`
-	Imported      int          `json:"imported"`
-	Overwritten   int          `json:"overwritten"`
-	Skipped       int          `json:"skipped"`
-	Failed        int          `json:"failed"`
-	MediaImported int          `json:"media_imported"`
-	MediaReused   int          `json:"media_reused"`
-	Items         []ImportItem `json:"items"`
-	Warnings      []string     `json:"warnings,omitempty"`
+	Format           string       `json:"format"`
+	FormatVersion    int          `json:"format_version"`
+	SiteID           string       `json:"site_id"`
+	Imported         int          `json:"imported"`
+	Overwritten      int          `json:"overwritten"`
+	Skipped          int          `json:"skipped"`
+	Failed           int          `json:"failed"`
+	MediaImported    int          `json:"media_imported"`
+	MediaReused      int          `json:"media_reused"`
+	PaymentsImported bool         `json:"payments_imported,omitempty"`
+	PaymentNotice    string       `json:"payment_notice,omitempty"`
+	Items            []ImportItem `json:"items"`
+	Warnings         []string     `json:"warnings,omitempty"`
 }
 
 // parsedDocument is one front matter file.
@@ -179,6 +182,7 @@ func (s *Service) ImportSite(
 		Items:         make([]ImportItem, 0, len(manifest.Items)),
 		Warnings:      append([]string(nil), manifest.Warnings...),
 	}
+	contentIDMap := make(map[string]string, len(manifest.Items))
 	for _, itemRef := range manifest.Items {
 		item, itemErr := s.importOne(
 			ctx, actor, siteID, reader, importer, itemRef, strategy,
@@ -189,6 +193,9 @@ func (s *Service) ImportSite(
 			item.Reason = cleanError(itemErr)
 			report.Failed++
 		} else {
+			if itemRef.ContentID != "" && item.ContentID != "" && itemRef.ContentID != item.ContentID {
+				contentIDMap[itemRef.ContentID] = item.ContentID
+			}
 			switch item.Action {
 			case "imported":
 				report.Imported++
@@ -203,6 +210,28 @@ func (s *Service) ImportSite(
 	report.MediaImported = importer.createdCount
 	report.MediaReused = importer.reusedCount
 	report.Warnings = append(report.Warnings, importer.warnings...)
+	if s.paymentData != nil {
+		if paymentFile, ok := findZipFile(reader, "payments.json"); ok {
+			stream, openErr := paymentFile.Open()
+			if openErr != nil {
+				report.Warnings = append(report.Warnings, "支付数据未导入：无法读取 payments.json")
+			} else {
+				paymentBytes, readErr := io.ReadAll(io.LimitReader(stream, 32<<20))
+				_ = stream.Close()
+				if readErr != nil {
+					report.Warnings = append(report.Warnings, "支付数据未导入：payments.json 读取失败")
+				} else if paymentResult, importErr := s.paymentData.ImportSitePayments(ctx, siteID, paymentBytes, contentIDMap); importErr != nil {
+					report.Warnings = append(report.Warnings, "支付数据未导入："+cleanError(importErr))
+				} else {
+					report.PaymentsImported = paymentResult.Imported
+					report.PaymentNotice = paymentResult.Notice
+					if paymentResult.Notice != "" {
+						report.Warnings = append(report.Warnings, paymentResult.Notice)
+					}
+				}
+			}
+		}
+	}
 	sort.SliceStable(report.Items, func(i, j int) bool { return report.Items[i].File < report.Items[j].File })
 	return report, nil
 }
@@ -273,6 +302,9 @@ func (s *Service) importOne(
 	if action == "skipped" {
 		item.Action = "skipped"
 		item.Reason = "slug already exists"
+		if existing != nil {
+			item.ContentID = existing.ID
+		}
 		return item, nil
 	}
 	if action == "overwrite" && existing == nil {
@@ -303,6 +335,43 @@ func (s *Service) importOne(
 	if !commentPolicy.Valid() {
 		commentPolicy = content.CommentPolicyInherit
 	}
+	paywallEnabled := strings.EqualFold(strings.TrimSpace(document.Fields["paywall_enabled"]), "true")
+	priceMinor, _ := strconv.ParseInt(strings.TrimSpace(document.Fields["price_minor"]), 10, 64)
+	previewPercent, _ := strconv.Atoi(strings.TrimSpace(document.Fields["preview_percent"]))
+	lockAttachments := true
+	if raw := strings.TrimSpace(document.Fields["lock_attachments"]); raw != "" {
+		lockAttachments = strings.EqualFold(raw, "true")
+	}
+	attachmentIDs := make([]string, 0)
+	if raw := strings.TrimSpace(document.Fields["attachment_ids"]); raw != "" {
+		var originalIDs []string
+		if err := json.Unmarshal([]byte(raw), &originalIDs); err != nil {
+			reportWarning(importer, fmt.Sprintf("%s: attachment_ids is not a JSON array; attachments were skipped", ref.Path))
+		} else {
+			for _, originalID := range originalIDs {
+				var entry *ExportMedia
+				for index := range importer.entries {
+					if importer.entries[index].AssetID == originalID {
+						entry = &importer.entries[index]
+						break
+					}
+				}
+				if entry == nil {
+					reportWarning(importer, fmt.Sprintf("%s: attachment %s is not in the package", ref.Path, originalID))
+					continue
+				}
+				newID, createdNow, ensureErr := importer.ensure(ctx, *entry)
+				if ensureErr != nil {
+					reportWarning(importer, fmt.Sprintf("%s: attachment %s could not be imported: %v", ref.Path, originalID, ensureErr))
+					continue
+				}
+				if createdNow {
+					mediaCreated = append(mediaCreated, newID)
+				}
+				attachmentIDs = append(attachmentIDs, newID)
+			}
+		}
+	}
 	categoryID := ""
 	if slug := strings.ToLower(strings.TrimSpace(document.Fields["category_slug"])); slug != "" {
 		if term, ok := categoryBySlug[slug]; ok {
@@ -318,15 +387,20 @@ func (s *Service) importOne(
 	}
 
 	draft := content.DraftInput{
-		Title:         title,
-		Slug:          resolvedSlug,
-		Summary:       document.Fields["summary"],
-		SourceFormat:  format,
-		SourceBody:    body,
-		CategoryID:    categoryID,
-		Tags:          document.Tags,
-		AccessMode:    accessMode,
-		CommentPolicy: commentPolicy,
+		Title:           title,
+		Slug:            resolvedSlug,
+		Summary:         document.Fields["summary"],
+		SourceFormat:    format,
+		SourceBody:      body,
+		CategoryID:      categoryID,
+		Tags:            document.Tags,
+		AccessMode:      accessMode,
+		CommentPolicy:   commentPolicy,
+		PaywallEnabled:  paywallEnabled,
+		PriceMinor:      priceMinor,
+		PreviewPercent:  previewPercent,
+		LockAttachments: lockAttachments,
+		AttachmentIDs:   attachmentIDs,
 	}
 
 	if titleCounts[strings.ToLower(strings.TrimSpace(title))] > 0 {
@@ -617,11 +691,15 @@ func (m *mediaImporter) ensure(ctx context.Context, entry ExportMedia) (string, 
 		_ = headStream.Close()
 		mimeType = http.DetectContentType(head[:n])
 	}
+	purpose := media.PurposeContent
+	if strings.TrimSpace(entry.Purpose) == string(media.PurposeAttachment) {
+		purpose = media.PurposeAttachment
+	}
 	upload, err := m.service.media.CreateUpload(ctx, m.actor, media.UploadRequest{
 		FileName:     path.Base(entry.File),
 		DeclaredMIME: mimeType,
 		Size:         entry.Size,
-		Purpose:      media.PurposeContent,
+		Purpose:      purpose,
 	})
 	if err != nil {
 		return "", false, fmt.Errorf("media %s: %w", entry.File, err)

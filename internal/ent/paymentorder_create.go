@@ -191,6 +191,20 @@ func (_c *PaymentOrderCreate) SetNillableNote(v *string) *PaymentOrderCreate {
 	return _c
 }
 
+// SetRefundedMinor sets the "refunded_minor" field.
+func (_c *PaymentOrderCreate) SetRefundedMinor(v int64) *PaymentOrderCreate {
+	_c.mutation.SetRefundedMinor(v)
+	return _c
+}
+
+// SetNillableRefundedMinor sets the "refunded_minor" field if the given value is not nil.
+func (_c *PaymentOrderCreate) SetNillableRefundedMinor(v *int64) *PaymentOrderCreate {
+	if v != nil {
+		_c.SetRefundedMinor(*v)
+	}
+	return _c
+}
+
 // SetExpiresAt sets the "expires_at" field.
 func (_c *PaymentOrderCreate) SetExpiresAt(v time.Time) *PaymentOrderCreate {
 	_c.mutation.SetExpiresAt(v)
@@ -303,6 +317,10 @@ func (_c *PaymentOrderCreate) defaults() {
 	if _, ok := _c.mutation.Note(); !ok {
 		v := paymentorder.DefaultNote
 		_c.mutation.SetNote(v)
+	}
+	if _, ok := _c.mutation.RefundedMinor(); !ok {
+		v := paymentorder.DefaultRefundedMinor
+		_c.mutation.SetRefundedMinor(v)
 	}
 	if _, ok := _c.mutation.CreatedAt(); !ok {
 		v := paymentorder.DefaultCreatedAt()
@@ -428,6 +446,14 @@ func (_c *PaymentOrderCreate) check() error {
 			return &ValidationError{Name: "note", err: fmt.Errorf(`ent: validator failed for field "PaymentOrder.note": %w`, err)}
 		}
 	}
+	if _, ok := _c.mutation.RefundedMinor(); !ok {
+		return &ValidationError{Name: "refunded_minor", err: errors.New(`ent: missing required field "PaymentOrder.refunded_minor"`)}
+	}
+	if v, ok := _c.mutation.RefundedMinor(); ok {
+		if err := paymentorder.RefundedMinorValidator(v); err != nil {
+			return &ValidationError{Name: "refunded_minor", err: fmt.Errorf(`ent: validator failed for field "PaymentOrder.refunded_minor": %w`, err)}
+		}
+	}
 	if _, ok := _c.mutation.ExpiresAt(); !ok {
 		return &ValidationError{Name: "expires_at", err: errors.New(`ent: missing required field "PaymentOrder.expires_at"`)}
 	}
@@ -541,6 +567,10 @@ func (_c *PaymentOrderCreate) createSpec() (*PaymentOrder, *sqlgraph.CreateSpec)
 	if value, ok := _c.mutation.Note(); ok {
 		_spec.SetField(paymentorder.FieldNote, field.TypeString, value)
 		_node.Note = value
+	}
+	if value, ok := _c.mutation.RefundedMinor(); ok {
+		_spec.SetField(paymentorder.FieldRefundedMinor, field.TypeInt64, value)
+		_node.RefundedMinor = value
 	}
 	if value, ok := _c.mutation.ExpiresAt(); ok {
 		_spec.SetField(paymentorder.FieldExpiresAt, field.TypeTime, value)
@@ -775,6 +805,24 @@ func (u *PaymentOrderUpsert) SetNote(v string) *PaymentOrderUpsert {
 // UpdateNote sets the "note" field to the value that was provided on create.
 func (u *PaymentOrderUpsert) UpdateNote() *PaymentOrderUpsert {
 	u.SetExcluded(paymentorder.FieldNote)
+	return u
+}
+
+// SetRefundedMinor sets the "refunded_minor" field.
+func (u *PaymentOrderUpsert) SetRefundedMinor(v int64) *PaymentOrderUpsert {
+	u.Set(paymentorder.FieldRefundedMinor, v)
+	return u
+}
+
+// UpdateRefundedMinor sets the "refunded_minor" field to the value that was provided on create.
+func (u *PaymentOrderUpsert) UpdateRefundedMinor() *PaymentOrderUpsert {
+	u.SetExcluded(paymentorder.FieldRefundedMinor)
+	return u
+}
+
+// AddRefundedMinor adds v to the "refunded_minor" field.
+func (u *PaymentOrderUpsert) AddRefundedMinor(v int64) *PaymentOrderUpsert {
+	u.Add(paymentorder.FieldRefundedMinor, v)
 	return u
 }
 
@@ -1079,6 +1127,27 @@ func (u *PaymentOrderUpsertOne) SetNote(v string) *PaymentOrderUpsertOne {
 func (u *PaymentOrderUpsertOne) UpdateNote() *PaymentOrderUpsertOne {
 	return u.Update(func(s *PaymentOrderUpsert) {
 		s.UpdateNote()
+	})
+}
+
+// SetRefundedMinor sets the "refunded_minor" field.
+func (u *PaymentOrderUpsertOne) SetRefundedMinor(v int64) *PaymentOrderUpsertOne {
+	return u.Update(func(s *PaymentOrderUpsert) {
+		s.SetRefundedMinor(v)
+	})
+}
+
+// AddRefundedMinor adds v to the "refunded_minor" field.
+func (u *PaymentOrderUpsertOne) AddRefundedMinor(v int64) *PaymentOrderUpsertOne {
+	return u.Update(func(s *PaymentOrderUpsert) {
+		s.AddRefundedMinor(v)
+	})
+}
+
+// UpdateRefundedMinor sets the "refunded_minor" field to the value that was provided on create.
+func (u *PaymentOrderUpsertOne) UpdateRefundedMinor() *PaymentOrderUpsertOne {
+	return u.Update(func(s *PaymentOrderUpsert) {
+		s.UpdateRefundedMinor()
 	})
 }
 
@@ -1557,6 +1626,27 @@ func (u *PaymentOrderUpsertBulk) SetNote(v string) *PaymentOrderUpsertBulk {
 func (u *PaymentOrderUpsertBulk) UpdateNote() *PaymentOrderUpsertBulk {
 	return u.Update(func(s *PaymentOrderUpsert) {
 		s.UpdateNote()
+	})
+}
+
+// SetRefundedMinor sets the "refunded_minor" field.
+func (u *PaymentOrderUpsertBulk) SetRefundedMinor(v int64) *PaymentOrderUpsertBulk {
+	return u.Update(func(s *PaymentOrderUpsert) {
+		s.SetRefundedMinor(v)
+	})
+}
+
+// AddRefundedMinor adds v to the "refunded_minor" field.
+func (u *PaymentOrderUpsertBulk) AddRefundedMinor(v int64) *PaymentOrderUpsertBulk {
+	return u.Update(func(s *PaymentOrderUpsert) {
+		s.AddRefundedMinor(v)
+	})
+}
+
+// UpdateRefundedMinor sets the "refunded_minor" field to the value that was provided on create.
+func (u *PaymentOrderUpsertBulk) UpdateRefundedMinor() *PaymentOrderUpsertBulk {
+	return u.Update(func(s *PaymentOrderUpsert) {
+		s.UpdateRefundedMinor()
 	})
 }
 

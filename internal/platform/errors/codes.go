@@ -55,6 +55,9 @@ const (
 	CodePaymentSignatureInvalid    Code = "payment_signature_invalid"
 	CodeInvalidPaymentSettings     Code = "invalid_payment_settings"
 	CodeCurrencyLocked             Code = "currency_locked"
+	CodeWeChatOAuthRequired        Code = "wechat_oauth_required"
+	CodeRefundNotAllowed           Code = "refund_not_allowed"
+	CodeDisputeExists              Code = "dispute_exists"
 )
 
 // spec is the fixed HTTP projection of a code. Keeping it in one table is what
@@ -235,6 +238,21 @@ var specs = map[Code]spec{
 		status:  http.StatusConflict,
 		title:   "Currency locked",
 		message: "存在余额或历史订单时不能修改币种",
+	},
+	CodeWeChatOAuthRequired: {
+		status:  http.StatusPreconditionRequired,
+		title:   "WeChat authorization required",
+		message: "请先在微信内完成授权再发起支付",
+	},
+	CodeRefundNotAllowed: {
+		status:  http.StatusConflict,
+		title:   "Refund not allowed",
+		message: "当前订单状态不支持此售后操作",
+	},
+	CodeDisputeExists: {
+		status:  http.StatusConflict,
+		title:   "Dispute already exists",
+		message: "该订单已经存在拒付记录",
 	},
 }
 

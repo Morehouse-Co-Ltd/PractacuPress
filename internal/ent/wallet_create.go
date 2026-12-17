@@ -227,11 +227,6 @@ func (_c *WalletCreate) check() error {
 	if _, ok := _c.mutation.BalanceMinor(); !ok {
 		return &ValidationError{Name: "balance_minor", err: errors.New(`ent: missing required field "Wallet.balance_minor"`)}
 	}
-	if v, ok := _c.mutation.BalanceMinor(); ok {
-		if err := wallet.BalanceMinorValidator(v); err != nil {
-			return &ValidationError{Name: "balance_minor", err: fmt.Errorf(`ent: validator failed for field "Wallet.balance_minor": %w`, err)}
-		}
-	}
 	if _, ok := _c.mutation.Points(); !ok {
 		return &ValidationError{Name: "points", err: errors.New(`ent: missing required field "Wallet.points"`)}
 	}

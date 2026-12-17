@@ -170,26 +170,28 @@ type ExportMedia struct {
 	AssetID string `json:"asset_id"`
 	File    string `json:"file"`
 	MIME    string `json:"mime"`
+	Purpose string `json:"purpose,omitempty"`
 	Size    int64  `json:"size"`
 	SHA256  string `json:"sha256"`
 }
 
 // ExportManifest is the index of a whole-site content export.
 type ExportManifest struct {
-	Format          string         `json:"format"`
-	FormatVersion   int            `json:"format_version"`
-	Kind            string         `json:"kind"`
-	AppVersion      string         `json:"app_version"`
-	SchemaVersion   string         `json:"schema_version"`
-	CreatedAt       time.Time      `json:"created_at"`
-	Site            ExportSiteInfo `json:"site"`
-	PublishedOnly   bool           `json:"published_only"`
-	ContentCount    int            `json:"content_count"`
-	Items           []ExportItem   `json:"items"`
-	Media           []ExportMedia  `json:"media"`
-	Entries         []Entry        `json:"entries"`
-	ContentChecksum string         `json:"content_checksum"`
-	Warnings        []string       `json:"warnings,omitempty"`
+	Format           string         `json:"format"`
+	FormatVersion    int            `json:"format_version"`
+	Kind             string         `json:"kind"`
+	AppVersion       string         `json:"app_version"`
+	SchemaVersion    string         `json:"schema_version"`
+	CreatedAt        time.Time      `json:"created_at"`
+	Site             ExportSiteInfo `json:"site"`
+	PublishedOnly    bool           `json:"published_only"`
+	ContentCount     int            `json:"content_count"`
+	Items            []ExportItem   `json:"items"`
+	Media            []ExportMedia  `json:"media"`
+	PaymentsIncluded bool           `json:"payments_included,omitempty"`
+	Entries          []Entry        `json:"entries"`
+	ContentChecksum  string         `json:"content_checksum"`
+	Warnings         []string       `json:"warnings,omitempty"`
 }
 
 // BuildVersion returns the module version when the build provides one.

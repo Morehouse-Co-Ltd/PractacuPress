@@ -27,7 +27,10 @@ import (
 	"github.com/practacu/practacu-press/internal/ent/notificationpreference"
 	"github.com/practacu/practacu-press/internal/ent/outboxevent"
 	"github.com/practacu/practacu-press/internal/ent/pageview"
+	"github.com/practacu/practacu-press/internal/ent/paymentdispute"
+	"github.com/practacu/practacu-press/internal/ent/paymentidentity"
 	"github.com/practacu/practacu-press/internal/ent/paymentorder"
+	"github.com/practacu/practacu-press/internal/ent/paymentrefund"
 	"github.com/practacu/practacu-press/internal/ent/paymentsetting"
 	"github.com/practacu/practacu-press/internal/ent/permissiongroup"
 	"github.com/practacu/practacu-press/internal/ent/phonecode"
@@ -2154,6 +2157,234 @@ func init() {
 	pageview.DefaultID = pageviewDescID.Default.(func() string)
 	// pageview.IDValidator is a validator for the "id" field. It is called by the builders before save.
 	pageview.IDValidator = pageviewDescID.Validators[0].(func(string) error)
+	paymentdisputeFields := schema.PaymentDispute{}.Fields()
+	_ = paymentdisputeFields
+	// paymentdisputeDescSiteID is the schema descriptor for site_id field.
+	paymentdisputeDescSiteID := paymentdisputeFields[1].Descriptor()
+	// paymentdispute.SiteIDValidator is a validator for the "site_id" field. It is called by the builders before save.
+	paymentdispute.SiteIDValidator = func() func(string) error {
+		validators := paymentdisputeDescSiteID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(site_id string) error {
+			for _, fn := range fns {
+				if err := fn(site_id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// paymentdisputeDescOrderID is the schema descriptor for order_id field.
+	paymentdisputeDescOrderID := paymentdisputeFields[2].Descriptor()
+	// paymentdispute.OrderIDValidator is a validator for the "order_id" field. It is called by the builders before save.
+	paymentdispute.OrderIDValidator = func() func(string) error {
+		validators := paymentdisputeDescOrderID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(order_id string) error {
+			for _, fn := range fns {
+				if err := fn(order_id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// paymentdisputeDescUserID is the schema descriptor for user_id field.
+	paymentdisputeDescUserID := paymentdisputeFields[3].Descriptor()
+	// paymentdispute.UserIDValidator is a validator for the "user_id" field. It is called by the builders before save.
+	paymentdispute.UserIDValidator = func() func(string) error {
+		validators := paymentdisputeDescUserID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(user_id string) error {
+			for _, fn := range fns {
+				if err := fn(user_id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// paymentdisputeDescProvider is the schema descriptor for provider field.
+	paymentdisputeDescProvider := paymentdisputeFields[4].Descriptor()
+	// paymentdispute.ProviderValidator is a validator for the "provider" field. It is called by the builders before save.
+	paymentdispute.ProviderValidator = func() func(string) error {
+		validators := paymentdisputeDescProvider.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(provider string) error {
+			for _, fn := range fns {
+				if err := fn(provider); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// paymentdisputeDescProviderDisputeID is the schema descriptor for provider_dispute_id field.
+	paymentdisputeDescProviderDisputeID := paymentdisputeFields[5].Descriptor()
+	// paymentdispute.ProviderDisputeIDValidator is a validator for the "provider_dispute_id" field. It is called by the builders before save.
+	paymentdispute.ProviderDisputeIDValidator = paymentdisputeDescProviderDisputeID.Validators[0].(func(string) error)
+	// paymentdisputeDescStatus is the schema descriptor for status field.
+	paymentdisputeDescStatus := paymentdisputeFields[6].Descriptor()
+	// paymentdispute.DefaultStatus holds the default value on creation for the status field.
+	paymentdispute.DefaultStatus = paymentdisputeDescStatus.Default.(string)
+	// paymentdispute.StatusValidator is a validator for the "status" field. It is called by the builders before save.
+	paymentdispute.StatusValidator = paymentdisputeDescStatus.Validators[0].(func(string) error)
+	// paymentdisputeDescReason is the schema descriptor for reason field.
+	paymentdisputeDescReason := paymentdisputeFields[7].Descriptor()
+	// paymentdispute.DefaultReason holds the default value on creation for the reason field.
+	paymentdispute.DefaultReason = paymentdisputeDescReason.Default.(string)
+	// paymentdispute.ReasonValidator is a validator for the "reason" field. It is called by the builders before save.
+	paymentdispute.ReasonValidator = paymentdisputeDescReason.Validators[0].(func(string) error)
+	// paymentdisputeDescAmountMinor is the schema descriptor for amount_minor field.
+	paymentdisputeDescAmountMinor := paymentdisputeFields[8].Descriptor()
+	// paymentdispute.AmountMinorValidator is a validator for the "amount_minor" field. It is called by the builders before save.
+	paymentdispute.AmountMinorValidator = paymentdisputeDescAmountMinor.Validators[0].(func(int64) error)
+	// paymentdisputeDescCurrency is the schema descriptor for currency field.
+	paymentdisputeDescCurrency := paymentdisputeFields[9].Descriptor()
+	// paymentdispute.CurrencyValidator is a validator for the "currency" field. It is called by the builders before save.
+	paymentdispute.CurrencyValidator = func() func(string) error {
+		validators := paymentdisputeDescCurrency.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(currency string) error {
+			for _, fn := range fns {
+				if err := fn(currency); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// paymentdisputeDescNote is the schema descriptor for note field.
+	paymentdisputeDescNote := paymentdisputeFields[10].Descriptor()
+	// paymentdispute.DefaultNote holds the default value on creation for the note field.
+	paymentdispute.DefaultNote = paymentdisputeDescNote.Default.(string)
+	// paymentdispute.NoteValidator is a validator for the "note" field. It is called by the builders before save.
+	paymentdispute.NoteValidator = paymentdisputeDescNote.Validators[0].(func(string) error)
+	// paymentdisputeDescCreatedAt is the schema descriptor for created_at field.
+	paymentdisputeDescCreatedAt := paymentdisputeFields[12].Descriptor()
+	// paymentdispute.DefaultCreatedAt holds the default value on creation for the created_at field.
+	paymentdispute.DefaultCreatedAt = paymentdisputeDescCreatedAt.Default.(func() time.Time)
+	// paymentdisputeDescUpdatedAt is the schema descriptor for updated_at field.
+	paymentdisputeDescUpdatedAt := paymentdisputeFields[13].Descriptor()
+	// paymentdispute.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	paymentdispute.DefaultUpdatedAt = paymentdisputeDescUpdatedAt.Default.(func() time.Time)
+	// paymentdispute.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	paymentdispute.UpdateDefaultUpdatedAt = paymentdisputeDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// paymentdisputeDescID is the schema descriptor for id field.
+	paymentdisputeDescID := paymentdisputeFields[0].Descriptor()
+	// paymentdispute.DefaultID holds the default value on creation for the id field.
+	paymentdispute.DefaultID = paymentdisputeDescID.Default.(func() string)
+	// paymentdispute.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	paymentdispute.IDValidator = paymentdisputeDescID.Validators[0].(func(string) error)
+	paymentidentityFields := schema.PaymentIdentity{}.Fields()
+	_ = paymentidentityFields
+	// paymentidentityDescSiteID is the schema descriptor for site_id field.
+	paymentidentityDescSiteID := paymentidentityFields[1].Descriptor()
+	// paymentidentity.SiteIDValidator is a validator for the "site_id" field. It is called by the builders before save.
+	paymentidentity.SiteIDValidator = func() func(string) error {
+		validators := paymentidentityDescSiteID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(site_id string) error {
+			for _, fn := range fns {
+				if err := fn(site_id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// paymentidentityDescUserID is the schema descriptor for user_id field.
+	paymentidentityDescUserID := paymentidentityFields[2].Descriptor()
+	// paymentidentity.UserIDValidator is a validator for the "user_id" field. It is called by the builders before save.
+	paymentidentity.UserIDValidator = func() func(string) error {
+		validators := paymentidentityDescUserID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(user_id string) error {
+			for _, fn := range fns {
+				if err := fn(user_id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// paymentidentityDescProvider is the schema descriptor for provider field.
+	paymentidentityDescProvider := paymentidentityFields[3].Descriptor()
+	// paymentidentity.ProviderValidator is a validator for the "provider" field. It is called by the builders before save.
+	paymentidentity.ProviderValidator = func() func(string) error {
+		validators := paymentidentityDescProvider.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(provider string) error {
+			for _, fn := range fns {
+				if err := fn(provider); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// paymentidentityDescOpenID is the schema descriptor for open_id field.
+	paymentidentityDescOpenID := paymentidentityFields[4].Descriptor()
+	// paymentidentity.OpenIDValidator is a validator for the "open_id" field. It is called by the builders before save.
+	paymentidentity.OpenIDValidator = func() func(string) error {
+		validators := paymentidentityDescOpenID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(open_id string) error {
+			for _, fn := range fns {
+				if err := fn(open_id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// paymentidentityDescUnionID is the schema descriptor for union_id field.
+	paymentidentityDescUnionID := paymentidentityFields[5].Descriptor()
+	// paymentidentity.UnionIDValidator is a validator for the "union_id" field. It is called by the builders before save.
+	paymentidentity.UnionIDValidator = paymentidentityDescUnionID.Validators[0].(func(string) error)
+	// paymentidentityDescCreatedAt is the schema descriptor for created_at field.
+	paymentidentityDescCreatedAt := paymentidentityFields[6].Descriptor()
+	// paymentidentity.DefaultCreatedAt holds the default value on creation for the created_at field.
+	paymentidentity.DefaultCreatedAt = paymentidentityDescCreatedAt.Default.(func() time.Time)
+	// paymentidentityDescUpdatedAt is the schema descriptor for updated_at field.
+	paymentidentityDescUpdatedAt := paymentidentityFields[7].Descriptor()
+	// paymentidentity.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	paymentidentity.DefaultUpdatedAt = paymentidentityDescUpdatedAt.Default.(func() time.Time)
+	// paymentidentity.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	paymentidentity.UpdateDefaultUpdatedAt = paymentidentityDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// paymentidentityDescID is the schema descriptor for id field.
+	paymentidentityDescID := paymentidentityFields[0].Descriptor()
+	// paymentidentity.DefaultID holds the default value on creation for the id field.
+	paymentidentity.DefaultID = paymentidentityDescID.Default.(func() string)
+	// paymentidentity.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	paymentidentity.IDValidator = paymentidentityDescID.Validators[0].(func(string) error)
 	paymentorderFields := schema.PaymentOrder{}.Fields()
 	_ = paymentorderFields
 	// paymentorderDescSiteID is the schema descriptor for site_id field.
@@ -2310,12 +2541,18 @@ func init() {
 	paymentorder.DefaultNote = paymentorderDescNote.Default.(string)
 	// paymentorder.NoteValidator is a validator for the "note" field. It is called by the builders before save.
 	paymentorder.NoteValidator = paymentorderDescNote.Validators[0].(func(string) error)
+	// paymentorderDescRefundedMinor is the schema descriptor for refunded_minor field.
+	paymentorderDescRefundedMinor := paymentorderFields[17].Descriptor()
+	// paymentorder.DefaultRefundedMinor holds the default value on creation for the refunded_minor field.
+	paymentorder.DefaultRefundedMinor = paymentorderDescRefundedMinor.Default.(int64)
+	// paymentorder.RefundedMinorValidator is a validator for the "refunded_minor" field. It is called by the builders before save.
+	paymentorder.RefundedMinorValidator = paymentorderDescRefundedMinor.Validators[0].(func(int64) error)
 	// paymentorderDescCreatedAt is the schema descriptor for created_at field.
-	paymentorderDescCreatedAt := paymentorderFields[19].Descriptor()
+	paymentorderDescCreatedAt := paymentorderFields[20].Descriptor()
 	// paymentorder.DefaultCreatedAt holds the default value on creation for the created_at field.
 	paymentorder.DefaultCreatedAt = paymentorderDescCreatedAt.Default.(func() time.Time)
 	// paymentorderDescUpdatedAt is the schema descriptor for updated_at field.
-	paymentorderDescUpdatedAt := paymentorderFields[20].Descriptor()
+	paymentorderDescUpdatedAt := paymentorderFields[21].Descriptor()
 	// paymentorder.DefaultUpdatedAt holds the default value on creation for the updated_at field.
 	paymentorder.DefaultUpdatedAt = paymentorderDescUpdatedAt.Default.(func() time.Time)
 	// paymentorder.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
@@ -2326,6 +2563,144 @@ func init() {
 	paymentorder.DefaultID = paymentorderDescID.Default.(func() string)
 	// paymentorder.IDValidator is a validator for the "id" field. It is called by the builders before save.
 	paymentorder.IDValidator = paymentorderDescID.Validators[0].(func(string) error)
+	paymentrefundFields := schema.PaymentRefund{}.Fields()
+	_ = paymentrefundFields
+	// paymentrefundDescSiteID is the schema descriptor for site_id field.
+	paymentrefundDescSiteID := paymentrefundFields[1].Descriptor()
+	// paymentrefund.SiteIDValidator is a validator for the "site_id" field. It is called by the builders before save.
+	paymentrefund.SiteIDValidator = func() func(string) error {
+		validators := paymentrefundDescSiteID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(site_id string) error {
+			for _, fn := range fns {
+				if err := fn(site_id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// paymentrefundDescOrderID is the schema descriptor for order_id field.
+	paymentrefundDescOrderID := paymentrefundFields[2].Descriptor()
+	// paymentrefund.OrderIDValidator is a validator for the "order_id" field. It is called by the builders before save.
+	paymentrefund.OrderIDValidator = func() func(string) error {
+		validators := paymentrefundDescOrderID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(order_id string) error {
+			for _, fn := range fns {
+				if err := fn(order_id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// paymentrefundDescUserID is the schema descriptor for user_id field.
+	paymentrefundDescUserID := paymentrefundFields[3].Descriptor()
+	// paymentrefund.UserIDValidator is a validator for the "user_id" field. It is called by the builders before save.
+	paymentrefund.UserIDValidator = func() func(string) error {
+		validators := paymentrefundDescUserID.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(user_id string) error {
+			for _, fn := range fns {
+				if err := fn(user_id); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// paymentrefundDescProvider is the schema descriptor for provider field.
+	paymentrefundDescProvider := paymentrefundFields[4].Descriptor()
+	// paymentrefund.ProviderValidator is a validator for the "provider" field. It is called by the builders before save.
+	paymentrefund.ProviderValidator = func() func(string) error {
+		validators := paymentrefundDescProvider.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(provider string) error {
+			for _, fn := range fns {
+				if err := fn(provider); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// paymentrefundDescAmountMinor is the schema descriptor for amount_minor field.
+	paymentrefundDescAmountMinor := paymentrefundFields[5].Descriptor()
+	// paymentrefund.AmountMinorValidator is a validator for the "amount_minor" field. It is called by the builders before save.
+	paymentrefund.AmountMinorValidator = paymentrefundDescAmountMinor.Validators[0].(func(int64) error)
+	// paymentrefundDescCurrency is the schema descriptor for currency field.
+	paymentrefundDescCurrency := paymentrefundFields[6].Descriptor()
+	// paymentrefund.CurrencyValidator is a validator for the "currency" field. It is called by the builders before save.
+	paymentrefund.CurrencyValidator = func() func(string) error {
+		validators := paymentrefundDescCurrency.Validators
+		fns := [...]func(string) error{
+			validators[0].(func(string) error),
+			validators[1].(func(string) error),
+		}
+		return func(currency string) error {
+			for _, fn := range fns {
+				if err := fn(currency); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// paymentrefundDescStatus is the schema descriptor for status field.
+	paymentrefundDescStatus := paymentrefundFields[7].Descriptor()
+	// paymentrefund.DefaultStatus holds the default value on creation for the status field.
+	paymentrefund.DefaultStatus = paymentrefundDescStatus.Default.(string)
+	// paymentrefund.StatusValidator is a validator for the "status" field. It is called by the builders before save.
+	paymentrefund.StatusValidator = paymentrefundDescStatus.Validators[0].(func(string) error)
+	// paymentrefundDescProviderRefundID is the schema descriptor for provider_refund_id field.
+	paymentrefundDescProviderRefundID := paymentrefundFields[8].Descriptor()
+	// paymentrefund.ProviderRefundIDValidator is a validator for the "provider_refund_id" field. It is called by the builders before save.
+	paymentrefund.ProviderRefundIDValidator = paymentrefundDescProviderRefundID.Validators[0].(func(string) error)
+	// paymentrefundDescIdempotencyKey is the schema descriptor for idempotency_key field.
+	paymentrefundDescIdempotencyKey := paymentrefundFields[9].Descriptor()
+	// paymentrefund.IdempotencyKeyValidator is a validator for the "idempotency_key" field. It is called by the builders before save.
+	paymentrefund.IdempotencyKeyValidator = paymentrefundDescIdempotencyKey.Validators[0].(func(string) error)
+	// paymentrefundDescReason is the schema descriptor for reason field.
+	paymentrefundDescReason := paymentrefundFields[10].Descriptor()
+	// paymentrefund.DefaultReason holds the default value on creation for the reason field.
+	paymentrefund.DefaultReason = paymentrefundDescReason.Default.(string)
+	// paymentrefund.ReasonValidator is a validator for the "reason" field. It is called by the builders before save.
+	paymentrefund.ReasonValidator = paymentrefundDescReason.Validators[0].(func(string) error)
+	// paymentrefundDescNote is the schema descriptor for note field.
+	paymentrefundDescNote := paymentrefundFields[11].Descriptor()
+	// paymentrefund.DefaultNote holds the default value on creation for the note field.
+	paymentrefund.DefaultNote = paymentrefundDescNote.Default.(string)
+	// paymentrefund.NoteValidator is a validator for the "note" field. It is called by the builders before save.
+	paymentrefund.NoteValidator = paymentrefundDescNote.Validators[0].(func(string) error)
+	// paymentrefundDescCreatedAt is the schema descriptor for created_at field.
+	paymentrefundDescCreatedAt := paymentrefundFields[12].Descriptor()
+	// paymentrefund.DefaultCreatedAt holds the default value on creation for the created_at field.
+	paymentrefund.DefaultCreatedAt = paymentrefundDescCreatedAt.Default.(func() time.Time)
+	// paymentrefundDescUpdatedAt is the schema descriptor for updated_at field.
+	paymentrefundDescUpdatedAt := paymentrefundFields[13].Descriptor()
+	// paymentrefund.DefaultUpdatedAt holds the default value on creation for the updated_at field.
+	paymentrefund.DefaultUpdatedAt = paymentrefundDescUpdatedAt.Default.(func() time.Time)
+	// paymentrefund.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
+	paymentrefund.UpdateDefaultUpdatedAt = paymentrefundDescUpdatedAt.UpdateDefault.(func() time.Time)
+	// paymentrefundDescID is the schema descriptor for id field.
+	paymentrefundDescID := paymentrefundFields[0].Descriptor()
+	// paymentrefund.DefaultID holds the default value on creation for the id field.
+	paymentrefund.DefaultID = paymentrefundDescID.Default.(func() string)
+	// paymentrefund.IDValidator is a validator for the "id" field. It is called by the builders before save.
+	paymentrefund.IDValidator = paymentrefundDescID.Validators[0].(func(string) error)
 	paymentsettingFields := schema.PaymentSetting{}.Fields()
 	_ = paymentsettingFields
 	// paymentsettingDescSiteID is the schema descriptor for site_id field.
@@ -3870,8 +4245,6 @@ func init() {
 	walletDescBalanceMinor := walletFields[4].Descriptor()
 	// wallet.DefaultBalanceMinor holds the default value on creation for the balance_minor field.
 	wallet.DefaultBalanceMinor = walletDescBalanceMinor.Default.(int64)
-	// wallet.BalanceMinorValidator is a validator for the "balance_minor" field. It is called by the builders before save.
-	wallet.BalanceMinorValidator = walletDescBalanceMinor.Validators[0].(func(int64) error)
 	// walletDescPoints is the schema descriptor for points field.
 	walletDescPoints := walletFields[5].Descriptor()
 	// wallet.DefaultPoints holds the default value on creation for the points field.
@@ -3968,8 +4341,6 @@ func init() {
 	walletentryDescBalanceAfterMinor := walletentryFields[6].Descriptor()
 	// walletentry.DefaultBalanceAfterMinor holds the default value on creation for the balance_after_minor field.
 	walletentry.DefaultBalanceAfterMinor = walletentryDescBalanceAfterMinor.Default.(int64)
-	// walletentry.BalanceAfterMinorValidator is a validator for the "balance_after_minor" field. It is called by the builders before save.
-	walletentry.BalanceAfterMinorValidator = walletentryDescBalanceAfterMinor.Validators[0].(func(int64) error)
 	// walletentryDescPointsAfter is the schema descriptor for points_after field.
 	walletentryDescPointsAfter := walletentryFields[7].Descriptor()
 	// walletentry.DefaultPointsAfter holds the default value on creation for the points_after field.

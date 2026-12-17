@@ -9,7 +9,9 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -114,4 +116,23 @@ func hmacHex(secret, value string) string {
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte(value))
 	return hex.EncodeToString(mac.Sum(nil))
+}
+
+func TestStripeDisputeWebhookLooksUpPaymentIntent(t *testing.T) {
+	secret := "whsec_test"
+	body := `{"id":"evt_dispute","type":"charge.dispute.created","data":{"object":{"id":"dp_1","payment_intent":"pi_1","charge":"ch_1","amount":1000,"currency":"cny","status":"needs_response","reason":"fraudulent"}}}`
+	timestamp := strconv.FormatInt(time.Now().Unix(), 10)
+	signature := hmacHex(secret, timestamp+"."+body)
+	request := httptest.NewRequest(http.MethodPost, "https://site.example/callback", strings.NewReader(body))
+	request.Header.Set("Stripe-Signature", "t="+timestamp+",v1="+signature)
+	provider := newStripeProvider(http.DefaultClient).(*stripeProvider)
+	result, err := provider.VerifyCallback(context.Background(), request, ProviderConfig{
+		Secrets: map[string]string{"webhook_secret": secret},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Paid || result.Dispute == nil || result.Dispute.ProviderDisputeID != "dp_1" || result.ProviderTradeNo != "pi_1" {
+		t.Fatalf("result = %#v", result)
+	}
 }

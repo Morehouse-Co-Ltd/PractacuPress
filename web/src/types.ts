@@ -3442,6 +3442,8 @@ export interface PaymentOptions {
   recharge_max_minor: number;
   default_preview_percent: number;
   attachments_locked: boolean;
+  wechat_h5_enabled: boolean;
+  wechat_jsapi_enabled: boolean;
   providers: PaymentProviderOption[];
   vip: VIPPlan;
 }
@@ -3462,7 +3464,14 @@ export interface WalletSummary {
 
 export interface PaymentWalletEntry {
   id: string;
-  kind: 'recharge' | 'points_earn' | 'purchase_article' | 'purchase_vip' | 'adjustment';
+  kind:
+    | 'recharge'
+    | 'points_earn'
+    | 'purchase_article'
+    | 'purchase_vip'
+    | 'adjustment'
+    | 'refund'
+    | 'dispute';
   balance_delta_minor: number;
   points_delta: number;
   balance_after_minor: number;
@@ -3473,7 +3482,7 @@ export interface PaymentWalletEntry {
   created_at: string;
 }
 
-export type PaymentPayloadKind = 'redirect' | 'qr' | 'form';
+export type PaymentPayloadKind = 'redirect' | 'qr' | 'form' | 'wechat_jsapi';
 
 export interface PaymentPayload {
   kind: PaymentPayloadKind;
@@ -3485,7 +3494,16 @@ export interface PaymentPayload {
   expires_at?: string;
 }
 
-export type PaymentOrderStatus = 'pending' | 'paid' | 'failed' | 'expired' | 'review' | 'cancelled';
+export type PaymentOrderStatus =
+  | 'pending'
+  | 'paid'
+  | 'failed'
+  | 'expired'
+  | 'review'
+  | 'cancelled'
+  | 'refunded'
+  | 'partially_refunded'
+  | 'disputed';
 export type PaymentPurpose = 'recharge' | 'article' | 'vip';
 
 export interface PaymentOrder {
@@ -3497,6 +3515,7 @@ export interface PaymentOrder {
   amount_minor: number;
   currency: PaymentCurrency;
   status: PaymentOrderStatus;
+  refunded_minor?: number;
   expires_at: string;
   paid_at?: string;
   created_at: string;
@@ -3549,6 +3568,8 @@ export interface PaymentProviderSettings {
   mchid?: string;
   serial_no?: string;
   sandbox?: boolean;
+  wechat_h5_disabled?: boolean;
+  wechat_jsapi_disabled?: boolean;
 }
 
 export interface PaymentSettings {
@@ -3582,6 +3603,66 @@ export interface PaymentSummary {
   points_outstanding: number;
   pending_orders: number;
   review_orders: number;
+  refunded_minor: number;
+  open_disputes: number;
+}
+
+export interface PaymentRefund {
+  id: string;
+  site_id: string;
+  order_id: string;
+  user_id: string;
+  provider: PaymentProviderId | 'balance';
+  provider_refund_id?: string;
+  amount_minor: number;
+  currency: PaymentCurrency;
+  status: 'pending' | 'succeeded' | 'failed';
+  reason: string;
+  note: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PaymentDispute {
+  id: string;
+  site_id: string;
+  order_id: string;
+  user_id: string;
+  provider: PaymentProviderId | 'balance';
+  provider_dispute_id?: string;
+  status: 'open' | 'needs_response' | 'under_review' | 'won' | 'lost' | 'closed';
+  reason: string;
+  amount_minor: number;
+  currency: PaymentCurrency;
+  note: string;
+  resolved_at?: string;
+  created_at: string;
+}
+
+export interface PaymentRefundOutcome {
+  refund: PaymentRefund;
+  order: PaymentOrder;
+  wallet?: {
+    site_id: string;
+    user_id: string;
+    currency: PaymentCurrency;
+    balance_minor: number;
+    points: number;
+    updated_at: string;
+  };
+}
+
+export interface PaymentDisputeOutcome {
+  dispute: PaymentDispute;
+  order: PaymentOrder;
+  wallet?: {
+    site_id: string;
+    user_id: string;
+    currency: PaymentCurrency;
+    balance_minor: number;
+    points: number;
+    updated_at: string;
+  };
 }
 
 export interface AdminMemberWallet {

@@ -24,10 +24,13 @@ import { PaymentCheckout } from '../../components/PaymentCheckout';
 import {
   formatMoney,
   formatPoints,
+  isWeChatOAuthRequired,
   parseMoneyInput,
   providerLabel,
+  startWeChatOAuth,
   vipPlanName,
   walletEntryLabel,
+  weChatScene,
 } from '../../lib/payments';
 import { errorText } from '../../lib/i18n';
 
@@ -354,9 +357,21 @@ function WalletPanel() {
     }
     setBusy(true);
     try {
-      const order = await backend.createRecharge({ amount_minor: minor, provider: selected });
+      const order = await backend.createRecharge({
+        amount_minor: minor,
+        provider: selected,
+        scene: selected === 'wechat' ? weChatScene() : undefined,
+      });
       setCheckout(order);
     } catch (err) {
+      if (isWeChatOAuthRequired(err)) {
+        try {
+          if (await startWeChatOAuth(backend, window.location.pathname + window.location.search)) return;
+        } catch (oauthErr) {
+          toast.push('error', t('微信授权启动失败'), errorText(oauthErr));
+          return;
+        }
+      }
       toast.push('error', t('创建充值订单失败'), errorText(err));
     } finally {
       setBusy(false);

@@ -81,8 +81,6 @@ var (
 	DefaultPointsDelta int64
 	// DefaultBalanceAfterMinor holds the default value on creation for the "balance_after_minor" field.
 	DefaultBalanceAfterMinor int64
-	// BalanceAfterMinorValidator is a validator for the "balance_after_minor" field. It is called by the builders before save.
-	BalanceAfterMinorValidator func(int64) error
 	// DefaultPointsAfter holds the default value on creation for the "points_after" field.
 	DefaultPointsAfter int64
 	// PointsAfterValidator is a validator for the "points_after" field. It is called by the builders before save.

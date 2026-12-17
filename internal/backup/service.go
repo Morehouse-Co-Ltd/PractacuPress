@@ -15,6 +15,7 @@ import (
 	"github.com/practacu/practacu-press/internal/content"
 	"github.com/practacu/practacu-press/internal/infrastructure/db"
 	"github.com/practacu/practacu-press/internal/media"
+	"github.com/practacu/practacu-press/internal/payments"
 	"github.com/practacu/practacu-press/internal/platform/page"
 	"github.com/practacu/practacu-press/internal/site"
 	"github.com/practacu/practacu-press/internal/taxonomy"
@@ -132,6 +133,8 @@ type Config struct {
 	Content  ContentStore
 	Taxonomy TaxonomyReader
 	Media    MediaStore
+	// PaymentData writes and restores the payments.json entry of a site export.
+	PaymentData payments.PaymentDataStore
 }
 
 // Service owns package creation, verification, restore and site transfer.
@@ -154,10 +157,11 @@ type Service struct {
 	// the write lock; backups and scheduled runs take the read lock.
 	mu sync.RWMutex
 
-	sites    SiteReader
-	content  ContentStore
-	taxonomy TaxonomyReader
-	media    MediaStore
+	sites       SiteReader
+	content     ContentStore
+	taxonomy    TaxonomyReader
+	media       MediaStore
+	paymentData payments.PaymentDataStore
 }
 
 // NewService validates and builds a Service.
@@ -199,6 +203,7 @@ func NewService(cfg Config) (*Service, error) {
 		content:            cfg.Content,
 		taxonomy:           cfg.Taxonomy,
 		media:              cfg.Media,
+		paymentData:        cfg.PaymentData,
 	}, nil
 }
 

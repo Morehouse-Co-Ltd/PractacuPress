@@ -53,7 +53,13 @@ import { CaptchaField, useCaptchaStatus } from '../../components/Captcha';
 import { useArticleMath } from '../../components/ArticleMath';
 import { useToast } from '../../lib/toast';
 import { errorText, useT } from '../../lib/i18n';
-import { formatMoney, previewPercentLabel } from '../../lib/payments';
+import {
+  formatMoney,
+  isWeChatOAuthRequired,
+  previewPercentLabel,
+  startWeChatOAuth,
+  weChatScene,
+} from '../../lib/payments';
 import { PaymentCheckout } from '../../components/PaymentCheckout';
 import { useSeo, articleJsonLd, breadcrumbJsonLd } from '../../lib/seo';
 import { firstImage } from '../../lib/markdown';
@@ -540,10 +546,12 @@ export function ContentDetailPage({
     setPayBusy(true);
     setPayError('');
     try {
+      const provider = paymentOptions.data?.providers[0]?.id;
       const result = await backend.purchasePayment({
         purpose: 'article',
         target_id: item.id,
-        provider: paymentOptions.data?.providers[0]?.id,
+        provider,
+        scene: provider === 'wechat' ? weChatScene() : undefined,
       });
       if (result.settled) {
         content.reload();
@@ -551,6 +559,14 @@ export function ContentDetailPage({
       }
       if (result.order) setPayOrder({ ...result.order, payment: result.payment });
     } catch (err) {
+      if (isWeChatOAuthRequired(err)) {
+        try {
+          if (await startWeChatOAuth(backend, window.location.pathname + window.location.search)) return;
+        } catch (oauthErr) {
+          setPayError(errorText(oauthErr));
+          return;
+        }
+      }
       setPayError(errorText(err));
     } finally {
       setPayBusy(false);

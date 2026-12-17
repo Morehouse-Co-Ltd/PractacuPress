@@ -15,12 +15,15 @@ type PaymentOrder struct{ ent.Schema }
 
 // Payment status values.
 const (
-	PaymentStatusPending   = "pending"
-	PaymentStatusPaid      = "paid"
-	PaymentStatusFailed    = "failed"
-	PaymentStatusExpired   = "expired"
-	PaymentStatusReview    = "review"
-	PaymentStatusCancelled = "cancelled"
+	PaymentStatusPending           = "pending"
+	PaymentStatusPaid              = "paid"
+	PaymentStatusFailed            = "failed"
+	PaymentStatusExpired           = "expired"
+	PaymentStatusReview            = "review"
+	PaymentStatusCancelled         = "cancelled"
+	PaymentStatusRefunded          = "refunded"
+	PaymentStatusPartiallyRefunded = "partially_refunded"
+	PaymentStatusDisputed          = "disputed"
 )
 
 // Payment purposes.
@@ -69,6 +72,7 @@ func (PaymentOrder) Fields() []ent.Field {
 			Validate(oneOf(
 				PaymentStatusPending, PaymentStatusPaid, PaymentStatusFailed,
 				PaymentStatusExpired, PaymentStatusReview, PaymentStatusCancelled,
+				PaymentStatusRefunded, PaymentStatusPartiallyRefunded, PaymentStatusDisputed,
 			)),
 		field.String("provider_order_id").MaxLen(128).Optional().Nillable(),
 		field.String("provider_trade_no").MaxLen(128).Optional().Nillable(),
@@ -82,6 +86,7 @@ func (PaymentOrder) Fields() []ent.Field {
 		// (redirect URL, QR string, form fields). It never contains a secret.
 		field.Text("pay_payload").Default(""),
 		field.String("note").MaxLen(500).Default(""),
+		field.Int64("refunded_minor").NonNegative().Default(0),
 		field.Time("expires_at"),
 		field.Time("paid_at").Optional().Nillable(),
 		createdField(),

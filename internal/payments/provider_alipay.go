@@ -172,6 +172,63 @@ func (p *alipayProvider) Query(ctx context.Context, order Order, cfg ProviderCon
 	}, nil
 }
 
+func (p *alipayProvider) Refund(ctx context.Context, order Order, cfg ProviderConfig, amountMinor int64, refundID, reason string) (RefundResult, error) {
+	privateKey, err := rsaPrivateKeyFromPEM(ensurePEM(cfg.Secrets["private_key"], "PRIVATE KEY"))
+	if err != nil {
+		return RefundResult{}, err
+	}
+	biz, _ := json.Marshal(map[string]string{
+		"out_trade_no":   order.OutTradeNo,
+		"refund_amount":  FormatMajorAmount(order.Currency, amountMinor),
+		"refund_reason":  reason,
+		"out_request_no": refundID,
+	})
+	params := map[string]string{
+		"app_id":      cfg.Settings.AppID,
+		"method":      "alipay.trade.refund",
+		"format":      "JSON",
+		"charset":     "utf-8",
+		"sign_type":   "RSA2",
+		"timestamp":   alipayTimestamp(),
+		"version":     "1.0",
+		"biz_content": string(biz),
+	}
+	signature, err := signRSA2(privateKey, alipayCanonical(params, true))
+	if err != nil {
+		return RefundResult{}, err
+	}
+	params["sign"] = signature
+	form := url.Values{}
+	for key, value := range params {
+		form.Set(key, value)
+	}
+	body, status, err := postForm(ctx, p.client, p.gateway(cfg), form, nil)
+	if err != nil {
+		return RefundResult{}, err
+	}
+	if status < 200 || status >= 300 {
+		return RefundResult{}, fmt.Errorf("%w: alipay refund status %d", ErrProvider, status)
+	}
+	var response struct {
+		Refund struct {
+			Code       string `json:"code"`
+			Msg        string `json:"msg"`
+			SubCode    string `json:"sub_code"`
+			SubMsg     string `json:"sub_msg"`
+			TradeNo    string `json:"trade_no"`
+			RefundFee  string `json:"refund_fee"`
+			FundChange string `json:"fund_change"`
+		} `json:"alipay_trade_refund_response"`
+	}
+	if err := decodeJSON(body, &response); err != nil {
+		return RefundResult{}, err
+	}
+	if response.Refund.Code != "10000" {
+		return RefundResult{}, fmt.Errorf("%w: alipay refund code %s %s", ErrProvider, response.Refund.Code, firstNonEmpty(response.Refund.SubMsg, response.Refund.Msg))
+	}
+	return RefundResult{ProviderRefundID: firstNonEmpty(response.Refund.TradeNo, refundID)}, nil
+}
+
 func (p *alipayProvider) gateway(cfg ProviderConfig) string {
 	if configured := strings.TrimSpace(cfg.Settings.GatewayURL); configured != "" {
 		return configured

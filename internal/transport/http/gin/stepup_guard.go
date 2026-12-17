@@ -73,9 +73,12 @@ var stepUpProtectedRoutes = map[stepUpRoute]struct{}{
 	{Method: http.MethodDelete, Path: "/api/v1/sites/:siteID/safety/ip-rules/:ruleID"}: {},
 	// Payment settings include gateway credentials, and manual confirmation or a
 	// wallet adjustment moves money without a provider callback.
-	{Method: http.MethodPut, Path: "/api/v1/sites/:siteID/payments/settings"}:                   {},
-	{Method: http.MethodPost, Path: "/api/v1/sites/:siteID/payments/orders/:orderID/mark-paid"}: {},
-	{Method: http.MethodPost, Path: "/api/v1/sites/:siteID/payments/members/:userID/adjust"}:    {},
+	{Method: http.MethodPut, Path: "/api/v1/sites/:siteID/payments/settings"}:                     {},
+	{Method: http.MethodPost, Path: "/api/v1/sites/:siteID/payments/orders/:orderID/mark-paid"}:   {},
+	{Method: http.MethodPost, Path: "/api/v1/sites/:siteID/payments/members/:userID/adjust"}:      {},
+	{Method: http.MethodPost, Path: "/api/v1/sites/:siteID/payments/orders/:orderID/refund"}:      {},
+	{Method: http.MethodPost, Path: "/api/v1/sites/:siteID/payments/orders/:orderID/dispute"}:     {},
+	{Method: http.MethodPost, Path: "/api/v1/sites/:siteID/payments/disputes/:disputeID/resolve"}: {},
 }
 
 // isStepUpProtected reports whether this request is one of the high threat routes.

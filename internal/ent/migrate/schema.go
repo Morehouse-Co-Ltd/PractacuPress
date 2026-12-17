@@ -767,6 +767,70 @@ var (
 			},
 		},
 	}
+	// PaymentDisputesColumns holds the columns for the "payment_disputes" table.
+	PaymentDisputesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString, Unique: true, Size: 36},
+		{Name: "site_id", Type: field.TypeString, Size: 36},
+		{Name: "order_id", Type: field.TypeString, Size: 36},
+		{Name: "user_id", Type: field.TypeString, Size: 36},
+		{Name: "provider", Type: field.TypeString, Size: 20},
+		{Name: "provider_dispute_id", Type: field.TypeString, Nullable: true, Size: 128},
+		{Name: "status", Type: field.TypeString, Default: "open"},
+		{Name: "reason", Type: field.TypeString, Size: 200, Default: ""},
+		{Name: "amount_minor", Type: field.TypeInt64},
+		{Name: "currency", Type: field.TypeString, Size: 3},
+		{Name: "note", Type: field.TypeString, Size: 500, Default: ""},
+		{Name: "resolved_at", Type: field.TypeTime, Nullable: true},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+	}
+	// PaymentDisputesTable holds the schema information for the "payment_disputes" table.
+	PaymentDisputesTable = &schema.Table{
+		Name:       "payment_disputes",
+		Columns:    PaymentDisputesColumns,
+		PrimaryKey: []*schema.Column{PaymentDisputesColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "paymentdispute_site_id_order_id",
+				Unique:  false,
+				Columns: []*schema.Column{PaymentDisputesColumns[1], PaymentDisputesColumns[2]},
+			},
+			{
+				Name:    "paymentdispute_provider_provider_dispute_id",
+				Unique:  true,
+				Columns: []*schema.Column{PaymentDisputesColumns[4], PaymentDisputesColumns[5]},
+			},
+		},
+	}
+	// PaymentIdentitiesColumns holds the columns for the "payment_identities" table.
+	PaymentIdentitiesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString, Unique: true, Size: 36},
+		{Name: "site_id", Type: field.TypeString, Size: 36},
+		{Name: "user_id", Type: field.TypeString, Size: 36},
+		{Name: "provider", Type: field.TypeString, Size: 20},
+		{Name: "open_id", Type: field.TypeString, Size: 128},
+		{Name: "union_id", Type: field.TypeString, Nullable: true, Size: 128},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+	}
+	// PaymentIdentitiesTable holds the schema information for the "payment_identities" table.
+	PaymentIdentitiesTable = &schema.Table{
+		Name:       "payment_identities",
+		Columns:    PaymentIdentitiesColumns,
+		PrimaryKey: []*schema.Column{PaymentIdentitiesColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "paymentidentity_site_id_user_id_provider",
+				Unique:  true,
+				Columns: []*schema.Column{PaymentIdentitiesColumns[1], PaymentIdentitiesColumns[2], PaymentIdentitiesColumns[3]},
+			},
+			{
+				Name:    "paymentidentity_site_id_provider_open_id",
+				Unique:  true,
+				Columns: []*schema.Column{PaymentIdentitiesColumns[1], PaymentIdentitiesColumns[3], PaymentIdentitiesColumns[4]},
+			},
+		},
+	}
 	// PaymentOrdersColumns holds the columns for the "payment_orders" table.
 	PaymentOrdersColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeString, Unique: true, Size: 36},
@@ -786,6 +850,7 @@ var (
 		{Name: "request_hash", Type: field.TypeString, Size: 64, Default: ""},
 		{Name: "pay_payload", Type: field.TypeString, Size: 2147483647, Default: ""},
 		{Name: "note", Type: field.TypeString, Size: 500, Default: ""},
+		{Name: "refunded_minor", Type: field.TypeInt64, Default: 0},
 		{Name: "expires_at", Type: field.TypeTime},
 		{Name: "paid_at", Type: field.TypeTime, Nullable: true},
 		{Name: "created_at", Type: field.TypeTime},
@@ -800,7 +865,7 @@ var (
 			{
 				Name:    "paymentorder_site_id_status_created_at",
 				Unique:  false,
-				Columns: []*schema.Column{PaymentOrdersColumns[1], PaymentOrdersColumns[9], PaymentOrdersColumns[19]},
+				Columns: []*schema.Column{PaymentOrdersColumns[1], PaymentOrdersColumns[9], PaymentOrdersColumns[20]},
 			},
 			{
 				Name:    "paymentorder_site_id_user_id_idempotency_key",
@@ -811,6 +876,41 @@ var (
 				Name:    "paymentorder_provider_provider_trade_no",
 				Unique:  false,
 				Columns: []*schema.Column{PaymentOrdersColumns[4], PaymentOrdersColumns[11]},
+			},
+		},
+	}
+	// PaymentRefundsColumns holds the columns for the "payment_refunds" table.
+	PaymentRefundsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeString, Unique: true, Size: 36},
+		{Name: "site_id", Type: field.TypeString, Size: 36},
+		{Name: "order_id", Type: field.TypeString, Size: 36},
+		{Name: "user_id", Type: field.TypeString, Size: 36},
+		{Name: "provider", Type: field.TypeString, Size: 20},
+		{Name: "amount_minor", Type: field.TypeInt64},
+		{Name: "currency", Type: field.TypeString, Size: 3},
+		{Name: "status", Type: field.TypeString, Default: "pending"},
+		{Name: "provider_refund_id", Type: field.TypeString, Nullable: true, Size: 128},
+		{Name: "idempotency_key", Type: field.TypeString, Nullable: true, Size: 100},
+		{Name: "reason", Type: field.TypeString, Size: 200, Default: ""},
+		{Name: "note", Type: field.TypeString, Size: 500, Default: ""},
+		{Name: "created_at", Type: field.TypeTime},
+		{Name: "updated_at", Type: field.TypeTime},
+	}
+	// PaymentRefundsTable holds the schema information for the "payment_refunds" table.
+	PaymentRefundsTable = &schema.Table{
+		Name:       "payment_refunds",
+		Columns:    PaymentRefundsColumns,
+		PrimaryKey: []*schema.Column{PaymentRefundsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "paymentrefund_site_id_order_id",
+				Unique:  false,
+				Columns: []*schema.Column{PaymentRefundsColumns[1], PaymentRefundsColumns[2]},
+			},
+			{
+				Name:    "paymentrefund_site_id_user_id_idempotency_key",
+				Unique:  true,
+				Columns: []*schema.Column{PaymentRefundsColumns[1], PaymentRefundsColumns[3], PaymentRefundsColumns[9]},
 			},
 		},
 	}
@@ -1528,7 +1628,10 @@ var (
 		NotificationPreferencesTable,
 		OutboxEventsTable,
 		PageViewsTable,
+		PaymentDisputesTable,
+		PaymentIdentitiesTable,
 		PaymentOrdersTable,
+		PaymentRefundsTable,
 		PaymentSettingsTable,
 		PermissionGroupsTable,
 		PhoneCodesTable,

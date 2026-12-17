@@ -226,6 +226,29 @@ Every new column has a default mirroring the Ent schema, so existing rows need n
 backfill. Apply the script matching the deployment database before deploying the
 binary that reads these tables, and use the paired `.down.sql` for rollback.
 
+### 2026-12-17 payment refunds, disputes and WeChat payer identities
+
+`20261217000000_payment_refunds_disputes_identities.up.sql` adds three site scoped
+tables and one column:
+
+- `payment_refunds` — one gateway refund request. A refund row starts pending,
+  records the provider refund id and is marked succeeded in the same transaction
+  that subtracts the wallet credit (which may make a spent recharge balance
+  negative), reverses the proportional earned points and revokes a full article or
+  VIP purchase benefit.
+- `payment_disputes` — provider chargebacks and manually recorded disputes. The
+  first dispute row reverses the order benefit immediately; resolving it only
+  records the outcome (a “won” outcome does not silently restore entitlements).
+- `payment_identities` — per-site payer identities, currently the WeChat OpenID
+  collected by the JSAPI OAuth flow.
+- `payment_orders.refunded_minor` — cumulative amount already refunded, so a
+  recharge can be partially refunded without losing track of the remaining amount.
+
+The wallet balance validators are relaxed in the Ent schema (not a SQL constraint
+change) so a refund of a top-up the member already spent can be represented as an
+honest negative balance. All new columns have defaults. Apply the script for the
+deployment dialect before running the binary that uses these tables.
+
 ## Rollback
 
 Every migration must be paired with a reviewed rollback statement in the same

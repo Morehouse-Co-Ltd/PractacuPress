@@ -67,8 +67,6 @@ var (
 	CurrencyValidator func(string) error
 	// DefaultBalanceMinor holds the default value on creation for the "balance_minor" field.
 	DefaultBalanceMinor int64
-	// BalanceMinorValidator is a validator for the "balance_minor" field. It is called by the builders before save.
-	BalanceMinorValidator func(int64) error
 	// DefaultPoints holds the default value on creation for the "points" field.
 	DefaultPoints int64
 	// PointsValidator is a validator for the "points" field. It is called by the builders before save.

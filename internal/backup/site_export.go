@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -229,6 +230,20 @@ func (s *Service) ExportSite(
 		}
 	}
 
+	// payments.json carries wallets, ledgers, orders, memberships, entitlements
+	// and after-sales rows. Gateway secrets are excluded from the portable
+	// archive; the packager warns the operator to re-enter them on the target.
+	paymentsIncluded := s.paymentData != nil
+	if paymentsIncluded {
+		paymentDocument, payErr := s.paymentData.ExportSitePayments(ctx, siteID)
+		if payErr != nil {
+			return ExportResult{}, fmt.Errorf("backup: export payments: %w", payErr)
+		}
+		if _, err := builder.addBytes("payments.json", createdAt, paymentDocument); err != nil {
+			return ExportResult{}, err
+		}
+	}
+
 	// Collect every referenced asset before writing content, so the relative
 	// rewrite and the media files agree even when several articles share one image.
 	var texts []string
@@ -239,10 +254,26 @@ func (s *Service) ExportSite(
 		texts = append(texts, string(designDocument))
 	}
 	assetIDs := collectMediaIDs(texts...)
+	seenAssets := make(map[string]struct{}, len(assetIDs))
+	for _, id := range assetIDs {
+		seenAssets[id] = struct{}{}
+	}
+	for _, item := range exported {
+		for _, id := range item.AttachmentIDs {
+			if _, seen := seenAssets[id]; seen {
+				continue
+			}
+			seenAssets[id] = struct{}{}
+			assetIDs = append(assetIDs, id)
+		}
+	}
 
 	replacements := make(map[string]string, len(assetIDs))
 	mediaRows := make([]ExportMedia, 0, len(assetIDs))
 	warnings := make([]string, 0)
+	if paymentsIncluded {
+		warnings = append(warnings, "支付网关密钥未写入导出包，导入后请在站点设置中重新填写")
+	}
 	for _, assetID := range assetIDs {
 		asset, reader, openErr := s.media.OpenAsset(ctx, mediaActor(actor), assetID)
 		if openErr != nil {
@@ -261,6 +292,7 @@ func (s *Service) ExportSite(
 			AssetID: assetID,
 			File:    archivePath,
 			MIME:    asset.MIME,
+			Purpose: string(asset.Purpose),
 			Size:    entry.Size,
 			SHA256:  entry.SHA256,
 		})
@@ -326,13 +358,14 @@ func (s *Service) ExportSite(
 			ID: targetSite.ID, Name: targetSite.Name, Slug: targetSite.Slug,
 			Domain: targetSite.Domain,
 		},
-		PublishedOnly:   publishedOnly,
-		ContentCount:    len(itemRows),
-		Items:           itemRows,
-		Media:           mediaRows,
-		Entries:         entries,
-		ContentChecksum: entryChecksum(entries),
-		Warnings:        warnings,
+		PublishedOnly:    publishedOnly,
+		ContentCount:     len(itemRows),
+		Items:            itemRows,
+		Media:            mediaRows,
+		PaymentsIncluded: paymentsIncluded,
+		Entries:          entries,
+		ContentChecksum:  entryChecksum(entries),
+		Warnings:         warnings,
 	}
 	if err := builder.addManifest(manifest); err != nil {
 		return ExportResult{}, err
@@ -426,6 +459,18 @@ func frontMatter(item content.Content, categoryName, categorySlug string) string
 	writeFrontMatterString(&builder, "source_format", string(item.SourceFormat))
 	writeFrontMatterString(&builder, "access_mode", string(item.AccessMode))
 	writeFrontMatterString(&builder, "comment_policy", string(item.CommentPolicy))
+	writeFrontMatterString(&builder, "paywall_enabled", strconv.FormatBool(item.PaywallEnabled))
+	writeFrontMatterString(&builder, "price_minor", strconv.FormatInt(item.PriceMinor, 10))
+	writeFrontMatterString(&builder, "preview_percent", strconv.Itoa(item.PreviewPercent))
+	writeFrontMatterString(&builder, "lock_attachments", strconv.FormatBool(item.LockAttachments))
+	attachments := item.AttachmentIDs
+	if attachments == nil {
+		attachments = []string{}
+	}
+	rawAttachments, _ := json.Marshal(attachments)
+	builder.WriteString("attachment_ids: ")
+	builder.Write(rawAttachments)
+	builder.WriteString("\n")
 	writeFrontMatterString(&builder, "author_id", item.AuthorID)
 	writeFrontMatterString(&builder, "source_id", item.ID)
 	if categoryName != "" || categorySlug != "" {

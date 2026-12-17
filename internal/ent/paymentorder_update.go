@@ -219,6 +219,27 @@ func (_u *PaymentOrderUpdate) SetNillableNote(v *string) *PaymentOrderUpdate {
 	return _u
 }
 
+// SetRefundedMinor sets the "refunded_minor" field.
+func (_u *PaymentOrderUpdate) SetRefundedMinor(v int64) *PaymentOrderUpdate {
+	_u.mutation.ResetRefundedMinor()
+	_u.mutation.SetRefundedMinor(v)
+	return _u
+}
+
+// SetNillableRefundedMinor sets the "refunded_minor" field if the given value is not nil.
+func (_u *PaymentOrderUpdate) SetNillableRefundedMinor(v *int64) *PaymentOrderUpdate {
+	if v != nil {
+		_u.SetRefundedMinor(*v)
+	}
+	return _u
+}
+
+// AddRefundedMinor adds value to the "refunded_minor" field.
+func (_u *PaymentOrderUpdate) AddRefundedMinor(v int64) *PaymentOrderUpdate {
+	_u.mutation.AddRefundedMinor(v)
+	return _u
+}
+
 // SetExpiresAt sets the "expires_at" field.
 func (_u *PaymentOrderUpdate) SetExpiresAt(v time.Time) *PaymentOrderUpdate {
 	_u.mutation.SetExpiresAt(v)
@@ -352,6 +373,11 @@ func (_u *PaymentOrderUpdate) check() error {
 			return &ValidationError{Name: "note", err: fmt.Errorf(`ent: validator failed for field "PaymentOrder.note": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.RefundedMinor(); ok {
+		if err := paymentorder.RefundedMinorValidator(v); err != nil {
+			return &ValidationError{Name: "refunded_minor", err: fmt.Errorf(`ent: validator failed for field "PaymentOrder.refunded_minor": %w`, err)}
+		}
+	}
 	return nil
 }
 
@@ -417,6 +443,12 @@ func (_u *PaymentOrderUpdate) sqlSave(ctx context.Context) (_node int, err error
 	}
 	if value, ok := _u.mutation.Note(); ok {
 		_spec.SetField(paymentorder.FieldNote, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.RefundedMinor(); ok {
+		_spec.SetField(paymentorder.FieldRefundedMinor, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedRefundedMinor(); ok {
+		_spec.AddField(paymentorder.FieldRefundedMinor, field.TypeInt64, value)
 	}
 	if value, ok := _u.mutation.ExpiresAt(); ok {
 		_spec.SetField(paymentorder.FieldExpiresAt, field.TypeTime, value)
@@ -641,6 +673,27 @@ func (_u *PaymentOrderUpdateOne) SetNillableNote(v *string) *PaymentOrderUpdateO
 	return _u
 }
 
+// SetRefundedMinor sets the "refunded_minor" field.
+func (_u *PaymentOrderUpdateOne) SetRefundedMinor(v int64) *PaymentOrderUpdateOne {
+	_u.mutation.ResetRefundedMinor()
+	_u.mutation.SetRefundedMinor(v)
+	return _u
+}
+
+// SetNillableRefundedMinor sets the "refunded_minor" field if the given value is not nil.
+func (_u *PaymentOrderUpdateOne) SetNillableRefundedMinor(v *int64) *PaymentOrderUpdateOne {
+	if v != nil {
+		_u.SetRefundedMinor(*v)
+	}
+	return _u
+}
+
+// AddRefundedMinor adds value to the "refunded_minor" field.
+func (_u *PaymentOrderUpdateOne) AddRefundedMinor(v int64) *PaymentOrderUpdateOne {
+	_u.mutation.AddRefundedMinor(v)
+	return _u
+}
+
 // SetExpiresAt sets the "expires_at" field.
 func (_u *PaymentOrderUpdateOne) SetExpiresAt(v time.Time) *PaymentOrderUpdateOne {
 	_u.mutation.SetExpiresAt(v)
@@ -787,6 +840,11 @@ func (_u *PaymentOrderUpdateOne) check() error {
 			return &ValidationError{Name: "note", err: fmt.Errorf(`ent: validator failed for field "PaymentOrder.note": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.RefundedMinor(); ok {
+		if err := paymentorder.RefundedMinorValidator(v); err != nil {
+			return &ValidationError{Name: "refunded_minor", err: fmt.Errorf(`ent: validator failed for field "PaymentOrder.refunded_minor": %w`, err)}
+		}
+	}
 	return nil
 }
 
@@ -869,6 +927,12 @@ func (_u *PaymentOrderUpdateOne) sqlSave(ctx context.Context) (_node *PaymentOrd
 	}
 	if value, ok := _u.mutation.Note(); ok {
 		_spec.SetField(paymentorder.FieldNote, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.RefundedMinor(); ok {
+		_spec.SetField(paymentorder.FieldRefundedMinor, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedRefundedMinor(); ok {
+		_spec.AddField(paymentorder.FieldRefundedMinor, field.TypeInt64, value)
 	}
 	if value, ok := _u.mutation.ExpiresAt(); ok {
 		_spec.SetField(paymentorder.FieldExpiresAt, field.TypeTime, value)

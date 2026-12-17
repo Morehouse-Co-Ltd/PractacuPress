@@ -28,6 +28,51 @@ export function PaymentCheckout({
   const formRef = useRef<HTMLFormElement | null>(null);
   const payload = order?.payment;
 
+  function invokeWeixin() {
+    if (!order || !payload || payload.kind !== 'wechat_jsapi' || !payload.fields) return;
+    const win = window as unknown as {
+      WeixinJSBridge?: {
+        invoke: (
+          api: string,
+          params: Record<string, string>,
+          callback: (result: { err_msg?: string }) => void,
+        ) => void;
+      };
+    };
+    const run = () => {
+      const bridge = win.WeixinJSBridge;
+      if (!bridge) {
+        setError(t('请在微信中打开本页后再使用微信支付。'));
+        return;
+      }
+      bridge.invoke('getBrandWCPayRequest', payload.fields!, (result) => {
+        if (result.err_msg === 'get_brand_wcpay_request:ok') {
+          setChecking(true);
+          void backend.confirmPayment?.(order.id).then((current) => {
+            if (current?.status === 'paid') onPaid();
+          }).catch(() => undefined).finally(() => setChecking(false));
+        } else if (result.err_msg === 'get_brand_wcpay_request:cancel') {
+          setError(t('已取消支付。'));
+        } else {
+          setError(t('微信支付未完成，请重试。'));
+        }
+      });
+    };
+    if (win.WeixinJSBridge) {
+      run();
+    } else {
+      document.addEventListener('WeixinJSBridgeReady', run, { once: true });
+    }
+  }
+
+  useEffect(() => {
+    if (!order || !payload || payload.kind !== 'wechat_jsapi') return;
+    const timer = window.setTimeout(() => invokeWeixin(), 150);
+    return () => window.clearTimeout(timer);
+    // The payment payload is immutable for one order; rerun only around a new one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [order?.id, payload?.kind]);
+
   const formFields = useMemo(
     () => (payload?.kind === 'form' ? Object.entries(payload.fields ?? {}) : []),
     [payload],
@@ -135,6 +180,12 @@ export function PaymentCheckout({
               ))}
             </form>
             <Button onClick={submitForm}>{t('前往支付')}</Button>
+          </div>
+        ) : null}
+        {payload?.kind === 'wechat_jsapi' ? (
+          <div className="form-stack">
+            <Callout tone="info">{t('在微信内调起支付后请回到本页确认结果。')}</Callout>
+            <Button onClick={invokeWeixin}>{t('重新调起微信支付')}</Button>
           </div>
         ) : null}
         {!payload ? <Callout tone="info">{t('订单已创建，请刷新订单状态或重新发起支付。')}</Callout> : null}

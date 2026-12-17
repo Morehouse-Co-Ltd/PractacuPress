@@ -90,6 +90,11 @@ func (p *stripeProvider) VerifyCallback(_ context.Context, r *http.Request, cfg 
 				AmountTotal       int64  `json:"amount_total"`
 				Currency          string `json:"currency"`
 				ClientReferenceID string `json:"client_reference_id"`
+				PaymentIntent     string `json:"payment_intent"`
+				Charge            string `json:"charge"`
+				Amount            int64  `json:"amount"`
+				Status            string `json:"status"`
+				Reason            string `json:"reason"`
 			} `json:"object"`
 		} `json:"data"`
 	}
@@ -97,12 +102,34 @@ func (p *stripeProvider) VerifyCallback(_ context.Context, r *http.Request, cfg 
 		return CallbackResult{}, err
 	}
 	object := event.Data.Object
+	if strings.HasPrefix(event.Type, "charge.dispute.") {
+		tradeNo := object.PaymentIntent
+		if tradeNo == "" {
+			tradeNo = object.Charge
+		}
+		return CallbackResult{
+			ProviderTradeNo: tradeNo,
+			ProviderEventID: event.ID,
+			AmountMinor:     object.Amount,
+			Currency:        strings.ToUpper(object.Currency),
+			Paid:            false,
+			State:           event.Type,
+			Dispute: &DisputeEvent{
+				ProviderDisputeID: object.ID,
+				Status:            normalizeStripeDisputeStatus(object.Status),
+				Reason:            object.Reason,
+				AmountMinor:       object.Amount,
+				Currency:          strings.ToUpper(object.Currency),
+			},
+		}, nil
+	}
 	if object.ClientReferenceID == "" {
 		return CallbackResult{}, fmt.Errorf("%w: stripe event has no order reference", ErrProvider)
 	}
 	return CallbackResult{
 		OutTradeNo:      object.ClientReferenceID,
 		ProviderOrderID: object.ID,
+		ProviderTradeNo: object.PaymentIntent,
 		ProviderEventID: event.ID,
 		AmountMinor:     object.AmountTotal,
 		Currency:        strings.ToUpper(object.Currency),
@@ -135,6 +162,7 @@ func (p *stripeProvider) Query(ctx context.Context, order Order, cfg ProviderCon
 		AmountTotal       int64  `json:"amount_total"`
 		Currency          string `json:"currency"`
 		ClientReferenceID string `json:"client_reference_id"`
+		PaymentIntent     string `json:"payment_intent"`
 	}
 	if err := decodeJSON(body, &session); err != nil {
 		return QueryResult{}, err
@@ -142,11 +170,78 @@ func (p *stripeProvider) Query(ctx context.Context, order Order, cfg ProviderCon
 	return QueryResult{
 		OutTradeNo:      session.ClientReferenceID,
 		ProviderOrderID: session.ID,
+		ProviderTradeNo: session.PaymentIntent,
 		AmountMinor:     session.AmountTotal,
 		Currency:        strings.ToUpper(session.Currency),
 		Paid:            session.PaymentStatus == "paid",
 		State:           session.Status,
 	}, nil
+}
+
+func normalizeStripeDisputeStatus(status string) string {
+	switch status {
+	case "warning_needs_response":
+		return "needs_response"
+	case "warning_under_review":
+		return "under_review"
+	case "warning_closed":
+		return "closed"
+	default:
+		return status
+	}
+}
+
+func (p *stripeProvider) Refund(ctx context.Context, order Order, cfg ProviderConfig, amountMinor int64, refundID, reason string) (RefundResult, error) {
+	secret := strings.TrimSpace(cfg.Secrets["secret_key"])
+	if secret == "" {
+		return RefundResult{}, ErrNotConfigured
+	}
+	paymentIntent := order.ProviderTradeNo
+	if paymentIntent == "" {
+		if order.ProviderOrderID == "" {
+			return RefundResult{}, fmt.Errorf("%w: stripe session id is missing", ErrProvider)
+		}
+		body, status, err := getJSON(ctx, p.client, p.base+"/v1/checkout/sessions/"+url.PathEscape(order.ProviderOrderID), map[string]string{
+			"Authorization": "Bearer " + secret,
+		})
+		if err != nil {
+			return RefundResult{}, err
+		}
+		if status < 200 || status >= 300 {
+			return RefundResult{}, fmt.Errorf("%w: stripe status %d", ErrProvider, status)
+		}
+		var session struct {
+			PaymentIntent string `json:"payment_intent"`
+		}
+		if err := decodeJSON(body, &session); err != nil {
+			return RefundResult{}, err
+		}
+		paymentIntent = session.PaymentIntent
+	}
+	if paymentIntent == "" {
+		return RefundResult{}, fmt.Errorf("%w: stripe payment intent is missing", ErrProvider)
+	}
+	form := url.Values{}
+	form.Set("payment_intent", paymentIntent)
+	form.Set("amount", strconv.FormatInt(amountMinor, 10))
+	form.Set("metadata[reason]", reason)
+	body, status, err := postForm(ctx, p.client, p.base+"/v1/refunds", form, map[string]string{
+		"Authorization":   "Bearer " + secret,
+		"Idempotency-Key": refundID,
+	})
+	if err != nil {
+		return RefundResult{}, err
+	}
+	if status < 200 || status >= 300 {
+		return RefundResult{}, fmt.Errorf("%w: stripe refund status %d", ErrProvider, status)
+	}
+	var response struct {
+		ID string `json:"id"`
+	}
+	if err := decodeJSON(body, &response); err != nil {
+		return RefundResult{}, err
+	}
+	return RefundResult{ProviderRefundID: response.ID}, nil
 }
 
 func withQuery(raw, key, value string) string {

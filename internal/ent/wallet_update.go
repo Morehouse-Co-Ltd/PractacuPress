@@ -159,11 +159,6 @@ func (_u *WalletUpdate) check() error {
 			return &ValidationError{Name: "currency", err: fmt.Errorf(`ent: validator failed for field "Wallet.currency": %w`, err)}
 		}
 	}
-	if v, ok := _u.mutation.BalanceMinor(); ok {
-		if err := wallet.BalanceMinorValidator(v); err != nil {
-			return &ValidationError{Name: "balance_minor", err: fmt.Errorf(`ent: validator failed for field "Wallet.balance_minor": %w`, err)}
-		}
-	}
 	if v, ok := _u.mutation.Points(); ok {
 		if err := wallet.PointsValidator(v); err != nil {
 			return &ValidationError{Name: "points", err: fmt.Errorf(`ent: validator failed for field "Wallet.points": %w`, err)}
@@ -375,11 +370,6 @@ func (_u *WalletUpdateOne) check() error {
 	if v, ok := _u.mutation.Currency(); ok {
 		if err := wallet.CurrencyValidator(v); err != nil {
 			return &ValidationError{Name: "currency", err: fmt.Errorf(`ent: validator failed for field "Wallet.currency": %w`, err)}
-		}
-	}
-	if v, ok := _u.mutation.BalanceMinor(); ok {
-		if err := wallet.BalanceMinorValidator(v); err != nil {
-			return &ValidationError{Name: "balance_minor", err: fmt.Errorf(`ent: validator failed for field "Wallet.balance_minor": %w`, err)}
 		}
 	}
 	if v, ok := _u.mutation.Points(); ok {

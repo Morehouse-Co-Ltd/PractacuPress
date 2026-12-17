@@ -749,6 +749,7 @@ func run() error {
 		Content:            contentService,
 		Taxonomy:           taxonomyService,
 		Media:              mediaService,
+		PaymentData:        paymentRepo,
 	})
 	if err != nil {
 		return fmt.Errorf("build backup service: %w", err)

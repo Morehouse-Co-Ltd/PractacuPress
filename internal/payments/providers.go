@@ -19,12 +19,16 @@ type URLs struct {
 // ProviderConfig is the resolved configuration of one gateway call. Secrets are
 // plaintext here and exist only for the duration of the call.
 type ProviderConfig struct {
-	Settings  ProviderSettings
-	Secrets   map[string]string
-	Currency  string
-	NotifyURL string
-	ReturnURL string
-	Client    *http.Client
+	Settings    ProviderSettings
+	Secrets     map[string]string
+	Currency    string
+	NotifyURL   string
+	ReturnURL   string
+	PayerIP     string
+	PayerOpenID string
+	// Scene is "native", "h5" or "jsapi" for WeChat; other providers ignore it.
+	Scene  string
+	Client *http.Client
 }
 
 // Provider is one payment gateway adapter.
@@ -40,6 +44,9 @@ type Provider interface {
 	// Query actively asks the gateway for the order state. It is used by the
 	// return confirmation path and the reconciliation worker.
 	Query(ctx context.Context, order Order, cfg ProviderConfig) (QueryResult, error)
+	// Refund asks the gateway to return amountMinor. refundID is the caller's
+	// idempotency key sent as out_request_no / out_refund_no / Idempotency-Key.
+	Refund(ctx context.Context, order Order, cfg ProviderConfig, amountMinor int64, refundID, reason string) (RefundResult, error)
 }
 
 // NewProviderRegistry builds the shipped adapters. Endpoints are injectable so

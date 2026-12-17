@@ -261,6 +261,70 @@ const fragment: Dictionary = {
   续费会员: 'Renew membership',
   开通会员: 'Get membership',
   登录后开通: 'Sign in to join',
+
+  // 退款、拒付与微信 H5/JSAPI
+  已退款: 'Refunded',
+  部分退款: 'Partially refunded',
+  拒付处理中: 'Disputed',
+  退款: 'Refund',
+  拒付: 'Dispute',
+  退款与拒付: 'Refunds and disputes',
+  无法读取退款与拒付记录: 'Could not load refunds and disputes',
+  请填写退款原因: 'Enter a refund reason',
+  退款金额必须不超过可退余额: 'The refund amount must not exceed the refundable balance',
+  文章和会员订单只能全额退款: 'Article and membership orders can only be refunded in full',
+  退款已完成: 'Refund completed',
+  退款失败: 'Refund failed',
+  请填写拒付原因: 'Enter a dispute reason',
+  '拒付已登记，相关权益已自动回滚': 'Dispute recorded; related benefits were reversed',
+  拒付登记失败: 'Could not record the dispute',
+  拒付状态已更新: 'Dispute status updated',
+  'H5 支付': 'H5 payment',
+  '手机浏览器跳转微信 H5 收银台。': 'Mobile browsers redirect to the WeChat H5 checkout.',
+  '启用 H5 支付': 'Enable H5 payment',
+  '公众号 JSAPI': 'Official account JSAPI',
+  '需公众号 AppSecret、网页授权域名与商户 JSAPI 权限。':
+    'Requires the official account AppSecret, an authorized web domain and merchant JSAPI permission.',
+  '启用 JSAPI 支付': 'Enable JSAPI payment',
+  '已退 {amount}': 'Refunded {amount}',
+  登记拒付: 'Record dispute',
+  退款记录: 'Refund records',
+  '渠道退款成功后会自动回滚余额、积分和对应权益。':
+    'A successful gateway refund reverses balance, points and the corresponding benefits.',
+  退款金额: 'Refund amount',
+  还没有退款记录: 'No refunds yet',
+  '订单退款后会出现在这里。': 'Order refunds appear here.',
+  拒付记录: 'Dispute records',
+  'Stripe / PayPal 拒付通知会自动登记；其他渠道可人工登记。登记时即撤销对应权益。':
+    'Stripe and PayPal dispute notifications are recorded automatically; other providers can be recorded manually. Recording a dispute revokes the corresponding benefits.',
+  更新状态: 'Update status',
+  还没有拒付记录: 'No disputes yet',
+  '渠道拒付通知或人工登记的拒付会出现在这里。':
+    'Provider dispute notifications and manually recorded disputes appear here.',
+  订单退款: 'Refund order',
+  确认退款: 'Confirm refund',
+  '退款会先请求支付渠道，成功后自动扣回充值余额和积分，或撤销文章/会员权益。扣回后余额可能为负数。':
+    'The gateway is asked first; on success the top-up balance and points are reversed, or the article/membership benefit is revoked. The balance may become negative.',
+  '退款金额（留空为全额）': 'Refund amount (blank means the full amount)',
+  退款原因: 'Refund reason',
+  内部备注: 'Internal note',
+  确认登记: 'Record dispute',
+  '登记拒付会立即标记订单为拒付，并回滚该订单的余额、积分与文章/会员权益。请仅在收到银行或渠道拒付通知后操作。':
+    'Recording a dispute immediately marks the order as disputed and reverses its balance, points and article/membership benefits. Only do this after a bank or provider chargeback notice.',
+  拒付原因: 'Dispute reason',
+  更新拒付状态: 'Update dispute status',
+  保存状态: 'Save status',
+  '“胜诉”只更新拒付状态，不会自动恢复权益或余额；如渠道已返还资金，请通过会员资产调整补回。':
+    '"Won" only updates the dispute status; it does not automatically restore benefits or balance. If the provider returned the funds, use the member asset adjustment to credit them.',
+  累计退款: 'Total refunded',
+  处理中拒付: 'Open disputes',
+  微信授权启动失败: 'Could not start WeChat authorization',
+  '请在微信中打开本页后再使用微信支付。': 'Open this page inside WeChat to use WeChat Pay.',
+  '已取消支付。': 'Payment cancelled.',
+  '微信支付未完成，请重试。': 'WeChat Pay did not complete. Please try again.',
+  '在微信内调起支付后请回到本页确认结果。':
+    'Complete the payment in WeChat, then return to this page to confirm the result.',
+  重新调起微信支付: 'Invoke WeChat Pay again',
 };
 
 export default fragment;

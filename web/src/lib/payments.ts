@@ -110,6 +110,9 @@ const STATUS_LABEL: Record<PaymentOrderStatus, string> = {
   expired: '已过期',
   review: '待人工确认',
   cancelled: '已取消',
+  refunded: '已退款',
+  partially_refunded: '部分退款',
+  disputed: '拒付处理中',
 };
 
 export function orderStatusLabel(status: PaymentOrderStatus): string {
@@ -122,6 +125,8 @@ const ENTRY_LABEL: Record<PaymentWalletEntry['kind'], string> = {
   purchase_article: '解锁文章',
   purchase_vip: '购买会员',
   adjustment: '管理员调整',
+  refund: '退款',
+  dispute: '拒付',
 };
 
 export function walletEntryLabel(kind: PaymentWalletEntry['kind']): string {
@@ -155,4 +160,34 @@ export function isFormPayload(payload: {
   fields?: Record<string, string>;
 }): boolean {
   return payload.kind === 'form' && !!payload.action && !!payload.fields;
+}
+
+export type WeChatScene = 'native' | 'h5' | 'jsapi';
+
+/** 根据浏览器环境选择微信支付场景：微信内 JSAPI，手机浏览器 H5，其余扫码。 */
+export function weChatScene(userAgent = typeof navigator === 'undefined' ? '' : navigator.userAgent): WeChatScene {
+  if (/MicroMessenger/i.test(userAgent)) return 'jsapi';
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(userAgent)) return 'h5';
+  return 'native';
+}
+
+/** 检测后端“需要先完成微信网页授权”的错误码。 */
+export function isWeChatOAuthRequired(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error as { code?: string }).code === 'wechat_oauth_required'
+  );
+}
+
+/** 取得微信授权地址并整页跳转；成功启动时返回 true。 */
+export async function startWeChatOAuth(
+  backend: { wechatOAuthStart?: (next: string) => Promise<{ url: string }> },
+  next: string,
+): Promise<boolean> {
+  const result = await backend.wechatOAuthStart?.(next);
+  if (!result?.url) return false;
+  window.location.assign(result.url);
+  return true;
 }

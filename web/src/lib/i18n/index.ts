@@ -131,6 +131,9 @@ const ERROR_MESSAGE_EN: Record<string, string> = {
   payment_signature_invalid: 'The payment notification signature is invalid.',
   invalid_payment_settings: 'The payment settings are invalid.',
   currency_locked: 'The currency cannot change while balances or orders exist.',
+  wechat_oauth_required: 'Authorize with WeChat before paying.',
+  refund_not_allowed: 'This order cannot be refunded or disputed in its current state.',
+  dispute_exists: 'A dispute already exists for this order.',
 };
 
 function codeOf(err: unknown): string | null {

@@ -2494,6 +2494,7 @@ export class HttpBackend {
   async createRecharge(input: {
     amount_minor: number;
     provider: import('../types').PaymentProviderId;
+    scene?: 'native' | 'h5' | 'jsapi';
   }): Promise<import('../types').PaymentOrder> {
     return this.request('/me/recharges', {
       method: 'POST',
@@ -2506,6 +2507,7 @@ export class HttpBackend {
     purpose: 'article' | 'vip';
     target_id?: string;
     provider?: import('../types').PaymentProviderId;
+    scene?: 'native' | 'h5' | 'jsapi';
   }): Promise<import('../types').PaymentPurchaseResult> {
     return this.request('/payments/purchases', {
       method: 'POST',
@@ -2521,6 +2523,13 @@ export class HttpBackend {
   async confirmPayment(orderId: string): Promise<import('../types').PaymentOrder> {
     return this.request(`/payments/orders/${encodeURIComponent(orderId)}/confirm`, {
       method: 'POST',
+    });
+  }
+
+  async wechatOAuthStart(next: string): Promise<{ url: string }> {
+    return this.request('/payments/wechat/oauth/start', {
+      method: 'POST',
+      body: JSON.stringify({ next }),
     });
   }
 
@@ -2602,6 +2611,60 @@ export class HttpBackend {
     return this.request(
       `/sites/${encodeURIComponent(siteId)}/payments/orders/${encodeURIComponent(orderId)}/retry`,
       { method: 'POST' },
+    );
+  }
+
+  async adminRefundPaymentOrder(
+    siteId: string,
+    orderId: string,
+    input: { amount_minor?: number; reason: string; note?: string; idempotency_key?: string },
+  ): Promise<import('../types').PaymentRefundOutcome> {
+    const idempotencyKey = input.idempotency_key || uuid();
+    return this.request(
+      `/sites/${encodeURIComponent(siteId)}/payments/orders/${encodeURIComponent(orderId)}/refund`,
+      {
+        method: 'POST',
+        headers: { 'Idempotency-Key': idempotencyKey },
+        body: JSON.stringify({ ...input, idempotency_key: idempotencyKey }),
+      },
+    );
+  }
+
+  async adminPaymentRefunds(
+    siteId: string,
+    orderId?: string,
+  ): Promise<{ items: import('../types').PaymentRefund[] }> {
+    const suffix = orderId ? `?order_id=${encodeURIComponent(orderId)}` : '';
+    return this.performRequest(`/sites/${encodeURIComponent(siteId)}/payments/refunds${suffix}`);
+  }
+
+  async adminPaymentDisputes(
+    siteId: string,
+    orderId?: string,
+  ): Promise<{ items: import('../types').PaymentDispute[] }> {
+    const suffix = orderId ? `?order_id=${encodeURIComponent(orderId)}` : '';
+    return this.performRequest(`/sites/${encodeURIComponent(siteId)}/payments/disputes${suffix}`);
+  }
+
+  async adminOpenPaymentDispute(
+    siteId: string,
+    orderId: string,
+    input: { amount_minor?: number; reason: string; note?: string; provider_dispute_id?: string },
+  ): Promise<import('../types').PaymentDisputeOutcome> {
+    return this.request(
+      `/sites/${encodeURIComponent(siteId)}/payments/orders/${encodeURIComponent(orderId)}/dispute`,
+      { method: 'POST', body: JSON.stringify(input) },
+    );
+  }
+
+  async adminResolvePaymentDispute(
+    siteId: string,
+    disputeId: string,
+    input: { status: string; note?: string },
+  ): Promise<import('../types').PaymentDispute> {
+    return this.request(
+      `/sites/${encodeURIComponent(siteId)}/payments/disputes/${encodeURIComponent(disputeId)}/resolve`,
+      { method: 'POST', body: JSON.stringify(input) },
     );
   }
 

@@ -794,12 +794,14 @@ export interface Backend {
   createRecharge?(input: {
     amount_minor: number;
     provider: import('../types').PaymentProviderId;
+    scene?: 'native' | 'h5' | 'jsapi';
   }): Promise<import('../types').PaymentOrder>;
   /** 余额购买文章 / VIP；余额关闭时返回待支付订单。 */
   purchasePayment?(input: {
     purpose: 'article' | 'vip';
     target_id?: string;
     provider?: import('../types').PaymentProviderId;
+    scene?: 'native' | 'h5' | 'jsapi';
   }): Promise<import('../types').PaymentPurchaseResult>;
   /** 轮询订单。 */
   paymentOrder?(orderId: string): Promise<import('../types').PaymentOrder>;
@@ -852,6 +854,36 @@ export interface Backend {
   ): Promise<import('../types').PaymentOrder>;
   /** 重新查询渠道。 */
   retryPaymentOrder?(siteId: string, orderId: string): Promise<import('../types').PaymentOrder>;
+  /** 发起退款（先调用渠道，再回滚余额/积分/权益）。 */
+  adminRefundPaymentOrder?(
+    siteId: string,
+    orderId: string,
+    input: { amount_minor?: number; reason: string; note?: string; idempotency_key?: string },
+  ): Promise<import('../types').PaymentRefundOutcome>;
+  /** 退款记录。 */
+  adminPaymentRefunds?(
+    siteId: string,
+    orderId?: string,
+  ): Promise<{ items: import('../types').PaymentRefund[] }>;
+  /** 拒付记录。 */
+  adminPaymentDisputes?(
+    siteId: string,
+    orderId?: string,
+  ): Promise<{ items: import('../types').PaymentDispute[] }>;
+  /** 人工登记拒付并立即回滚权益。 */
+  adminOpenPaymentDispute?(
+    siteId: string,
+    orderId: string,
+    input: { amount_minor?: number; reason: string; note?: string; provider_dispute_id?: string },
+  ): Promise<import('../types').PaymentDisputeOutcome>;
+  /** 记录拒付处理结果。 */
+  adminResolvePaymentDispute?(
+    siteId: string,
+    disputeId: string,
+    input: { status: string; note?: string },
+  ): Promise<import('../types').PaymentDispute>;
+  /** 取得微信 OAuth 授权地址（需要登录）。 */
+  wechatOAuthStart?(next: string): Promise<{ url: string }>;
   /** 批量读取会员资产。 */
   adminMemberWallets?(
     siteId: string,

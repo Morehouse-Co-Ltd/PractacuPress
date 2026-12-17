@@ -1,0 +1,10 @@
+DROP INDEX IF EXISTS paymentidentity_site_id_provider_open_id;
+DROP INDEX IF EXISTS paymentidentity_site_id_user_id_provider;
+DROP TABLE IF EXISTS payment_identities;
+DROP INDEX IF EXISTS paymentdispute_provider_provider_dispute_id;
+DROP INDEX IF EXISTS paymentdispute_site_id_order_id;
+DROP TABLE IF EXISTS payment_disputes;
+DROP INDEX IF EXISTS paymentrefund_site_id_user_id_idempotency_key;
+DROP INDEX IF EXISTS paymentrefund_site_id_order_id;
+DROP TABLE IF EXISTS payment_refunds;
+ALTER TABLE payment_orders DROP COLUMN IF EXISTS refunded_minor;

@@ -6790,6 +6790,215 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
 
+  /payments/wechat/oauth/start:
+    post:
+      tags: [payments]
+      summary: Start WeChat OAuth and return the authorization URL
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                next: { type: string, maxLength: 500 }
+      responses:
+        '200':
+          description: The URL to redirect the browser to
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url]
+                properties:
+                  url: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '503':
+          description: WeChat OAuth is not configured
+
+  /payments/wechat/oauth/callback:
+    get:
+      tags: [payments]
+      summary: WeChat OAuth callback (browser redirect)
+      parameters:
+        - name: code
+          in: query
+          required: true
+          schema: { type: string }
+        - name: state
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '302':
+          description: Redirect back to the local page that started the flow
+
+  /sites/{siteID}/payments/orders/{orderID}/refund:
+    post:
+      tags: [payments]
+      summary: Refund an order through its gateway and reverse benefits
+      parameters:
+        - $ref: '#/components/parameters/SiteID'
+        - name: orderID
+          in: path
+          required: true
+          schema: { type: string, maxLength: 36 }
+        - $ref: '#/components/parameters/StepUpToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                amount_minor: { type: integer, format: int64, minimum: 1 }
+                reason: { type: string, maxLength: 200 }
+                note: { type: string, maxLength: 500 }
+                idempotency_key: { type: string, maxLength: 100 }
+      responses:
+        '200':
+          description: The refund and the reversed order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentRefundOutcome' }
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /sites/{siteID}/payments/orders/{orderID}/dispute:
+    post:
+      tags: [payments]
+      summary: Record a manual chargeback and reverse benefits
+      parameters:
+        - $ref: '#/components/parameters/SiteID'
+        - name: orderID
+          in: path
+          required: true
+          schema: { type: string, maxLength: 36 }
+        - $ref: '#/components/parameters/StepUpToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                amount_minor: { type: integer, format: int64 }
+                reason: { type: string, maxLength: 200 }
+                note: { type: string, maxLength: 500 }
+                provider_dispute_id: { type: string, maxLength: 128 }
+      responses:
+        '200':
+          description: The dispute and the reversed order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentDisputeOutcome' }
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /sites/{siteID}/payments/refunds:
+    get:
+      tags: [payments]
+      summary: List refund records
+      parameters:
+        - $ref: '#/components/parameters/SiteID'
+        - name: order_id
+          in: query
+          schema: { type: string, maxLength: 36 }
+      responses:
+        '200':
+          description: Refund records
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/PaymentRefund' }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+
+  /sites/{siteID}/payments/disputes:
+    get:
+      tags: [payments]
+      summary: List chargeback records
+      parameters:
+        - $ref: '#/components/parameters/SiteID'
+        - name: order_id
+          in: query
+          schema: { type: string, maxLength: 36 }
+      responses:
+        '200':
+          description: Dispute records
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/PaymentDispute' }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+
+  /sites/{siteID}/payments/disputes/{disputeID}/resolve:
+    post:
+      tags: [payments]
+      summary: Record a chargeback outcome
+      parameters:
+        - $ref: '#/components/parameters/SiteID'
+        - name: disputeID
+          in: path
+          required: true
+          schema: { type: string, maxLength: 36 }
+        - $ref: '#/components/parameters/StepUpToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [open, needs_response, under_review, won, lost, closed]
+                note: { type: string, maxLength: 500 }
+      responses:
+        '200':
+          description: The updated dispute
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentDispute' }
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+
 
 components:
   securitySchemes:
@@ -7079,6 +7288,9 @@ components:
             - payment_signature_invalid
             - invalid_payment_settings
             - currency_locked
+            - wechat_oauth_required
+            - refund_not_allowed
+            - dispute_exists
         message: { type: string, description: Localised, may change. Clients branch on `code`. }
         details:
           type: object
@@ -9661,6 +9873,8 @@ components:
         recharge_max_minor: { type: integer, format: int64, minimum: 1 }
         default_preview_percent: { type: integer, minimum: 0, maximum: 95 }
         attachments_locked: { type: boolean }
+        wechat_h5_enabled: { type: boolean }
+        wechat_jsapi_enabled: { type: boolean }
         providers:
           type: array
           items:
@@ -9739,7 +9953,7 @@ components:
       type: object
       required: [kind]
       properties:
-        kind: { type: string, enum: [redirect, qr, form] }
+        kind: { type: string, enum: [redirect, qr, form, wechat_jsapi] }
         url: { type: string }
         value: { type: string }
         action: { type: string }
@@ -9762,11 +9976,64 @@ components:
         currency: { type: string }
         status:
           type: string
-          enum: [pending, paid, failed, expired, review, cancelled]
+          enum: [pending, paid, failed, expired, review, cancelled, refunded, partially_refunded, disputed]
+        refunded_minor: { type: integer, format: int64 }
         expires_at: { type: string, format: date-time }
         paid_at: { type: string, format: date-time }
         created_at: { type: string, format: date-time }
         payment: { $ref: '#/components/schemas/PaymentPayload' }
+
+    PaymentRefund:
+      type: object
+      required: [id, order_id, user_id, provider, amount_minor, currency, status, reason, created_at, updated_at]
+      properties:
+        id: { type: string }
+        site_id: { type: string }
+        order_id: { type: string }
+        user_id: { type: string }
+        provider: { type: string }
+        provider_refund_id: { type: string }
+        amount_minor: { type: integer, format: int64 }
+        currency: { type: string }
+        status: { type: string, enum: [pending, succeeded, failed] }
+        reason: { type: string }
+        note: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    PaymentDispute:
+      type: object
+      required: [id, order_id, user_id, provider, status, reason, amount_minor, currency, created_at]
+      properties:
+        id: { type: string }
+        site_id: { type: string }
+        order_id: { type: string }
+        user_id: { type: string }
+        provider: { type: string }
+        provider_dispute_id: { type: string }
+        status: { type: string, enum: [open, needs_response, under_review, won, lost, closed] }
+        reason: { type: string }
+        amount_minor: { type: integer, format: int64 }
+        currency: { type: string }
+        note: { type: string }
+        resolved_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+
+    PaymentRefundOutcome:
+      type: object
+      required: [refund, order]
+      properties:
+        refund: { $ref: '#/components/schemas/PaymentRefund' }
+        order: { $ref: '#/components/schemas/PaymentOrder' }
+        wallet: { type: object }
+
+    PaymentDisputeOutcome:
+      type: object
+      required: [dispute, order]
+      properties:
+        dispute: { $ref: '#/components/schemas/PaymentDispute' }
+        order: { $ref: '#/components/schemas/PaymentOrder' }
+        wallet: { type: object }
 
     PurchaseResult:
       type: object
@@ -9828,6 +10095,8 @@ components:
         points_outstanding: { type: integer, format: int64 }
         pending_orders: { type: integer }
         review_orders: { type: integer }
+        refunded_minor: { type: integer, format: int64 }
+        open_disputes: { type: integer }
 
     MemberWallet:
       type: object

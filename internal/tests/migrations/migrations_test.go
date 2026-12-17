@@ -69,6 +69,10 @@ var addedColumns = map[string][]string{
 		"paywall_enabled", "price_minor", "preview_percent", "preview_html",
 		"lock_attachments", "attachment_ids",
 	},
+	"payment_orders": {
+		// Refunds write the cumulative refunded amount on the order row.
+		"refunded_minor",
+	},
 	"media_assets": {
 		// Beta 1.2: the display name the uploader declared.
 		"file_name",
@@ -99,6 +103,8 @@ var addedTables = []string{
 	// entitlements.
 	"payment_settings", "wallets", "wallet_entries", "payment_orders",
 	"memberships", "content_entitlements",
+	// Refunds, disputes and provider payer identities.
+	"payment_refunds", "payment_disputes", "payment_identities",
 }
 
 // addedTablesByDialect holds the objects only one engine needs. SQLite keeps the
@@ -151,6 +157,12 @@ var addedIndexes = []string{
 	// The page view source and device breakdowns over one time window.
 	"pageview_site_id_source_created_at",
 	"pageview_site_id_device_created_at",
+	"paymentrefund_site_id_order_id",
+	"paymentrefund_site_id_user_id_idempotency_key",
+	"paymentdispute_site_id_order_id",
+	"paymentdispute_provider_provider_dispute_id",
+	"paymentidentity_site_id_user_id_provider",
+	"paymentidentity_site_id_provider_open_id",
 	// Payments: one row per site, one balance row per member, the ledger order,
 	// order lookup by state, the idempotency key and provider trade number, VIP
 	// expiry lookup and the two entitlement keys.

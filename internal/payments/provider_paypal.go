@@ -165,10 +165,72 @@ func (p *paypalProvider) VerifyCallback(ctx context.Context, r *http.Request, cf
 				Value        string `json:"value"`
 				CurrencyCode string `json:"currency_code"`
 			} `json:"amount"`
+			DisputeID     string `json:"dispute_id"`
+			Reason        string `json:"reason"`
+			DisputeAmount struct {
+				Value        string `json:"value"`
+				CurrencyCode string `json:"currency_code"`
+			} `json:"dispute_amount"`
+			DisputedTransactions []struct {
+				SellerTransactionID string `json:"seller_transaction_id"`
+				Amount              struct {
+					Value        string `json:"value"`
+					CurrencyCode string `json:"currency_code"`
+				} `json:"amount"`
+			} `json:"disputed_transactions"`
+			DisputeOutcome struct {
+				OutcomeCode string `json:"outcome_code"`
+			} `json:"dispute_outcome"`
 		} `json:"resource"`
 	}
 	if err := decodeJSON(body, &event); err != nil {
 		return CallbackResult{}, err
+	}
+	if strings.HasPrefix(event.Type, "CUSTOMER.DISPUTE.") {
+		resource := event.Resource
+		amountValue := resource.DisputeAmount.Value
+		currency := resource.DisputeAmount.CurrencyCode
+		sellerTransaction := ""
+		if len(resource.DisputedTransactions) > 0 {
+			sellerTransaction = resource.DisputedTransactions[0].SellerTransactionID
+			if amountValue == "" {
+				amountValue = resource.DisputedTransactions[0].Amount.Value
+				currency = resource.DisputedTransactions[0].Amount.CurrencyCode
+			}
+		}
+		amount, _ := ParseMajorAmount(firstNonEmpty(currency, "CNY"), amountValue)
+		status := "open"
+		switch strings.ToUpper(resource.Status) {
+		case "OPEN":
+			status = "open"
+		case "WAITING_FOR_BUYER_RESPONSE", "WAITING_FOR_SELLER_RESPONSE":
+			status = "needs_response"
+		case "UNDER_REVIEW":
+			status = "under_review"
+		case "RESOLVED":
+			status = "closed"
+			switch strings.ToUpper(resource.DisputeOutcome.OutcomeCode) {
+			case "SELLER_FAVOR", "SELLER_FAVOR_WITH_REFUND":
+				status = "won"
+			case "BUYER_FAVOR", "BUYER_FAVOR_WITH_REFUND":
+				status = "lost"
+			}
+		}
+		return CallbackResult{
+			ProviderTradeNo: sellerTransaction,
+			ProviderEventID: event.ID,
+			AmountMinor:     amount,
+			Currency:        strings.ToUpper(firstNonEmpty(currency, "CNY")),
+			Paid:            false,
+			State:           event.Type,
+			Dispute: &DisputeEvent{
+				ProviderDisputeID: resource.DisputeID,
+				Status:            status,
+				Reason:            resource.Reason,
+				AmountMinor:       amount,
+				Currency:          strings.ToUpper(firstNonEmpty(currency, "CNY")),
+			},
+		}, nil
 	}
 	customID := event.Resource.CustomID
 	amountValue := event.Resource.Amount.Value
@@ -193,6 +255,7 @@ func (p *paypalProvider) VerifyCallback(ctx context.Context, r *http.Request, cf
 	return CallbackResult{
 		OutTradeNo:      customID,
 		ProviderOrderID: event.Resource.ID,
+		ProviderTradeNo: event.Resource.ID,
 		ProviderEventID: event.ID,
 		AmountMinor:     amount,
 		Currency:        firstNonEmpty(currency, "CNY"),
@@ -267,9 +330,72 @@ func (v paypalOrderView) result(order Order) QueryResult {
 		}
 		if len(unit.Payments.Captures) > 0 && unit.Payments.Captures[0].Status == "COMPLETED" {
 			out.Paid = true
+			out.ProviderTradeNo = unit.Payments.Captures[0].ID
 		}
 	}
 	return out
+}
+
+func (p *paypalProvider) Refund(ctx context.Context, order Order, cfg ProviderConfig, amountMinor int64, refundID, reason string) (RefundResult, error) {
+	token, err := p.accessToken(ctx, cfg)
+	if err != nil {
+		return RefundResult{}, err
+	}
+	headers := map[string]string{"Authorization": "Bearer " + token}
+	captureID := order.ProviderTradeNo
+	if captureID == "" {
+		if order.ProviderOrderID == "" {
+			return RefundResult{}, fmt.Errorf("%w: paypal order id is missing", ErrProvider)
+		}
+		body, status, err := getJSON(ctx, p.client, p.base(cfg)+"/v2/checkout/orders/"+url.PathEscape(order.ProviderOrderID), headers)
+		if err != nil {
+			return RefundResult{}, err
+		}
+		if status < 200 || status >= 300 {
+			return RefundResult{}, fmt.Errorf("%w: paypal status %d", ErrProvider, status)
+		}
+		var view paypalOrderView
+		if err := decodeJSON(body, &view); err != nil {
+			return RefundResult{}, err
+		}
+		if len(view.PurchaseUnits) > 0 {
+			for _, capture := range view.PurchaseUnits[0].Payments.Captures {
+				if capture.Status == "COMPLETED" {
+					captureID = capture.ID
+					break
+				}
+			}
+		}
+	}
+	if captureID == "" {
+		return RefundResult{}, fmt.Errorf("%w: paypal capture id is missing", ErrProvider)
+	}
+	payload, err := json.Marshal(map[string]any{
+		"amount": map[string]string{
+			"value":         FormatMajorAmount(order.Currency, amountMinor),
+			"currency_code": order.Currency,
+		},
+		"note_to_payer": reason,
+	})
+	if err != nil {
+		return RefundResult{}, err
+	}
+	headers["PayPal-Request-Id"] = refundID
+	headers["Content-Type"] = "application/json"
+	body, status, err := postJSON(ctx, p.client, p.base(cfg)+"/v2/payments/captures/"+url.PathEscape(captureID)+"/refund", payload, headers)
+	if err != nil {
+		return RefundResult{}, err
+	}
+	if status < 200 || status >= 300 {
+		return RefundResult{}, fmt.Errorf("%w: paypal refund status %d", ErrProvider, status)
+	}
+	var response struct {
+		ID string `json:"id"`
+	}
+	if err := decodeJSON(body, &response); err != nil {
+		return RefundResult{}, err
+	}
+	return RefundResult{ProviderRefundID: response.ID}, nil
 }
 
 func (p *paypalProvider) accessToken(ctx context.Context, cfg ProviderConfig) (string, error) {

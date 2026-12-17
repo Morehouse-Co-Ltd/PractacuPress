@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -37,7 +38,11 @@ func (p *wechatProvider) Create(ctx context.Context, order Order, cfg ProviderCo
 	if cfg.Settings.AppID == "" || cfg.Settings.MchID == "" || cfg.Settings.SerialNo == "" {
 		return PaymentPayload{}, "", ErrNotConfigured
 	}
-	payload, err := json.Marshal(map[string]any{
+	scene := strings.ToLower(strings.TrimSpace(cfg.Scene))
+	if scene == "" {
+		scene = "native"
+	}
+	request := map[string]any{
 		"appid":        cfg.Settings.AppID,
 		"mchid":        cfg.Settings.MchID,
 		"description":  "Practacu Press " + order.Purpose,
@@ -47,11 +52,32 @@ func (p *wechatProvider) Create(ctx context.Context, order Order, cfg ProviderCo
 			"total":    order.AmountMinor,
 			"currency": "CNY",
 		},
-	})
+	}
+	path := "/v3/pay/transactions/native"
+	switch scene {
+	case "native":
+	case "h5":
+		if cfg.PayerIP == "" {
+			cfg.PayerIP = "127.0.0.1"
+		}
+		request["scene_info"] = map[string]any{
+			"payer_client_ip": cfg.PayerIP,
+			"h5_info":         map[string]string{"type": "Wap"},
+		}
+		path = "/v3/pay/transactions/h5"
+	case "jsapi":
+		if cfg.PayerOpenID == "" {
+			return PaymentPayload{}, "", ErrOpenIDRequired
+		}
+		request["payer"] = map[string]string{"openid": cfg.PayerOpenID}
+		path = "/v3/pay/transactions/jsapi"
+	default:
+		return PaymentPayload{}, "", fmt.Errorf("%w: unknown WeChat payment scene", ErrInvalidInput)
+	}
+	payload, err := json.Marshal(request)
 	if err != nil {
 		return PaymentPayload{}, "", err
 	}
-	path := "/v3/pay/transactions/native"
 	headers, err := wechatAuthorization(http.MethodPost, path, payload, privateKey, cfg)
 	if err != nil {
 		return PaymentPayload{}, "", err
@@ -64,15 +90,59 @@ func (p *wechatProvider) Create(ctx context.Context, order Order, cfg ProviderCo
 		return PaymentPayload{}, "", fmt.Errorf("%w: wechat status %d", ErrProvider, status)
 	}
 	var response struct {
-		CodeURL string `json:"code_url"`
+		CodeURL  string `json:"code_url"`
+		H5URL    string `json:"h5_url"`
+		PrepayID string `json:"prepay_id"`
 	}
 	if err := decodeJSON(body, &response); err != nil {
 		return PaymentPayload{}, "", err
 	}
-	if response.CodeURL == "" {
-		return PaymentPayload{}, "", fmt.Errorf("%w: wechat returned no code_url", ErrProvider)
+	switch scene {
+	case "native":
+		if response.CodeURL == "" {
+			return PaymentPayload{}, "", fmt.Errorf("%w: wechat returned no code_url", ErrProvider)
+		}
+		return PaymentPayload{Kind: PayloadQR, Value: response.CodeURL}, "", nil
+	case "h5":
+		if response.H5URL == "" {
+			return PaymentPayload{}, "", fmt.Errorf("%w: wechat returned no h5_url", ErrProvider)
+		}
+		h5URL := response.H5URL
+		if cfg.ReturnURL != "" {
+			separator := "?"
+			if strings.Contains(h5URL, "?") {
+				separator = "&"
+			}
+			h5URL += separator + "redirect_url=" + url.QueryEscape(cfg.ReturnURL)
+		}
+		return PaymentPayload{Kind: PayloadRedirect, URL: h5URL}, "", nil
+	case "jsapi":
+		if response.PrepayID == "" {
+			return PaymentPayload{}, "", fmt.Errorf("%w: wechat returned no prepay_id", ErrProvider)
+		}
+		timestamp := strconv.FormatInt(time.Now().Unix(), 10)
+		nonceStr, err := nonce()
+		if err != nil {
+			return PaymentPayload{}, "", err
+		}
+		packageValue := "prepay_id=" + response.PrepayID
+		paySign, err := signRSA2(privateKey, cfg.Settings.AppID+"\n"+timestamp+"\n"+nonceStr+"\n"+packageValue+"\n")
+		if err != nil {
+			return PaymentPayload{}, "", err
+		}
+		return PaymentPayload{
+			Kind: PayloadWeChatJSAPI,
+			Fields: map[string]string{
+				"appId":     cfg.Settings.AppID,
+				"timeStamp": timestamp,
+				"nonceStr":  nonceStr,
+				"package":   packageValue,
+				"signType":  "RSA",
+				"paySign":   paySign,
+			},
+		}, "", nil
 	}
-	return PaymentPayload{Kind: PayloadQR, Value: response.CodeURL}, "", nil
+	return PaymentPayload{}, "", fmt.Errorf("%w: unknown WeChat payment scene", ErrInvalidInput)
 }
 
 func (p *wechatProvider) VerifyCallback(_ context.Context, r *http.Request, cfg ProviderConfig) (CallbackResult, error) {
@@ -189,6 +259,46 @@ func (p *wechatProvider) Query(ctx context.Context, order Order, cfg ProviderCon
 		Paid:            payment.TradeState == "SUCCESS",
 		State:           payment.TradeState,
 	}, nil
+}
+
+func (p *wechatProvider) Refund(ctx context.Context, order Order, cfg ProviderConfig, amountMinor int64, refundID, reason string) (RefundResult, error) {
+	privateKey, err := rsaPrivateKeyFromPEM(ensurePEM(cfg.Secrets["private_key"], "PRIVATE KEY"))
+	if err != nil {
+		return RefundResult{}, err
+	}
+	body, err := json.Marshal(map[string]any{
+		"out_trade_no":  order.OutTradeNo,
+		"out_refund_no": refundID,
+		"reason":        reason,
+		"amount": map[string]any{
+			"refund":   amountMinor,
+			"total":    order.AmountMinor,
+			"currency": "CNY",
+		},
+	})
+	if err != nil {
+		return RefundResult{}, err
+	}
+	path := "/v3/refund/domestic/refunds"
+	headers, err := wechatAuthorization(http.MethodPost, path, body, privateKey, cfg)
+	if err != nil {
+		return RefundResult{}, err
+	}
+	responseBody, status, err := postJSON(ctx, p.client, p.base+path, body, headers)
+	if err != nil {
+		return RefundResult{}, err
+	}
+	if status < 200 || status >= 300 {
+		return RefundResult{}, fmt.Errorf("%w: wechat refund status %d", ErrProvider, status)
+	}
+	var response struct {
+		RefundID string `json:"refund_id"`
+		Status   string `json:"status"`
+	}
+	if err := decodeJSON(responseBody, &response); err != nil {
+		return RefundResult{}, err
+	}
+	return RefundResult{ProviderRefundID: response.RefundID}, nil
 }
 
 func wechatAuthorization(method, pathWithQuery string, body []byte, key *rsa.PrivateKey, cfg ProviderConfig) (map[string]string, error) {

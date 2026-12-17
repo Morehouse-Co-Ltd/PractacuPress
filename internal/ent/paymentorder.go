@@ -49,6 +49,8 @@ type PaymentOrder struct {
 	PayPayload string `json:"pay_payload,omitempty"`
 	// Note holds the value of the "note" field.
 	Note string `json:"note,omitempty"`
+	// RefundedMinor holds the value of the "refunded_minor" field.
+	RefundedMinor int64 `json:"refunded_minor,omitempty"`
 	// ExpiresAt holds the value of the "expires_at" field.
 	ExpiresAt time.Time `json:"expires_at,omitempty"`
 	// PaidAt holds the value of the "paid_at" field.
@@ -65,7 +67,7 @@ func (*PaymentOrder) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case paymentorder.FieldAmountMinor:
+		case paymentorder.FieldAmountMinor, paymentorder.FieldRefundedMinor:
 			values[i] = new(sql.NullInt64)
 		case paymentorder.FieldID, paymentorder.FieldSiteID, paymentorder.FieldUserID, paymentorder.FieldOutTradeNo, paymentorder.FieldProvider, paymentorder.FieldPurpose, paymentorder.FieldTargetID, paymentorder.FieldCurrency, paymentorder.FieldStatus, paymentorder.FieldProviderOrderID, paymentorder.FieldProviderTradeNo, paymentorder.FieldProviderEventID, paymentorder.FieldIdempotencyKey, paymentorder.FieldRequestHash, paymentorder.FieldPayPayload, paymentorder.FieldNote:
 			values[i] = new(sql.NullString)
@@ -193,6 +195,12 @@ func (_m *PaymentOrder) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.Note = value.String
 			}
+		case paymentorder.FieldRefundedMinor:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field refunded_minor", values[i])
+			} else if value.Valid {
+				_m.RefundedMinor = value.Int64
+			}
 		case paymentorder.FieldExpiresAt:
 			if value, ok := values[i].(*sql.NullTime); !ok {
 				return fmt.Errorf("unexpected type %T for field expires_at", values[i])
@@ -311,6 +319,9 @@ func (_m *PaymentOrder) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("note=")
 	builder.WriteString(_m.Note)
+	builder.WriteString(", ")
+	builder.WriteString("refunded_minor=")
+	builder.WriteString(fmt.Sprintf("%v", _m.RefundedMinor))
 	builder.WriteString(", ")
 	builder.WriteString("expires_at=")
 	builder.WriteString(_m.ExpiresAt.Format(time.ANSIC))

@@ -9,6 +9,7 @@ import (
 	entgen "github.com/practacu/practacu-press/internal/ent"
 	"github.com/practacu/practacu-press/internal/ent/contententitlement"
 	"github.com/practacu/practacu-press/internal/ent/membership"
+	"github.com/practacu/practacu-press/internal/ent/paymentdispute"
 	"github.com/practacu/practacu-press/internal/ent/paymentorder"
 	"github.com/practacu/practacu-press/internal/ent/paymentsetting"
 	"github.com/practacu/practacu-press/internal/ent/wallet"
@@ -693,6 +694,26 @@ func (s *Store) Summary(ctx context.Context, siteID string) (payments.Summary, e
 		out.WalletBalanceMinor += row.BalanceMinor
 		out.PointsOutstanding += row.Points
 	}
+	refunds, err := s.client.PaymentOrder.Query().
+		Where(paymentorder.SiteIDEQ(siteID)).
+		Select(paymentorder.FieldRefundedMinor).
+		All(ctx)
+	if err != nil {
+		return out, err
+	}
+	for _, row := range refunds {
+		out.RefundedMinor += row.RefundedMinor
+	}
+	openDisputes, err := s.client.PaymentDispute.Query().
+		Where(
+			paymentdispute.SiteIDEQ(siteID),
+			paymentdispute.StatusIn("open", "needs_response", "under_review"),
+		).
+		Count(ctx)
+	if err != nil {
+		return out, err
+	}
+	out.OpenDisputes = openDisputes
 	return out, nil
 }
 
@@ -822,7 +843,7 @@ func updateWalletBalances(ctx context.Context, client *entgen.Client, current *e
 	for attempt := 0; attempt < 3; attempt++ {
 		nextBalance := current.BalanceMinor + balanceDelta
 		nextPoints := current.Points + pointsDelta
-		if nextBalance < 0 || nextPoints < 0 {
+		if nextPoints < 0 {
 			return nil, payments.ErrInsufficientBalance
 		}
 		changed, err := client.Wallet.Update().
@@ -922,17 +943,16 @@ func ensureEntitlement(ctx context.Context, client *entgen.Client, siteID, userI
 	builder := client.ContentEntitlement.Create().
 		SetSiteID(siteID).
 		SetUserID(userID).
-		SetContentID(contentID).
-		OnConflictColumns(
-			contententitlement.FieldSiteID,
-			contententitlement.FieldUserID,
-			contententitlement.FieldContentID,
-		).
-		Ignore()
+		SetContentID(contentID)
 	if orderID != "" {
 		builder.SetOrderID(orderID)
 	}
-	return builder.Exec(ctx)
+	return builder.OnConflictColumns(
+		contententitlement.FieldSiteID,
+		contententitlement.FieldUserID,
+		contententitlement.FieldContentID,
+	).
+		Ignore().Exec(ctx)
 }
 
 func insertMembership(ctx context.Context, client *entgen.Client, order *entgen.PaymentOrder, in payments.Settlement) error {
@@ -993,6 +1013,12 @@ func insertAudit(ctx context.Context, client *entgen.Client, audit payments.Audi
 	return err
 }
 
+// Audit writes a standalone operator audit row when a service action has no
+// other local mutation to share its transaction with.
+func (s *Store) Audit(ctx context.Context, audit payments.Audit) error {
+	return insertAudit(ctx, s.client, audit)
+}
+
 func mapError(err error) error {
 	switch {
 	case err == nil:
@@ -1032,7 +1058,7 @@ func toOrder(row *entgen.PaymentOrder) payments.Order {
 		Status: row.Status, ProviderOrderID: deref(row.ProviderOrderID),
 		ProviderTradeNo: deref(row.ProviderTradeNo), ProviderEventID: deref(row.ProviderEventID),
 		IdempotencyKey: deref(row.IdempotencyKey), RequestHash: row.RequestHash,
-		PayPayload: row.PayPayload, Note: row.Note, ExpiresAt: row.ExpiresAt,
+		PayPayload: row.PayPayload, Note: row.Note, RefundedMinor: row.RefundedMinor, ExpiresAt: row.ExpiresAt,
 		PaidAt: row.PaidAt, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}
 	return out

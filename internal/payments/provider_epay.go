@@ -2,7 +2,10 @@ package payments
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
+	"net/url"
 	"sort"
 	"strings"
 )
@@ -108,6 +111,46 @@ func (p *epayProvider) Query(_ context.Context, order Order, _ ProviderConfig) (
 	// not implemented by every aggregator. Pending Epay orders are reconciled by
 	// the administrator instead.
 	return QueryResult{OutTradeNo: order.OutTradeNo, AmountMinor: order.AmountMinor, Currency: order.Currency}, nil
+}
+
+// Refund uses the common 彩虹易支付 api.php act=refund endpoint. Aggregators
+// differ in whether they expose it at all; when the endpoint answers with a
+// non-success code the operator sees the failed refund and can settle it
+// manually through a wallet adjustment.
+func (p *epayProvider) Refund(ctx context.Context, order Order, cfg ProviderConfig, amountMinor int64, refundID, reason string) (RefundResult, error) {
+	key := strings.TrimSpace(cfg.Secrets["key"])
+	if key == "" {
+		return RefundResult{}, ErrNotConfigured
+	}
+	gateway := strings.TrimRight(strings.TrimSpace(cfg.Settings.GatewayURL), "/")
+	gateway = strings.TrimSuffix(gateway, "/submit.php")
+	if gateway == "" {
+		return RefundResult{}, ErrNotConfigured
+	}
+	form := url.Values{}
+	form.Set("pid", cfg.Settings.PID)
+	form.Set("key", key)
+	form.Set("out_trade_no", order.OutTradeNo)
+	form.Set("trade_no", order.ProviderTradeNo)
+	form.Set("money", FormatMajorAmount(order.Currency, amountMinor))
+	form.Set("refund_no", refundID)
+	form.Set("reason", reason)
+	body, status, err := postForm(ctx, p.client, gateway+"/api.php?act=refund", form, nil)
+	if err != nil {
+		return RefundResult{}, err
+	}
+	if status < 200 || status >= 300 {
+		return RefundResult{}, fmt.Errorf("%w: epay refund status %d", ErrProvider, status)
+	}
+	var response struct {
+		Code     int    `json:"code"`
+		Msg      string `json:"msg"`
+		RefundNo string `json:"refund_no"`
+	}
+	if err := json.Unmarshal(body, &response); err != nil || response.Code != 1 {
+		return RefundResult{}, fmt.Errorf("%w: epay refund was rejected", ErrProvider)
+	}
+	return RefundResult{ProviderRefundID: firstNonEmpty(response.RefundNo, refundID)}, nil
 }
 
 // epaySignature is md5(sorted non-empty k=v pairs + key), without URL encoding.

@@ -64,6 +64,7 @@ func (h *Handler) Routes(r gin.IRouter, requireAuth, optionalAuth gin.HandlerFun
 	// from the order until the body is decrypted.
 	r.GET("/payments/callbacks/:provider/:siteID", h.Callback)
 	r.POST("/payments/callbacks/:provider/:siteID", h.Callback)
+	r.GET("/payments/wechat/oauth/callback", h.WeChatOAuthCallback)
 	r.GET("/articles/:contentID/attachments", optionalAuth, h.ArticleAttachments)
 	r.GET("/articles/:contentID/attachments/:assetID", optionalAuth, h.DownloadAttachment)
 	r.GET("/posts/:contentID/attachments", optionalAuth, h.ArticleAttachments)
@@ -76,6 +77,7 @@ func (h *Handler) Routes(r gin.IRouter, requireAuth, optionalAuth gin.HandlerFun
 	member.POST("/payments/purchases", h.Purchase)
 	member.GET("/payments/orders/:orderID", h.Order)
 	member.POST("/payments/orders/:orderID/confirm", h.Confirm)
+	member.POST("/payments/wechat/oauth/start", h.WeChatOAuthStart)
 
 	admin := r.Group("/sites/:siteID/payments", requireAuth)
 	admin.GET("/settings", h.AdminSettings)
@@ -84,6 +86,11 @@ func (h *Handler) Routes(r gin.IRouter, requireAuth, optionalAuth gin.HandlerFun
 	admin.GET("/orders", h.AdminOrders)
 	admin.POST("/orders/:orderID/mark-paid", h.MarkPaid)
 	admin.POST("/orders/:orderID/retry", h.RetryOrder)
+	admin.POST("/orders/:orderID/refund", h.AdminRefund)
+	admin.POST("/orders/:orderID/dispute", h.AdminOpenDispute)
+	admin.GET("/refunds", h.AdminRefunds)
+	admin.GET("/disputes", h.AdminDisputes)
+	admin.POST("/disputes/:disputeID/resolve", h.AdminResolveDispute)
 	admin.POST("/wallets/query", h.AdminWallets)
 	admin.POST("/members/:userID/adjust", h.AdjustWallet)
 }
@@ -167,6 +174,7 @@ func (h *Handler) WalletEntries(c *gin.Context) {
 type rechargeRequest struct {
 	AmountMinor int64  `json:"amount_minor"`
 	Provider    string `json:"provider"`
+	Scene       string `json:"scene"`
 }
 
 // CreateRecharge starts a recharge order.
@@ -184,6 +192,8 @@ func (h *Handler) CreateRecharge(c *gin.Context) {
 	order, payload, err := h.service.CreateRecharge(c.Request.Context(), actor, RechargeInput{
 		AmountMinor:    req.AmountMinor,
 		Provider:       req.Provider,
+		Scene:          req.Scene,
+		PayerIP:        c.ClientIP(),
 		IdempotencyKey: c.GetHeader("Idempotency-Key"),
 		RequestHash:    requestHash(c, req),
 		BaseURL:        requestBaseURL(c),
@@ -199,6 +209,7 @@ type purchaseRequest struct {
 	Purpose  string `json:"purpose"`
 	TargetID string `json:"target_id"`
 	Provider string `json:"provider"`
+	Scene    string `json:"scene"`
 }
 
 // Purchase buys an article or VIP.
@@ -217,6 +228,8 @@ func (h *Handler) Purchase(c *gin.Context) {
 		Purpose:        req.Purpose,
 		TargetID:       req.TargetID,
 		Provider:       req.Provider,
+		Scene:          req.Scene,
+		PayerIP:        c.ClientIP(),
 		IdempotencyKey: c.GetHeader("Idempotency-Key"),
 		RequestHash:    requestHash(c, req),
 		BaseURL:        requestBaseURL(c),
@@ -659,18 +672,19 @@ type entryResponse struct {
 }
 
 type orderResponse struct {
-	ID          string          `json:"id"`
-	OutTradeNo  string          `json:"out_trade_no"`
-	Provider    string          `json:"provider"`
-	Purpose     string          `json:"purpose"`
-	TargetID    string          `json:"target_id,omitempty"`
-	AmountMinor int64           `json:"amount_minor"`
-	Currency    string          `json:"currency"`
-	Status      string          `json:"status"`
-	ExpiresAt   time.Time       `json:"expires_at"`
-	PaidAt      *time.Time      `json:"paid_at,omitempty"`
-	CreatedAt   time.Time       `json:"created_at"`
-	Payment     *PaymentPayload `json:"payment,omitempty"`
+	ID            string          `json:"id"`
+	OutTradeNo    string          `json:"out_trade_no"`
+	Provider      string          `json:"provider"`
+	Purpose       string          `json:"purpose"`
+	TargetID      string          `json:"target_id,omitempty"`
+	AmountMinor   int64           `json:"amount_minor"`
+	Currency      string          `json:"currency"`
+	Status        string          `json:"status"`
+	RefundedMinor int64           `json:"refunded_minor"`
+	ExpiresAt     time.Time       `json:"expires_at"`
+	PaidAt        *time.Time      `json:"paid_at,omitempty"`
+	CreatedAt     time.Time       `json:"created_at"`
+	Payment       *PaymentPayload `json:"payment,omitempty"`
 }
 
 func orderView(order Order) orderResponse {
@@ -678,7 +692,8 @@ func orderView(order Order) orderResponse {
 		ID: order.ID, OutTradeNo: order.OutTradeNo, Provider: order.Provider,
 		Purpose: order.Purpose, TargetID: order.TargetID, AmountMinor: order.AmountMinor,
 		Currency: order.Currency, Status: order.Status, ExpiresAt: order.ExpiresAt,
-		PaidAt: order.PaidAt, CreatedAt: order.CreatedAt,
+		RefundedMinor: order.RefundedMinor,
+		PaidAt:        order.PaidAt, CreatedAt: order.CreatedAt,
 	}
 	if order.PayPayload != "" {
 		payload := PaymentPayload{}
@@ -733,6 +748,163 @@ func fail(c *gin.Context, err error) {
 		status = apperr.New(apperr.CodePaymentProviderError).WithRequestID(requestID)
 	case errors.Is(err, ErrSignature):
 		status = apperr.New(apperr.CodePaymentSignatureInvalid).WithRequestID(requestID)
+	case errors.Is(err, ErrOpenIDRequired):
+		status = apperr.New(apperr.CodeWeChatOAuthRequired).WithRequestID(requestID)
+	case errors.Is(err, ErrRefundNotAllowed):
+		status = apperr.Conflict(apperr.CodeRefundNotAllowed).WithRequestID(requestID)
+	case errors.Is(err, ErrDisputeExists):
+		status = apperr.Conflict(apperr.CodeDisputeExists).WithRequestID(requestID)
 	}
 	_ = c.Error(status)
+}
+
+type refundRequest struct {
+	AmountMinor    int64  `json:"amount_minor"`
+	Reason         string `json:"reason"`
+	Note           string `json:"note"`
+	IdempotencyKey string `json:"idempotency_key"`
+}
+
+// AdminRefund asks the provider for a refund and reverses the local benefits.
+func (h *Handler) AdminRefund(c *gin.Context) {
+	actor, ok := h.principal(c)
+	if !ok {
+		_ = c.Error(apperr.Unauthenticated())
+		return
+	}
+	var req refundRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		_ = c.Error(apperr.Validation("malformed json body"))
+		return
+	}
+	if strings.TrimSpace(req.IdempotencyKey) == "" {
+		req.IdempotencyKey = c.GetHeader("Idempotency-Key")
+	}
+	result, err := h.service.RefundOrder(c.Request.Context(), actor, c.Param("siteID"), c.Param("orderID"), RefundInput{
+		AmountMinor: req.AmountMinor, Reason: req.Reason, Note: req.Note, IdempotencyKey: req.IdempotencyKey,
+	}, c.GetHeader("X-Request-ID"))
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, result)
+}
+
+// AdminRefunds lists refunds for the site, optionally for one order.
+func (h *Handler) AdminRefunds(c *gin.Context) {
+	actor, ok := h.principal(c)
+	if !ok {
+		_ = c.Error(apperr.Unauthenticated())
+		return
+	}
+	items, err := h.service.ListRefunds(c.Request.Context(), actor, c.Param("siteID"), c.Query("order_id"))
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items})
+}
+
+// AdminDisputes lists chargebacks for the site.
+func (h *Handler) AdminDisputes(c *gin.Context) {
+	actor, ok := h.principal(c)
+	if !ok {
+		_ = c.Error(apperr.Unauthenticated())
+		return
+	}
+	items, err := h.service.ListDisputes(c.Request.Context(), actor, c.Param("siteID"), c.Query("order_id"))
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items})
+}
+
+type disputeRequest struct {
+	AmountMinor       int64  `json:"amount_minor"`
+	Reason            string `json:"reason"`
+	Note              string `json:"note"`
+	ProviderDisputeID string `json:"provider_dispute_id"`
+}
+
+// AdminOpenDispute records a manual chargeback and reverses the order benefit.
+func (h *Handler) AdminOpenDispute(c *gin.Context) {
+	actor, ok := h.principal(c)
+	if !ok {
+		_ = c.Error(apperr.Unauthenticated())
+		return
+	}
+	var req disputeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		_ = c.Error(apperr.Validation("malformed json body"))
+		return
+	}
+	result, err := h.service.OpenDispute(c.Request.Context(), actor, c.Param("siteID"), c.Param("orderID"), DisputeInput{
+		AmountMinor: req.AmountMinor, Reason: req.Reason, Note: req.Note, ProviderDisputeID: req.ProviderDisputeID,
+	}, c.GetHeader("X-Request-ID"))
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, result)
+}
+
+type resolveDisputeRequest struct {
+	Status string `json:"status"`
+	Note   string `json:"note"`
+}
+
+// AdminResolveDispute records the outcome of a chargeback.
+func (h *Handler) AdminResolveDispute(c *gin.Context) {
+	actor, ok := h.principal(c)
+	if !ok {
+		_ = c.Error(apperr.Unauthenticated())
+		return
+	}
+	var req resolveDisputeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		_ = c.Error(apperr.Validation("malformed json body"))
+		return
+	}
+	dispute, err := h.service.ResolveDispute(c.Request.Context(), actor, c.Param("siteID"), c.Param("disputeID"), req.Status, req.Note, c.GetHeader("X-Request-ID"))
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, dispute)
+}
+
+type weChatOAuthStartRequest struct {
+	Next string `json:"next"`
+}
+
+// WeChatOAuthStart returns the WeChat OAuth URL for the current member. The SPA
+// navigates to it after this authenticated JSON call.
+func (h *Handler) WeChatOAuthStart(c *gin.Context) {
+	actor, ok := h.principal(c)
+	if !ok {
+		_ = c.Error(apperr.Unauthenticated())
+		return
+	}
+	var req weChatOAuthStartRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		_ = c.Error(apperr.Validation("malformed json body"))
+		return
+	}
+	url, err := h.service.WeChatOAuthStart(c.Request.Context(), actor, req.Next, requestBaseURL(c))
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"url": url})
+}
+
+// WeChatOAuthCallback receives the browser redirect from open.weixin.qq.com.
+func (h *Handler) WeChatOAuthCallback(c *gin.Context) {
+	destination, err := h.service.WeChatOAuthCallback(c.Request.Context(), c.Query("code"), c.Query("state"), requestBaseURL(c))
+	if err != nil {
+		c.Redirect(http.StatusFound, requestBaseURL(c)+"/me/wallet?wechat_oauth=failed")
+		return
+	}
+	c.Redirect(http.StatusFound, destination)
 }

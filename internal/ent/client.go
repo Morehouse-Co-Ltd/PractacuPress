@@ -36,7 +36,10 @@ import (
 	"github.com/practacu/practacu-press/internal/ent/notificationpreference"
 	"github.com/practacu/practacu-press/internal/ent/outboxevent"
 	"github.com/practacu/practacu-press/internal/ent/pageview"
+	"github.com/practacu/practacu-press/internal/ent/paymentdispute"
+	"github.com/practacu/practacu-press/internal/ent/paymentidentity"
 	"github.com/practacu/practacu-press/internal/ent/paymentorder"
+	"github.com/practacu/practacu-press/internal/ent/paymentrefund"
 	"github.com/practacu/practacu-press/internal/ent/paymentsetting"
 	"github.com/practacu/practacu-press/internal/ent/permissiongroup"
 	"github.com/practacu/practacu-press/internal/ent/phonecode"
@@ -111,8 +114,14 @@ type Client struct {
 	OutboxEvent *OutboxEventClient
 	// PageView is the client for interacting with the PageView builders.
 	PageView *PageViewClient
+	// PaymentDispute is the client for interacting with the PaymentDispute builders.
+	PaymentDispute *PaymentDisputeClient
+	// PaymentIdentity is the client for interacting with the PaymentIdentity builders.
+	PaymentIdentity *PaymentIdentityClient
 	// PaymentOrder is the client for interacting with the PaymentOrder builders.
 	PaymentOrder *PaymentOrderClient
+	// PaymentRefund is the client for interacting with the PaymentRefund builders.
+	PaymentRefund *PaymentRefundClient
 	// PaymentSetting is the client for interacting with the PaymentSetting builders.
 	PaymentSetting *PaymentSettingClient
 	// PermissionGroup is the client for interacting with the PermissionGroup builders.
@@ -192,7 +201,10 @@ func (c *Client) init() {
 	c.NotificationPreference = NewNotificationPreferenceClient(c.config)
 	c.OutboxEvent = NewOutboxEventClient(c.config)
 	c.PageView = NewPageViewClient(c.config)
+	c.PaymentDispute = NewPaymentDisputeClient(c.config)
+	c.PaymentIdentity = NewPaymentIdentityClient(c.config)
 	c.PaymentOrder = NewPaymentOrderClient(c.config)
+	c.PaymentRefund = NewPaymentRefundClient(c.config)
 	c.PaymentSetting = NewPaymentSettingClient(c.config)
 	c.PermissionGroup = NewPermissionGroupClient(c.config)
 	c.PhoneCode = NewPhoneCodeClient(c.config)
@@ -330,7 +342,10 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		NotificationPreference: NewNotificationPreferenceClient(cfg),
 		OutboxEvent:            NewOutboxEventClient(cfg),
 		PageView:               NewPageViewClient(cfg),
+		PaymentDispute:         NewPaymentDisputeClient(cfg),
+		PaymentIdentity:        NewPaymentIdentityClient(cfg),
 		PaymentOrder:           NewPaymentOrderClient(cfg),
+		PaymentRefund:          NewPaymentRefundClient(cfg),
 		PaymentSetting:         NewPaymentSettingClient(cfg),
 		PermissionGroup:        NewPermissionGroupClient(cfg),
 		PhoneCode:              NewPhoneCodeClient(cfg),
@@ -395,7 +410,10 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		NotificationPreference: NewNotificationPreferenceClient(cfg),
 		OutboxEvent:            NewOutboxEventClient(cfg),
 		PageView:               NewPageViewClient(cfg),
+		PaymentDispute:         NewPaymentDisputeClient(cfg),
+		PaymentIdentity:        NewPaymentIdentityClient(cfg),
 		PaymentOrder:           NewPaymentOrderClient(cfg),
+		PaymentRefund:          NewPaymentRefundClient(cfg),
 		PaymentSetting:         NewPaymentSettingClient(cfg),
 		PermissionGroup:        NewPermissionGroupClient(cfg),
 		PhoneCode:              NewPhoneCodeClient(cfg),
@@ -452,9 +470,10 @@ func (c *Client) Use(hooks ...Hook) {
 		c.ContentRevision, c.Conversation, c.ConversationMember, c.EmailLog,
 		c.EmailTemplate, c.Follow, c.IdempotencyKey, c.MediaAsset, c.MediaQuotaGuard,
 		c.MediaUpload, c.Membership, c.Message, c.ModerationReport, c.Notification,
-		c.NotificationPreference, c.OutboxEvent, c.PageView, c.PaymentOrder,
-		c.PaymentSetting, c.PermissionGroup, c.PhoneCode, c.Reaction, c.ReadingHistory,
-		c.RecoveryCode, c.Redirect, c.SensitiveWord, c.Session, c.Site, c.SiteConfig,
+		c.NotificationPreference, c.OutboxEvent, c.PageView, c.PaymentDispute,
+		c.PaymentIdentity, c.PaymentOrder, c.PaymentRefund, c.PaymentSetting,
+		c.PermissionGroup, c.PhoneCode, c.Reaction, c.ReadingHistory, c.RecoveryCode,
+		c.Redirect, c.SensitiveWord, c.Session, c.Site, c.SiteConfig,
 		c.SiteCustomization, c.SiteIPRule, c.SiteMember, c.SiteSafetySetting,
 		c.Subscriber, c.TaxonomyTerm, c.TwoFactor, c.User, c.UserIdentity,
 		c.VerificationToken, c.Wallet, c.WalletEntry,
@@ -471,9 +490,10 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.ContentRevision, c.Conversation, c.ConversationMember, c.EmailLog,
 		c.EmailTemplate, c.Follow, c.IdempotencyKey, c.MediaAsset, c.MediaQuotaGuard,
 		c.MediaUpload, c.Membership, c.Message, c.ModerationReport, c.Notification,
-		c.NotificationPreference, c.OutboxEvent, c.PageView, c.PaymentOrder,
-		c.PaymentSetting, c.PermissionGroup, c.PhoneCode, c.Reaction, c.ReadingHistory,
-		c.RecoveryCode, c.Redirect, c.SensitiveWord, c.Session, c.Site, c.SiteConfig,
+		c.NotificationPreference, c.OutboxEvent, c.PageView, c.PaymentDispute,
+		c.PaymentIdentity, c.PaymentOrder, c.PaymentRefund, c.PaymentSetting,
+		c.PermissionGroup, c.PhoneCode, c.Reaction, c.ReadingHistory, c.RecoveryCode,
+		c.Redirect, c.SensitiveWord, c.Session, c.Site, c.SiteConfig,
 		c.SiteCustomization, c.SiteIPRule, c.SiteMember, c.SiteSafetySetting,
 		c.Subscriber, c.TaxonomyTerm, c.TwoFactor, c.User, c.UserIdentity,
 		c.VerificationToken, c.Wallet, c.WalletEntry,
@@ -529,8 +549,14 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.OutboxEvent.mutate(ctx, m)
 	case *PageViewMutation:
 		return c.PageView.mutate(ctx, m)
+	case *PaymentDisputeMutation:
+		return c.PaymentDispute.mutate(ctx, m)
+	case *PaymentIdentityMutation:
+		return c.PaymentIdentity.mutate(ctx, m)
 	case *PaymentOrderMutation:
 		return c.PaymentOrder.mutate(ctx, m)
+	case *PaymentRefundMutation:
+		return c.PaymentRefund.mutate(ctx, m)
 	case *PaymentSettingMutation:
 		return c.PaymentSetting.mutate(ctx, m)
 	case *PermissionGroupMutation:
@@ -3508,6 +3534,272 @@ func (c *PageViewClient) mutate(ctx context.Context, m *PageViewMutation) (Value
 	}
 }
 
+// PaymentDisputeClient is a client for the PaymentDispute schema.
+type PaymentDisputeClient struct {
+	config
+}
+
+// NewPaymentDisputeClient returns a client for the PaymentDispute from the given config.
+func NewPaymentDisputeClient(c config) *PaymentDisputeClient {
+	return &PaymentDisputeClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `paymentdispute.Hooks(f(g(h())))`.
+func (c *PaymentDisputeClient) Use(hooks ...Hook) {
+	c.hooks.PaymentDispute = append(c.hooks.PaymentDispute, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `paymentdispute.Intercept(f(g(h())))`.
+func (c *PaymentDisputeClient) Intercept(interceptors ...Interceptor) {
+	c.inters.PaymentDispute = append(c.inters.PaymentDispute, interceptors...)
+}
+
+// Create returns a builder for creating a PaymentDispute entity.
+func (c *PaymentDisputeClient) Create() *PaymentDisputeCreate {
+	mutation := newPaymentDisputeMutation(c.config, OpCreate)
+	return &PaymentDisputeCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of PaymentDispute entities.
+func (c *PaymentDisputeClient) CreateBulk(builders ...*PaymentDisputeCreate) *PaymentDisputeCreateBulk {
+	return &PaymentDisputeCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *PaymentDisputeClient) MapCreateBulk(slice any, setFunc func(*PaymentDisputeCreate, int)) *PaymentDisputeCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &PaymentDisputeCreateBulk{err: fmt.Errorf("calling to PaymentDisputeClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*PaymentDisputeCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &PaymentDisputeCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for PaymentDispute.
+func (c *PaymentDisputeClient) Update() *PaymentDisputeUpdate {
+	mutation := newPaymentDisputeMutation(c.config, OpUpdate)
+	return &PaymentDisputeUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *PaymentDisputeClient) UpdateOne(_m *PaymentDispute) *PaymentDisputeUpdateOne {
+	mutation := newPaymentDisputeMutation(c.config, OpUpdateOne, withPaymentDispute(_m))
+	return &PaymentDisputeUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *PaymentDisputeClient) UpdateOneID(id string) *PaymentDisputeUpdateOne {
+	mutation := newPaymentDisputeMutation(c.config, OpUpdateOne, withPaymentDisputeID(id))
+	return &PaymentDisputeUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for PaymentDispute.
+func (c *PaymentDisputeClient) Delete() *PaymentDisputeDelete {
+	mutation := newPaymentDisputeMutation(c.config, OpDelete)
+	return &PaymentDisputeDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *PaymentDisputeClient) DeleteOne(_m *PaymentDispute) *PaymentDisputeDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *PaymentDisputeClient) DeleteOneID(id string) *PaymentDisputeDeleteOne {
+	builder := c.Delete().Where(paymentdispute.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &PaymentDisputeDeleteOne{builder}
+}
+
+// Query returns a query builder for PaymentDispute.
+func (c *PaymentDisputeClient) Query() *PaymentDisputeQuery {
+	return &PaymentDisputeQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypePaymentDispute},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a PaymentDispute entity by its id.
+func (c *PaymentDisputeClient) Get(ctx context.Context, id string) (*PaymentDispute, error) {
+	return c.Query().Where(paymentdispute.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *PaymentDisputeClient) GetX(ctx context.Context, id string) *PaymentDispute {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *PaymentDisputeClient) Hooks() []Hook {
+	return c.hooks.PaymentDispute
+}
+
+// Interceptors returns the client interceptors.
+func (c *PaymentDisputeClient) Interceptors() []Interceptor {
+	return c.inters.PaymentDispute
+}
+
+func (c *PaymentDisputeClient) mutate(ctx context.Context, m *PaymentDisputeMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&PaymentDisputeCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&PaymentDisputeUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&PaymentDisputeUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&PaymentDisputeDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown PaymentDispute mutation op: %q", m.Op())
+	}
+}
+
+// PaymentIdentityClient is a client for the PaymentIdentity schema.
+type PaymentIdentityClient struct {
+	config
+}
+
+// NewPaymentIdentityClient returns a client for the PaymentIdentity from the given config.
+func NewPaymentIdentityClient(c config) *PaymentIdentityClient {
+	return &PaymentIdentityClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `paymentidentity.Hooks(f(g(h())))`.
+func (c *PaymentIdentityClient) Use(hooks ...Hook) {
+	c.hooks.PaymentIdentity = append(c.hooks.PaymentIdentity, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `paymentidentity.Intercept(f(g(h())))`.
+func (c *PaymentIdentityClient) Intercept(interceptors ...Interceptor) {
+	c.inters.PaymentIdentity = append(c.inters.PaymentIdentity, interceptors...)
+}
+
+// Create returns a builder for creating a PaymentIdentity entity.
+func (c *PaymentIdentityClient) Create() *PaymentIdentityCreate {
+	mutation := newPaymentIdentityMutation(c.config, OpCreate)
+	return &PaymentIdentityCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of PaymentIdentity entities.
+func (c *PaymentIdentityClient) CreateBulk(builders ...*PaymentIdentityCreate) *PaymentIdentityCreateBulk {
+	return &PaymentIdentityCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *PaymentIdentityClient) MapCreateBulk(slice any, setFunc func(*PaymentIdentityCreate, int)) *PaymentIdentityCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &PaymentIdentityCreateBulk{err: fmt.Errorf("calling to PaymentIdentityClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*PaymentIdentityCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &PaymentIdentityCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for PaymentIdentity.
+func (c *PaymentIdentityClient) Update() *PaymentIdentityUpdate {
+	mutation := newPaymentIdentityMutation(c.config, OpUpdate)
+	return &PaymentIdentityUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *PaymentIdentityClient) UpdateOne(_m *PaymentIdentity) *PaymentIdentityUpdateOne {
+	mutation := newPaymentIdentityMutation(c.config, OpUpdateOne, withPaymentIdentity(_m))
+	return &PaymentIdentityUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *PaymentIdentityClient) UpdateOneID(id string) *PaymentIdentityUpdateOne {
+	mutation := newPaymentIdentityMutation(c.config, OpUpdateOne, withPaymentIdentityID(id))
+	return &PaymentIdentityUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for PaymentIdentity.
+func (c *PaymentIdentityClient) Delete() *PaymentIdentityDelete {
+	mutation := newPaymentIdentityMutation(c.config, OpDelete)
+	return &PaymentIdentityDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *PaymentIdentityClient) DeleteOne(_m *PaymentIdentity) *PaymentIdentityDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *PaymentIdentityClient) DeleteOneID(id string) *PaymentIdentityDeleteOne {
+	builder := c.Delete().Where(paymentidentity.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &PaymentIdentityDeleteOne{builder}
+}
+
+// Query returns a query builder for PaymentIdentity.
+func (c *PaymentIdentityClient) Query() *PaymentIdentityQuery {
+	return &PaymentIdentityQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypePaymentIdentity},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a PaymentIdentity entity by its id.
+func (c *PaymentIdentityClient) Get(ctx context.Context, id string) (*PaymentIdentity, error) {
+	return c.Query().Where(paymentidentity.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *PaymentIdentityClient) GetX(ctx context.Context, id string) *PaymentIdentity {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *PaymentIdentityClient) Hooks() []Hook {
+	return c.hooks.PaymentIdentity
+}
+
+// Interceptors returns the client interceptors.
+func (c *PaymentIdentityClient) Interceptors() []Interceptor {
+	return c.inters.PaymentIdentity
+}
+
+func (c *PaymentIdentityClient) mutate(ctx context.Context, m *PaymentIdentityMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&PaymentIdentityCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&PaymentIdentityUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&PaymentIdentityUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&PaymentIdentityDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown PaymentIdentity mutation op: %q", m.Op())
+	}
+}
+
 // PaymentOrderClient is a client for the PaymentOrder schema.
 type PaymentOrderClient struct {
 	config
@@ -3638,6 +3930,139 @@ func (c *PaymentOrderClient) mutate(ctx context.Context, m *PaymentOrderMutation
 		return (&PaymentOrderDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown PaymentOrder mutation op: %q", m.Op())
+	}
+}
+
+// PaymentRefundClient is a client for the PaymentRefund schema.
+type PaymentRefundClient struct {
+	config
+}
+
+// NewPaymentRefundClient returns a client for the PaymentRefund from the given config.
+func NewPaymentRefundClient(c config) *PaymentRefundClient {
+	return &PaymentRefundClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `paymentrefund.Hooks(f(g(h())))`.
+func (c *PaymentRefundClient) Use(hooks ...Hook) {
+	c.hooks.PaymentRefund = append(c.hooks.PaymentRefund, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `paymentrefund.Intercept(f(g(h())))`.
+func (c *PaymentRefundClient) Intercept(interceptors ...Interceptor) {
+	c.inters.PaymentRefund = append(c.inters.PaymentRefund, interceptors...)
+}
+
+// Create returns a builder for creating a PaymentRefund entity.
+func (c *PaymentRefundClient) Create() *PaymentRefundCreate {
+	mutation := newPaymentRefundMutation(c.config, OpCreate)
+	return &PaymentRefundCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of PaymentRefund entities.
+func (c *PaymentRefundClient) CreateBulk(builders ...*PaymentRefundCreate) *PaymentRefundCreateBulk {
+	return &PaymentRefundCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *PaymentRefundClient) MapCreateBulk(slice any, setFunc func(*PaymentRefundCreate, int)) *PaymentRefundCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &PaymentRefundCreateBulk{err: fmt.Errorf("calling to PaymentRefundClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*PaymentRefundCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &PaymentRefundCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for PaymentRefund.
+func (c *PaymentRefundClient) Update() *PaymentRefundUpdate {
+	mutation := newPaymentRefundMutation(c.config, OpUpdate)
+	return &PaymentRefundUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *PaymentRefundClient) UpdateOne(_m *PaymentRefund) *PaymentRefundUpdateOne {
+	mutation := newPaymentRefundMutation(c.config, OpUpdateOne, withPaymentRefund(_m))
+	return &PaymentRefundUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *PaymentRefundClient) UpdateOneID(id string) *PaymentRefundUpdateOne {
+	mutation := newPaymentRefundMutation(c.config, OpUpdateOne, withPaymentRefundID(id))
+	return &PaymentRefundUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for PaymentRefund.
+func (c *PaymentRefundClient) Delete() *PaymentRefundDelete {
+	mutation := newPaymentRefundMutation(c.config, OpDelete)
+	return &PaymentRefundDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *PaymentRefundClient) DeleteOne(_m *PaymentRefund) *PaymentRefundDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *PaymentRefundClient) DeleteOneID(id string) *PaymentRefundDeleteOne {
+	builder := c.Delete().Where(paymentrefund.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &PaymentRefundDeleteOne{builder}
+}
+
+// Query returns a query builder for PaymentRefund.
+func (c *PaymentRefundClient) Query() *PaymentRefundQuery {
+	return &PaymentRefundQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypePaymentRefund},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a PaymentRefund entity by its id.
+func (c *PaymentRefundClient) Get(ctx context.Context, id string) (*PaymentRefund, error) {
+	return c.Query().Where(paymentrefund.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *PaymentRefundClient) GetX(ctx context.Context, id string) *PaymentRefund {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *PaymentRefundClient) Hooks() []Hook {
+	return c.hooks.PaymentRefund
+}
+
+// Interceptors returns the client interceptors.
+func (c *PaymentRefundClient) Interceptors() []Interceptor {
+	return c.inters.PaymentRefund
+}
+
+func (c *PaymentRefundClient) mutate(ctx context.Context, m *PaymentRefundMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&PaymentRefundCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&PaymentRefundUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&PaymentRefundUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&PaymentRefundDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown PaymentRefund mutation op: %q", m.Op())
 	}
 }
 
@@ -6707,21 +7132,21 @@ type (
 		Conversation, ConversationMember, EmailLog, EmailTemplate, Follow,
 		IdempotencyKey, MediaAsset, MediaQuotaGuard, MediaUpload, Membership, Message,
 		ModerationReport, Notification, NotificationPreference, OutboxEvent, PageView,
-		PaymentOrder, PaymentSetting, PermissionGroup, PhoneCode, Reaction,
-		ReadingHistory, RecoveryCode, Redirect, SensitiveWord, Session, Site,
-		SiteConfig, SiteCustomization, SiteIPRule, SiteMember, SiteSafetySetting,
-		Subscriber, TaxonomyTerm, TwoFactor, User, UserIdentity, VerificationToken,
-		Wallet, WalletEntry []ent.Hook
+		PaymentDispute, PaymentIdentity, PaymentOrder, PaymentRefund, PaymentSetting,
+		PermissionGroup, PhoneCode, Reaction, ReadingHistory, RecoveryCode, Redirect,
+		SensitiveWord, Session, Site, SiteConfig, SiteCustomization, SiteIPRule,
+		SiteMember, SiteSafetySetting, Subscriber, TaxonomyTerm, TwoFactor, User,
+		UserIdentity, VerificationToken, Wallet, WalletEntry []ent.Hook
 	}
 	inters struct {
 		AuditLog, Bookmark, Comment, ContentEntitlement, ContentItem, ContentRevision,
 		Conversation, ConversationMember, EmailLog, EmailTemplate, Follow,
 		IdempotencyKey, MediaAsset, MediaQuotaGuard, MediaUpload, Membership, Message,
 		ModerationReport, Notification, NotificationPreference, OutboxEvent, PageView,
-		PaymentOrder, PaymentSetting, PermissionGroup, PhoneCode, Reaction,
-		ReadingHistory, RecoveryCode, Redirect, SensitiveWord, Session, Site,
-		SiteConfig, SiteCustomization, SiteIPRule, SiteMember, SiteSafetySetting,
-		Subscriber, TaxonomyTerm, TwoFactor, User, UserIdentity, VerificationToken,
-		Wallet, WalletEntry []ent.Interceptor
+		PaymentDispute, PaymentIdentity, PaymentOrder, PaymentRefund, PaymentSetting,
+		PermissionGroup, PhoneCode, Reaction, ReadingHistory, RecoveryCode, Redirect,
+		SensitiveWord, Session, Site, SiteConfig, SiteCustomization, SiteIPRule,
+		SiteMember, SiteSafetySetting, Subscriber, TaxonomyTerm, TwoFactor, User,
+		UserIdentity, VerificationToken, Wallet, WalletEntry []ent.Interceptor
 	}
 )

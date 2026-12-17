@@ -43,12 +43,15 @@ const (
 
 // Order statuses.
 const (
-	StatusPending   = "pending"
-	StatusPaid      = "paid"
-	StatusFailed    = "failed"
-	StatusExpired   = "expired"
-	StatusReview    = "review"
-	StatusCancelled = "cancelled"
+	StatusPending           = "pending"
+	StatusPaid              = "paid"
+	StatusFailed            = "failed"
+	StatusExpired           = "expired"
+	StatusReview            = "review"
+	StatusCancelled         = "cancelled"
+	StatusRefunded          = "refunded"
+	StatusPartiallyRefunded = "partially_refunded"
+	StatusDisputed          = "disputed"
 )
 
 // Ledger entry kinds.
@@ -58,6 +61,8 @@ const (
 	EntryPurchaseArticle = "purchase_article"
 	EntryPurchaseVIP     = "purchase_vip"
 	EntryAdjustment      = "adjustment"
+	EntryRefund          = "refund"
+	EntryDispute         = "dispute"
 )
 
 // Currency minor unit exponents. The set is deliberately small: a site picks one
@@ -209,6 +214,11 @@ type ProviderSettings struct {
 	MchID      string `json:"mchid,omitempty"`
 	SerialNo   string `json:"serial_no,omitempty"`
 	Sandbox    bool   `json:"sandbox,omitempty"`
+	// WeChat H5 and JSAPI are on by default. The disabled spellings let an
+	// existing stored document (which has neither field) keep working without a
+	// migration that would have to guess at the administrator's intent.
+	WeChatH5Disabled    bool `json:"wechat_h5_disabled,omitempty"`
+	WeChatJSAPIDisabled bool `json:"wechat_jsapi_disabled,omitempty"`
 }
 
 // Settings is the stored non-secret configuration of one site.
@@ -503,6 +513,7 @@ type Order struct {
 	RequestHash     string     `json:"-"`
 	PayPayload      string     `json:"-"`
 	Note            string     `json:"-"`
+	RefundedMinor   int64      `json:"refunded_minor"`
 	ExpiresAt       time.Time  `json:"expires_at"`
 	PaidAt          *time.Time `json:"paid_at,omitempty"`
 	CreatedAt       time.Time  `json:"created_at"`
@@ -535,9 +546,10 @@ type PayloadKind string
 
 // Payment payload kinds.
 const (
-	PayloadRedirect PayloadKind = "redirect"
-	PayloadQR       PayloadKind = "qr"
-	PayloadForm     PayloadKind = "form"
+	PayloadRedirect    PayloadKind = "redirect"
+	PayloadQR          PayloadKind = "qr"
+	PayloadForm        PayloadKind = "form"
+	PayloadWeChatJSAPI PayloadKind = "wechat_jsapi"
 )
 
 // PaymentPayload is safe to hand to the browser: no credential ever appears here.
@@ -561,6 +573,58 @@ type CallbackResult struct {
 	Currency        string
 	Paid            bool
 	State           string
+	// Dispute is set for a chargeback/dispute notification instead of a payment
+	// success. The order is resolved from ProviderTradeNo then.
+	Dispute *DisputeEvent
+}
+
+// DisputeEvent is the provider-side description of one chargeback.
+type DisputeEvent struct {
+	ProviderDisputeID string
+	Status            string
+	Reason            string
+	AmountMinor       int64
+	Currency          string
+}
+
+// RefundResult is the gateway answer to a refund request.
+type RefundResult struct {
+	ProviderRefundID string
+}
+
+// Refund is one refund row shown in the admin after-sales view.
+type Refund struct {
+	ID               string    `json:"id"`
+	SiteID           string    `json:"site_id"`
+	OrderID          string    `json:"order_id"`
+	UserID           string    `json:"user_id"`
+	Provider         string    `json:"provider"`
+	ProviderRefundID string    `json:"provider_refund_id,omitempty"`
+	IdempotencyKey   string    `json:"-"`
+	AmountMinor      int64     `json:"amount_minor"`
+	Currency         string    `json:"currency"`
+	Status           string    `json:"status"`
+	Reason           string    `json:"reason"`
+	Note             string    `json:"note"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
+}
+
+// Dispute is one chargeback row shown in the admin after-sales view.
+type Dispute struct {
+	ID                string     `json:"id"`
+	SiteID            string     `json:"site_id"`
+	OrderID           string     `json:"order_id"`
+	UserID            string     `json:"user_id"`
+	Provider          string     `json:"provider"`
+	ProviderDisputeID string     `json:"provider_dispute_id,omitempty"`
+	Status            string     `json:"status"`
+	Reason            string     `json:"reason"`
+	AmountMinor       int64      `json:"amount_minor"`
+	Currency          string     `json:"currency"`
+	Note              string     `json:"note"`
+	ResolvedAt        *time.Time `json:"resolved_at,omitempty"`
+	CreatedAt         time.Time  `json:"created_at"`
 }
 
 // QueryResult is the same information obtained by an active provider query.
@@ -591,6 +655,9 @@ var (
 	ErrConflict            = errors.New("payments: conflict")
 	ErrProvider            = errors.New("payments: provider request failed")
 	ErrSignature           = errors.New("payments: invalid signature")
+	ErrOpenIDRequired      = errors.New("payments: WeChat OpenID is required")
+	ErrRefundNotAllowed    = errors.New("payments: refund is not allowed")
+	ErrDisputeExists       = errors.New("payments: dispute already exists")
 )
 
 // SortProviderIDs keeps the options payload deterministic.

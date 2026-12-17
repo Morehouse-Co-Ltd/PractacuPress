@@ -25,7 +25,11 @@ func (Wallet) Fields() []ent.Field {
 		// site may not change currency while a non-zero balance exists, so the
 		// two can never disagree about what the stored number means.
 		field.String("currency").MaxLen(3).Default("CNY"),
-		field.Int64("balance_minor").NonNegative().Default(0),
+		// A refund of a recharge that was already spent can leave a negative
+		// balance: the member owes the site, and purchases stay blocked until the
+		// debt is covered. Keeping the signed value is more honest than silently
+		// clamping the refund to zero.
+		field.Int64("balance_minor").Default(0),
 		field.Int64("points").NonNegative().Default(0),
 		field.Int("version").NonNegative().Default(0),
 		createdField(),

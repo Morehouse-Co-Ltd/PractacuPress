@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   AdminMemberWallet,
+  PaymentDispute,
   PaymentOrder,
   PaymentProviderId,
+  PaymentRefund,
   PaymentSettings,
   PaymentSummary,
 } from '../../types';
@@ -37,9 +39,9 @@ import {
 import { Icon } from '../../components/Icon';
 import { RoleGate } from '../../components/Guards';
 
-type Tab = 'overview' | 'settings' | 'orders' | 'members';
+type Tab = 'overview' | 'settings' | 'orders' | 'members' | 'after-sales';
 
-const TABS: Tab[] = ['overview', 'settings', 'orders', 'members'];
+const TABS: Tab[] = ['overview', 'settings', 'orders', 'members', 'after-sales'];
 const PROVIDER_ORDER: PaymentProviderId[] = [
   'stripe',
   'epay_card',
@@ -52,7 +54,7 @@ const PROVIDER_ORDER: PaymentProviderId[] = [
 const SECRET_FIELDS: Partial<Record<PaymentProviderId, string[]>> = {
   stripe: ['secret_key', 'webhook_secret'],
   paypal: ['client_secret', 'webhook_id'],
-  wechat: ['private_key', 'api_v3_key', 'platform_public_key'],
+  wechat: ['private_key', 'api_v3_key', 'platform_public_key', 'app_secret'],
   alipay: ['private_key', 'public_key'],
   epay: ['key'],
   epay_card: ['key'],
@@ -116,6 +118,18 @@ function PaymentsInner() {
   const [adjustBalance, setAdjustBalance] = useState('');
   const [adjustPoints, setAdjustPoints] = useState('');
   const [adjustNote, setAdjustNote] = useState('');
+  const [refunds, setRefunds] = useState<PaymentRefund[]>([]);
+  const [disputes, setDisputes] = useState<PaymentDispute[]>([]);
+  const [refundTarget, setRefundTarget] = useState<PaymentOrder | null>(null);
+  const [refundAmount, setRefundAmount] = useState('');
+  const [refundReason, setRefundReason] = useState('');
+  const [refundNote, setRefundNote] = useState('');
+  const [disputeTarget, setDisputeTarget] = useState<PaymentOrder | null>(null);
+  const [disputeReason, setDisputeReason] = useState('');
+  const [disputeNote, setDisputeNote] = useState('');
+  const [resolveTarget, setResolveTarget] = useState<PaymentDispute | null>(null);
+  const [resolveStatus, setResolveStatus] = useState('under_review');
+  const [resolveNote, setResolveNote] = useState('');
 
   const load = useCallback(async () => {
     if (!siteId || typeof backend.adminPaymentSettings !== 'function') {
@@ -185,6 +199,24 @@ function PaymentsInner() {
   useEffect(() => {
     if (tab === 'members') void loadMembers();
   }, [tab, loadMembers]);
+
+  const loadAfterSales = useCallback(async () => {
+    if (!siteId) return;
+    try {
+      const [refundPage, disputePage] = await Promise.all([
+        backend.adminPaymentRefunds?.(siteId) ?? Promise.resolve({ items: [] }),
+        backend.adminPaymentDisputes?.(siteId) ?? Promise.resolve({ items: [] }),
+      ]);
+      setRefunds(refundPage.items ?? []);
+      setDisputes(disputePage.items ?? []);
+    } catch (err) {
+      toast.push('error', t('无法读取退款与拒付记录'), errorText(err));
+    }
+  }, [backend, siteId, t, toast]);
+
+  useEffect(() => {
+    if (tab === 'after-sales') void loadAfterSales();
+  }, [tab, loadAfterSales]);
 
   const updateSettings = (patch: Partial<PaymentSettings>) => {
     setSettings((current) => ({ ...current, ...patch }));
@@ -304,11 +336,101 @@ function PaymentsInner() {
     }
   };
 
+  const submitRefund = async () => {
+    if (!siteId || !refundTarget || typeof backend.adminRefundPaymentOrder !== 'function') return;
+    if (!refundReason.trim()) {
+      toast.push('error', t('请填写退款原因'));
+      return;
+    }
+    const remaining = refundTarget.amount_minor - (refundTarget.refunded_minor ?? 0);
+    let amount = remaining;
+    if (refundAmount.trim()) {
+      const parsed = parseMoneyInput(refundAmount, refundTarget.currency);
+      if (parsed === null || parsed <= 0 || parsed > remaining) {
+        toast.push('error', t('退款金额必须不超过可退余额'));
+        return;
+      }
+      amount = parsed;
+    }
+    if (refundTarget.purpose !== 'recharge' && amount !== remaining) {
+      toast.push('error', t('文章和会员订单只能全额退款'));
+      return;
+    }
+    setBusy(true);
+    try {
+      await backend.adminRefundPaymentOrder(siteId, refundTarget.id, {
+        amount_minor: amount,
+        reason: refundReason.trim(),
+        note: refundNote.trim(),
+      });
+      toast.push('ok', t('退款已完成'));
+      setRefundTarget(null);
+      setRefundAmount('');
+      setRefundReason('');
+      setRefundNote('');
+      void loadOrders();
+      void loadAfterSales();
+      void load();
+    } catch (err) {
+      toast.push('error', t('退款失败'), errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitDispute = async () => {
+    if (!siteId || !disputeTarget || typeof backend.adminOpenPaymentDispute !== 'function') return;
+    if (!disputeReason.trim()) {
+      toast.push('error', t('请填写拒付原因'));
+      return;
+    }
+    setBusy(true);
+    try {
+      await backend.adminOpenPaymentDispute(siteId, disputeTarget.id, {
+        amount_minor: disputeTarget.amount_minor,
+        reason: disputeReason.trim(),
+        note: disputeNote.trim(),
+      });
+      toast.push('ok', t('拒付已登记，相关权益已自动回滚'));
+      setDisputeTarget(null);
+      setDisputeReason('');
+      setDisputeNote('');
+      void loadOrders();
+      void loadAfterSales();
+      void load();
+    } catch (err) {
+      toast.push('error', t('拒付登记失败'), errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitResolveDispute = async () => {
+    if (!siteId || !resolveTarget || typeof backend.adminResolvePaymentDispute !== 'function') return;
+    setBusy(true);
+    try {
+      await backend.adminResolvePaymentDispute(siteId, resolveTarget.id, {
+        status: resolveStatus,
+        note: resolveNote.trim(),
+      });
+      toast.push('ok', t('拒付状态已更新'));
+      setResolveTarget(null);
+      setResolveNote('');
+      void loadAfterSales();
+      void load();
+    } catch (err) {
+      toast.push('error', t('更新失败'), errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const labels: Record<Tab, string> = {
     overview: t('概览'),
     settings: t('设置'),
     orders: t('订单'),
     members: t('会员资产'),
+    'after-sales': t('退款与拒付'),
   };
 
   const providers = useMemo(
@@ -674,6 +796,20 @@ function PaymentsInner() {
                               onChange={(event) => updateProvider(id, { serial_no: event.target.value })}
                             />
                           </Field>
+                          <Field label={t('H5 支付')} hint={t('手机浏览器跳转微信 H5 收银台。')}>
+                            <Toggle
+                              checked={!provider.wechat_h5_disabled}
+                              onChange={(checked) => updateProvider(id, { wechat_h5_disabled: !checked })}
+                              label={t('启用 H5 支付')}
+                            />
+                          </Field>
+                          <Field label={t('公众号 JSAPI')} hint={t('需公众号 AppSecret、网页授权域名与商户 JSAPI 权限。')}>
+                            <Toggle
+                              checked={!provider.wechat_jsapi_disabled}
+                              onChange={(checked) => updateProvider(id, { wechat_jsapi_disabled: !checked })}
+                              label={t('启用 JSAPI 支付')}
+                            />
+                          </Field>
                         </>
                       ) : null}
                       {(SECRET_FIELDS[id] ?? []).map((field) => {
@@ -755,7 +891,7 @@ function PaymentsInner() {
             <div className="row gap-8 mb-16" style={{ flexWrap: 'wrap' }}>
               <Select value={orderStatus} onChange={(event) => setOrderStatus(event.target.value)}>
                 <option value="">{t('全部状态')}</option>
-                {['pending', 'paid', 'failed', 'expired', 'review', 'cancelled'].map((status) => (
+                {['pending', 'paid', 'partially_refunded', 'refunded', 'disputed', 'failed', 'expired', 'review', 'cancelled'].map((status) => (
                   <option key={status} value={status}>
                     {orderStatusLabel(status as PaymentOrder['status'])}
                   </option>
@@ -785,7 +921,16 @@ function PaymentsInner() {
                         <td className="mono tiny">{order.out_trade_no}</td>
                         <td>{order.purpose}</td>
                         <td>{order.provider === 'balance' ? t('余额') : providerLabel(order.provider as PaymentProviderId)}</td>
-                        <td>{formatMoney(order.amount_minor, order.currency)}</td>
+                        <td>
+                          {formatMoney(order.amount_minor, order.currency)}
+                          {(order.refunded_minor ?? 0) > 0 ? (
+                            <div className="tiny faint">
+                              {t('已退 {amount}', {
+                                amount: formatMoney(order.refunded_minor ?? 0, order.currency),
+                              })}
+                            </div>
+                          ) : null}
+                        </td>
                         <td>
                           <Badge tone={order.status === 'paid' ? 'ok' : order.status === 'review' ? 'warn' : 'neutral'}>
                             {orderStatusLabel(order.status)}
@@ -793,7 +938,7 @@ function PaymentsInner() {
                         </td>
                         <td className="tiny faint">{formatDateTime(order.created_at)}</td>
                         <td>
-                          {order.status !== 'paid' ? (
+                          {order.status === 'pending' || order.status === 'review' || order.status === 'expired' ? (
                             <div className="row gap-8">
                               <Button
                                 variant="quiet"
@@ -808,6 +953,35 @@ function PaymentsInner() {
                               <Button variant="quiet" size="sm" onClick={() => void retryOrder(order)}>
                                 {t('重查')}
                               </Button>
+                            </div>
+                          ) : null}
+                          {order.status === 'paid' || order.status === 'partially_refunded' ? (
+                            <div className="row gap-8">
+                              <Button
+                                variant="quiet"
+                                size="sm"
+                                onClick={() => {
+                                  setRefundTarget(order);
+                                  setRefundAmount('');
+                                  setRefundReason('');
+                                  setRefundNote('');
+                                }}
+                              >
+                                {t('退款')}
+                              </Button>
+                              {order.status === 'paid' && (order.refunded_minor ?? 0) === 0 ? (
+                                <Button
+                                  variant="quiet"
+                                  size="sm"
+                                  onClick={() => {
+                                    setDisputeTarget(order);
+                                    setDisputeReason('');
+                                    setDisputeNote('');
+                                  }}
+                                >
+                                  {t('登记拒付')}
+                                </Button>
+                              ) : null}
                             </div>
                           ) : null}
                         </td>
@@ -895,6 +1069,114 @@ function PaymentsInner() {
         </section>
       ) : null}
 
+      {tab === 'after-sales' ? (
+        <div className="form-stack">
+          <section className="panel">
+            <div className="panel-head">
+              <h3>{t('退款记录')}</h3>
+              <p className="muted">{t('渠道退款成功后会自动回滚余额、积分和对应权益。')}</p>
+            </div>
+            <div className="panel-body">
+              {refunds.length ? (
+                <div className="table-wrap">
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th>{t('订单')}</th>
+                        <th>{t('退款金额')}</th>
+                        <th>{t('渠道')}</th>
+                        <th>{t('状态')}</th>
+                        <th>{t('原因')}</th>
+                        <th>{t('时间')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {refunds.map((refund) => (
+                        <tr key={refund.id}>
+                          <td className="mono tiny">{refund.order_id}</td>
+                          <td>{formatMoney(refund.amount_minor, refund.currency)}</td>
+                          <td>{refund.provider === 'balance' ? t('余额') : providerLabel(refund.provider)}</td>
+                          <td>
+                            <Badge tone={refund.status === 'succeeded' ? 'ok' : refund.status === 'failed' ? 'danger' : 'warn'}>
+                              {refund.status === 'succeeded'
+                                ? t('已完成')
+                                : refund.status === 'failed'
+                                  ? t('失败')
+                                  : t('处理中')}
+                            </Badge>
+                          </td>
+                          <td className="tiny">{refund.reason}</td>
+                          <td className="tiny faint">{formatDateTime(refund.created_at)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <EmptyState icon="credit-card" title={t('还没有退款记录')} body={t('订单退款后会出现在这里。')} />
+              )}
+            </div>
+          </section>
+
+          <section className="panel">
+            <div className="panel-head">
+              <h3>{t('拒付记录')}</h3>
+              <p className="muted">{t('Stripe / PayPal 拒付通知会自动登记；其他渠道可人工登记。登记时即撤销对应权益。')}</p>
+            </div>
+            <div className="panel-body">
+              {disputes.length ? (
+                <div className="table-wrap">
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th>{t('订单')}</th>
+                        <th>{t('金额')}</th>
+                        <th>{t('渠道')}</th>
+                        <th>{t('状态')}</th>
+                        <th>{t('原因')}</th>
+                        <th>{t('时间')}</th>
+                        <th />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {disputes.map((dispute) => (
+                        <tr key={dispute.id}>
+                          <td className="mono tiny">{dispute.order_id}</td>
+                          <td>{formatMoney(dispute.amount_minor, dispute.currency)}</td>
+                          <td>{dispute.provider === 'balance' ? t('余额') : providerLabel(dispute.provider)}</td>
+                          <td>
+                            <Badge tone={dispute.status === 'won' ? 'ok' : dispute.status === 'lost' ? 'danger' : 'warn'}>
+                              {dispute.status}
+                            </Badge>
+                          </td>
+                          <td className="tiny">{dispute.reason}</td>
+                          <td className="tiny faint">{formatDateTime(dispute.created_at)}</td>
+                          <td>
+                            <Button
+                              variant="quiet"
+                              size="sm"
+                              onClick={() => {
+                                setResolveTarget(dispute);
+                                setResolveStatus(dispute.status === 'open' ? 'under_review' : dispute.status);
+                                setResolveNote(dispute.note ?? '');
+                              }}
+                            >
+                              {t('更新状态')}
+                            </Button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <EmptyState icon="shield" title={t('还没有拒付记录')} body={t('渠道拒付通知或人工登记的拒付会出现在这里。')} />
+              )}
+            </div>
+          </section>
+        </div>
+      ) : null}
+
       <Modal
         open={manualTarget !== null}
         title={t('人工确认订单')}
@@ -948,6 +1230,112 @@ function PaymentsInner() {
           </Field>
         </div>
       </Modal>
+
+      <Modal
+        open={refundTarget !== null}
+        title={t('订单退款')}
+        onClose={() => setRefundTarget(null)}
+        footer={
+          <div className="row gap-8">
+            <Button variant="secondary" onClick={() => setRefundTarget(null)}>
+              {t('取消')}
+            </Button>
+            <Button loading={busy} onClick={() => void submitRefund()}>
+              {t('确认退款')}
+            </Button>
+          </div>
+        }
+      >
+        <div className="form-stack">
+          <Callout tone="warn" icon="alert">
+            {t('退款会先请求支付渠道，成功后自动扣回充值余额和积分，或撤销文章/会员权益。扣回后余额可能为负数。')}
+          </Callout>
+          {refundTarget ? (
+            <p className="muted">
+              {refundTarget.out_trade_no} · {formatMoney(refundTarget.amount_minor, refundTarget.currency)}
+              {(refundTarget.refunded_minor ?? 0) > 0
+                ? ` · ${t('已退 {amount}', { amount: formatMoney(refundTarget.refunded_minor ?? 0, refundTarget.currency) })}`
+                : ''}
+            </p>
+          ) : null}
+          <Field label={t('退款金额（留空为全额）')}>
+            <Input value={refundAmount} onChange={(event) => setRefundAmount(event.target.value)} placeholder="10.00" />
+          </Field>
+          <Field label={t('退款原因')}>
+            <Input value={refundReason} maxLength={200} onChange={(event) => setRefundReason(event.target.value)} />
+          </Field>
+          <Field label={t('内部备注')}>
+            <Input value={refundNote} maxLength={500} onChange={(event) => setRefundNote(event.target.value)} />
+          </Field>
+        </div>
+      </Modal>
+
+      <Modal
+        open={disputeTarget !== null}
+        title={t('登记拒付')}
+        onClose={() => setDisputeTarget(null)}
+        footer={
+          <div className="row gap-8">
+            <Button variant="secondary" onClick={() => setDisputeTarget(null)}>
+              {t('取消')}
+            </Button>
+            <Button loading={busy} onClick={() => void submitDispute()}>
+              {t('确认登记')}
+            </Button>
+          </div>
+        }
+      >
+        <div className="form-stack">
+          <Callout tone="warn" icon="alert">
+            {t('登记拒付会立即标记订单为拒付，并回滚该订单的余额、积分与文章/会员权益。请仅在收到银行或渠道拒付通知后操作。')}
+          </Callout>
+          {disputeTarget ? (
+            <p className="muted">
+              {disputeTarget.out_trade_no} · {formatMoney(disputeTarget.amount_minor, disputeTarget.currency)}
+            </p>
+          ) : null}
+          <Field label={t('拒付原因')}>
+            <Input value={disputeReason} maxLength={200} onChange={(event) => setDisputeReason(event.target.value)} />
+          </Field>
+          <Field label={t('内部备注')}>
+            <Input value={disputeNote} maxLength={500} onChange={(event) => setDisputeNote(event.target.value)} />
+          </Field>
+        </div>
+      </Modal>
+
+      <Modal
+        open={resolveTarget !== null}
+        title={t('更新拒付状态')}
+        onClose={() => setResolveTarget(null)}
+        footer={
+          <div className="row gap-8">
+            <Button variant="secondary" onClick={() => setResolveTarget(null)}>
+              {t('取消')}
+            </Button>
+            <Button loading={busy} onClick={() => void submitResolveDispute()}>
+              {t('保存状态')}
+            </Button>
+          </div>
+        }
+      >
+        <div className="form-stack">
+          <Callout tone="info" icon="info">
+            {t('“胜诉”只更新拒付状态，不会自动恢复权益或余额；如渠道已返还资金，请通过会员资产调整补回。')}
+          </Callout>
+          <Field label={t('状态')}>
+            <Select value={resolveStatus} onChange={(event) => setResolveStatus(event.target.value)}>
+              {['needs_response', 'under_review', 'won', 'lost', 'closed'].map((status) => (
+                <option key={status} value={status}>
+                  {status}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label={t('处理备注')}>
+            <Input value={resolveNote} maxLength={500} onChange={(event) => setResolveNote(event.target.value)} />
+          </Field>
+        </div>
+      </Modal>
     </div>
   );
 }
@@ -970,6 +1358,8 @@ function OverviewTab({
     { label: t('余额负债'), value: summary ? formatMoney(summary.wallet_balance_minor, summary.currency) : '—' },
     { label: t('未消费积分'), value: summary ? formatPoints(summary.points_outstanding) : '—' },
     { label: t('待确认订单'), value: summary ? String(summary.review_orders) : '—' },
+    { label: t('累计退款'), value: summary ? formatMoney(summary.refunded_minor ?? 0, summary.currency) : '—' },
+    { label: t('处理中拒付'), value: summary ? String(summary.open_disputes ?? 0) : '—' },
   ];
   return (
     <div className="form-stack">

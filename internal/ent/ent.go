@@ -34,7 +34,10 @@ import (
 	"github.com/practacu/practacu-press/internal/ent/notificationpreference"
 	"github.com/practacu/practacu-press/internal/ent/outboxevent"
 	"github.com/practacu/practacu-press/internal/ent/pageview"
+	"github.com/practacu/practacu-press/internal/ent/paymentdispute"
+	"github.com/practacu/practacu-press/internal/ent/paymentidentity"
 	"github.com/practacu/practacu-press/internal/ent/paymentorder"
+	"github.com/practacu/practacu-press/internal/ent/paymentrefund"
 	"github.com/practacu/practacu-press/internal/ent/paymentsetting"
 	"github.com/practacu/practacu-press/internal/ent/permissiongroup"
 	"github.com/practacu/practacu-press/internal/ent/phonecode"
@@ -140,7 +143,10 @@ func checkColumn(t, c string) error {
 			notificationpreference.Table: notificationpreference.ValidColumn,
 			outboxevent.Table:            outboxevent.ValidColumn,
 			pageview.Table:               pageview.ValidColumn,
+			paymentdispute.Table:         paymentdispute.ValidColumn,
+			paymentidentity.Table:        paymentidentity.ValidColumn,
 			paymentorder.Table:           paymentorder.ValidColumn,
+			paymentrefund.Table:          paymentrefund.ValidColumn,
 			paymentsetting.Table:         paymentsetting.ValidColumn,
 			permissiongroup.Table:        permissiongroup.ValidColumn,
 			phonecode.Table:              phonecode.ValidColumn,

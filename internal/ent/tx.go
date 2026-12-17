@@ -56,8 +56,14 @@ type Tx struct {
 	OutboxEvent *OutboxEventClient
 	// PageView is the client for interacting with the PageView builders.
 	PageView *PageViewClient
+	// PaymentDispute is the client for interacting with the PaymentDispute builders.
+	PaymentDispute *PaymentDisputeClient
+	// PaymentIdentity is the client for interacting with the PaymentIdentity builders.
+	PaymentIdentity *PaymentIdentityClient
 	// PaymentOrder is the client for interacting with the PaymentOrder builders.
 	PaymentOrder *PaymentOrderClient
+	// PaymentRefund is the client for interacting with the PaymentRefund builders.
+	PaymentRefund *PaymentRefundClient
 	// PaymentSetting is the client for interacting with the PaymentSetting builders.
 	PaymentSetting *PaymentSettingClient
 	// PermissionGroup is the client for interacting with the PermissionGroup builders.
@@ -257,7 +263,10 @@ func (tx *Tx) init() {
 	tx.NotificationPreference = NewNotificationPreferenceClient(tx.config)
 	tx.OutboxEvent = NewOutboxEventClient(tx.config)
 	tx.PageView = NewPageViewClient(tx.config)
+	tx.PaymentDispute = NewPaymentDisputeClient(tx.config)
+	tx.PaymentIdentity = NewPaymentIdentityClient(tx.config)
 	tx.PaymentOrder = NewPaymentOrderClient(tx.config)
+	tx.PaymentRefund = NewPaymentRefundClient(tx.config)
 	tx.PaymentSetting = NewPaymentSettingClient(tx.config)
 	tx.PermissionGroup = NewPermissionGroupClient(tx.config)
 	tx.PhoneCode = NewPhoneCodeClient(tx.config)

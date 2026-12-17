@@ -72,8 +72,17 @@ type OutboxEvent func(*sql.Selector)
 // PageView is the predicate function for pageview builders.
 type PageView func(*sql.Selector)
 
+// PaymentDispute is the predicate function for paymentdispute builders.
+type PaymentDispute func(*sql.Selector)
+
+// PaymentIdentity is the predicate function for paymentidentity builders.
+type PaymentIdentity func(*sql.Selector)
+
 // PaymentOrder is the predicate function for paymentorder builders.
 type PaymentOrder func(*sql.Selector)
+
+// PaymentRefund is the predicate function for paymentrefund builders.
+type PaymentRefund func(*sql.Selector)
 
 // PaymentSetting is the predicate function for paymentsetting builders.
 type PaymentSetting func(*sql.Selector)

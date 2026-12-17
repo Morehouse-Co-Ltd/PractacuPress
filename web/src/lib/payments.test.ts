@@ -7,6 +7,7 @@ import {
   safeVipColor,
   safeVipIcon,
   vipPlanName,
+  weChatScene,
 } from './payments';
 
 describe('payment helpers', () => {
@@ -32,5 +33,11 @@ describe('payment helpers', () => {
   it('describes the preview budget', () => {
     expect(previewPercentLabel(30)).toContain('30');
     expect(previewPercentLabel(200)).toContain('95');
+  });
+
+  it('picks the WeChat scene from the browser user agent', () => {
+    expect(weChatScene('Mozilla/5.0 MicroMessenger/8.0')).toBe('jsapi');
+    expect(weChatScene('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile')).toBe('h5');
+    expect(weChatScene('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')).toBe('native');
   });
 });

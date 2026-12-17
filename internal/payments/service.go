@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -43,12 +44,21 @@ type ServiceConfig struct {
 
 // Service implements payments.
 type Service struct {
-	repo      Repository
-	providers map[string]Provider
-	content   ContentPort
-	cipher    *fieldcrypto.Cipher
-	now       func() time.Time
-	logger    *slog.Logger
+	repo        Repository
+	providers   map[string]Provider
+	content     ContentPort
+	cipher      *fieldcrypto.Cipher
+	now         func() time.Time
+	logger      *slog.Logger
+	oauthMu     sync.Mutex
+	oauthStates map[string]wechatOAuthState
+}
+
+type wechatOAuthState struct {
+	SiteID  string
+	UserID  string
+	Next    string
+	Expires time.Time
 }
 
 // NewService validates the required dependencies.
@@ -66,12 +76,13 @@ func NewService(cfg ServiceConfig) (*Service, error) {
 		cfg.Logger = slog.Default()
 	}
 	return &Service{
-		repo:      cfg.Repository,
-		providers: cfg.Providers,
-		content:   cfg.Content,
-		cipher:    cfg.Cipher,
-		now:       cfg.Now,
-		logger:    cfg.Logger,
+		repo:        cfg.Repository,
+		providers:   cfg.Providers,
+		content:     cfg.Content,
+		cipher:      cfg.Cipher,
+		now:         cfg.Now,
+		logger:      cfg.Logger,
+		oauthStates: map[string]wechatOAuthState{},
 	}, nil
 }
 
@@ -86,6 +97,8 @@ type Options struct {
 	RechargeMaxMinor      int64            `json:"recharge_max_minor"`
 	DefaultPreviewPercent int              `json:"default_preview_percent"`
 	AttachmentsLocked     bool             `json:"attachments_locked"`
+	WeChatH5Enabled       bool             `json:"wechat_h5_enabled"`
+	WeChatJSAPIEnabled    bool             `json:"wechat_jsapi_enabled"`
 	Providers             []ProviderOption `json:"providers"`
 	VIP                   PublicVIPPlan    `json:"vip"`
 }
@@ -154,6 +167,8 @@ type MembershipBadge struct {
 type RechargeInput struct {
 	AmountMinor    int64  `json:"amount_minor"`
 	Provider       string `json:"provider"`
+	Scene          string `json:"scene"`
+	PayerIP        string `json:"-"`
 	IdempotencyKey string `json:"-"`
 	RequestHash    string `json:"-"`
 	BaseURL        string `json:"-"`
@@ -164,6 +179,8 @@ type PurchaseInput struct {
 	Purpose        string
 	TargetID       string
 	Provider       string
+	Scene          string
+	PayerIP        string
 	IdempotencyKey string
 	RequestHash    string
 	BaseURL        string
@@ -256,7 +273,10 @@ func (s *Service) Options(ctx context.Context, siteID string) (Options, error) {
 		RechargeMaxMinor:      settings.RechargeMaxMinor,
 		DefaultPreviewPercent: settings.DefaultPreviewPercent,
 		AttachmentsLocked:     settings.AttachmentsLocked,
-		Providers:             []ProviderOption{},
+		WeChatH5Enabled:       settings.Providers[ProviderWeChat].Enabled && !settings.Providers[ProviderWeChat].WeChatH5Disabled,
+		WeChatJSAPIEnabled: settings.Providers[ProviderWeChat].Enabled && !settings.Providers[ProviderWeChat].WeChatJSAPIDisabled &&
+			strings.TrimSpace(secrets[ProviderWeChat+".app_secret"]) != "",
+		Providers: []ProviderOption{},
 		VIP: PublicVIPPlan{
 			Enabled:      settings.VIP.Enabled,
 			PriceMinor:   settings.VIP.PriceMinor,
@@ -498,7 +518,7 @@ func (s *Service) CreateRecharge(ctx context.Context, actor Actor, in RechargeIn
 	if in.AmountMinor <= 0 || in.AmountMinor > maxPurchaseMinor {
 		return Order{}, PaymentPayload{}, fmt.Errorf("%w: recharge amount is out of range", ErrInvalidInput)
 	}
-	return s.startExternalOrder(ctx, actor, settings, record, in.Provider, PurposeRecharge, "", in.AmountMinor, in.IdempotencyKey, in.RequestHash, in.BaseURL)
+	return s.startExternalOrder(ctx, actor, settings, record, in.Provider, PurposeRecharge, "", in.AmountMinor, in.IdempotencyKey, in.RequestHash, in.BaseURL, in.Scene, in.PayerIP)
 }
 
 // ProviderID is a small alias that keeps call sites readable.
@@ -516,6 +536,8 @@ func (s *Service) startExternalOrder(
 	idempotencyKey string,
 	requestHash string,
 	baseURL string,
+	scene string,
+	payerIP string,
 ) (Order, PaymentPayload, error) {
 	if !ProviderSupportsCurrency(providerID, settings.Currency) {
 		return Order{}, PaymentPayload{}, ErrCurrencyUnsupported
@@ -526,6 +548,10 @@ func (s *Service) startExternalOrder(
 	}
 	if !providerConfigured(settings, secrets, providerID) {
 		return Order{}, PaymentPayload{}, ErrNotConfigured
+	}
+	payerOpenID, scene, err := s.resolvePayer(ctx, actor, settings, secrets, providerID, scene)
+	if err != nil {
+		return Order{}, PaymentPayload{}, err
 	}
 	provider, ok := s.providers[providerID]
 	if !ok {
@@ -571,12 +597,15 @@ func (s *Service) startExternalOrder(
 		return Order{}, PaymentPayload{}, err
 	}
 	cfg := ProviderConfig{
-		Settings:  settings.Providers[providerID],
-		Secrets:   providerSecretMap(secrets, providerID),
-		Currency:  settings.Currency,
-		NotifyURL: providerOrderURL(base, "/api/v1/payments/callbacks/"+providerID+"/"+actor.SiteID),
-		ReturnURL: providerOrderURL(base, "/pay/return?order="+order.ID+"&provider="+providerID),
-		Client:    &http.Client{Timeout: 15 * time.Second},
+		Settings:    settings.Providers[providerID],
+		Secrets:     providerSecretMap(secrets, providerID),
+		Currency:    settings.Currency,
+		NotifyURL:   providerOrderURL(base, "/api/v1/payments/callbacks/"+providerID+"/"+actor.SiteID),
+		ReturnURL:   providerOrderURL(base, "/pay/return?order="+order.ID+"&provider="+providerID),
+		PayerIP:     payerIP,
+		PayerOpenID: payerOpenID,
+		Scene:       scene,
+		Client:      &http.Client{Timeout: 15 * time.Second},
 	}
 	payload, providerOrderID, err := provider.Create(ctx, order, cfg)
 	if err != nil {
@@ -694,7 +723,7 @@ func (s *Service) Purchase(ctx context.Context, actor Actor, in PurchaseInput) (
 	if strings.TrimSpace(in.Provider) == "" {
 		return PurchaseResult{}, fmt.Errorf("%w: a payment provider is required when the wallet is disabled", ErrInvalidInput)
 	}
-	order, payload, err := s.startExternalOrder(ctx, actor, settings, record, in.Provider, in.Purpose, targetID, amount, in.IdempotencyKey, in.RequestHash, in.BaseURL)
+	order, payload, err := s.startExternalOrder(ctx, actor, settings, record, in.Provider, in.Purpose, targetID, amount, in.IdempotencyKey, in.RequestHash, in.BaseURL, in.Scene, in.PayerIP)
 	if err != nil {
 		return PurchaseResult{}, err
 	}
@@ -768,7 +797,8 @@ func (s *Service) Confirm(ctx context.Context, actor Actor, orderID string) (Ord
 	if order.UserID != actor.UserID {
 		return Order{}, ErrNotFound
 	}
-	if order.Status == StatusPaid {
+	if order.Status == StatusPaid || order.Status == StatusRefunded ||
+		order.Status == StatusPartiallyRefunded || order.Status == StatusDisputed {
 		return order, nil
 	}
 	if order.Provider == ProviderBalance {
@@ -838,6 +868,24 @@ func (s *Service) HandleCallback(ctx context.Context, providerID, siteID string,
 	if err != nil {
 		return err
 	}
+	if result.Dispute != nil {
+		var disputed Order
+		if strings.TrimSpace(result.ProviderTradeNo) != "" {
+			disputed, err = s.repo.OrderByProviderTradeNo(ctx, providerID, result.ProviderTradeNo)
+		} else {
+			disputed, err = s.repo.OrderByOutTradeNo(ctx, result.OutTradeNo)
+		}
+		if errors.Is(err, ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if disputed.SiteID != siteID {
+			return ErrNotFound
+		}
+		return s.handleDisputeCallback(ctx, providerID, siteID, result, disputed, result.Dispute)
+	}
 	order, err := s.repo.OrderByOutTradeNo(ctx, result.OutTradeNo)
 	if err != nil {
 		return err
@@ -845,7 +893,8 @@ func (s *Service) HandleCallback(ctx context.Context, providerID, siteID string,
 	if order.SiteID != siteID {
 		return ErrNotFound
 	}
-	if order.Status == StatusPaid {
+	if order.Status == StatusPaid || order.Status == StatusRefunded ||
+		order.Status == StatusPartiallyRefunded || order.Status == StatusDisputed {
 		return nil
 	}
 	if strings.ToUpper(result.Currency) != "" && strings.ToUpper(result.Currency) != strings.ToUpper(order.Currency) {

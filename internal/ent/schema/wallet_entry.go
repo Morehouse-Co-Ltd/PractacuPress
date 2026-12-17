@@ -24,7 +24,7 @@ func (WalletEntry) Fields() []ent.Field {
 		// ledger stays readable even if a later balance is adjusted again.
 		field.Int64("balance_delta_minor").Default(0),
 		field.Int64("points_delta").Default(0),
-		field.Int64("balance_after_minor").NonNegative().Default(0),
+		field.Int64("balance_after_minor").Default(0),
 		field.Int64("points_after").NonNegative().Default(0),
 		field.String("order_id").MaxLen(36).Optional().Nillable(),
 		field.String("content_id").MaxLen(36).Optional().Nillable(),
