@@ -57,9 +57,8 @@ export function MembershipPlanEditor({
   };
 
   const toggleOpen = (id: string) => {
-    setOpenIds((current) =>
-      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
-    );
+    // 手风琴模式：展开一个方案时，其他方案自动收起。
+    setOpenIds((current) => (current.includes(id) ? [] : [id]));
   };
 
   const addPlan = () => {
