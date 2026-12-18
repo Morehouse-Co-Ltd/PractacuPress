@@ -1,7 +1,17 @@
 /* 支付与会员（内置功能）。只使用站点令牌，页内前缀 pp-pay / pay-。 */
 
 .payments-page {
-  max-width: 1180px;
+  width: 100%;
+  max-width: none;
+}
+
+/* 支付设置是一个全屏自适应页面：内容区不再被旧的固定阅读宽度限制。 */
+.admin-content:has(.payments-page) {
+  width: 100%;
+  max-width: none;
+}
+html[data-surface='admin'][data-admin-ui='modern'] .admin-content:has(.payments-page) {
+  max-width: none;
 }
 
 .pay-layout {
@@ -13,7 +23,7 @@
 
 .pay-stat-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: 12px;
 }
 
@@ -146,7 +156,203 @@
 }
 
 .pay-settings-stack {
-  max-width: 980px;
+  width: 100%;
+  max-width: none;
+}
+
+.pay-provider-strip {
+  display: flex;
+  gap: 8px;
+  padding: 2px 2px 8px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.pay-provider-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 0 148px;
+  min-width: 148px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--bg-subtle);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 160ms ease, border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.pay-provider-chip:hover {
+  border-color: var(--line-strong);
+  background: var(--bg);
+  transform: translateY(-1px);
+}
+
+.pay-provider-chip.is-active {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--bg);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.14);
+}
+
+.pay-provider-chip-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.pay-provider-chip-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pay-provider-chip-copy strong {
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pay-provider-chip-copy span {
+  font-size: 11px;
+  opacity: 0.65;
+}
+
+.pay-provider-chip-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+
+.pay-provider-chip-dot.is-on {
+  background: #22c55e;
+}
+
+.pay-provider-chip.is-active .pay-provider-chip-dot.is-on {
+  background: #86efac;
+}
+
+.pay-provider-detail {
+  width: 100%;
+  animation: pay-detail-in 160ms ease both;
+}
+
+@keyframes pay-detail-in {
+  from {
+    opacity: 0.4;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.vip-plan-editor-list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+}
+
+.vip-plan-accordion {
+  width: 100%;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg-subtle);
+  transition: border-color 160ms ease, background 160ms ease, box-shadow 160ms ease;
+}
+
+.vip-plan-accordion.is-open {
+  border-color: var(--line-strong);
+  background: var(--bg);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.04);
+}
+
+.vip-plan-accordion.is-disabled:not(.is-open) {
+  opacity: 0.78;
+}
+
+.vip-plan-accordion-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.vip-plan-accordion-toggle {
+  display: flex;
+  align-items: center;
+  flex: 1 1 220px;
+  gap: 10px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.vip-plan-accordion-chevron {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: var(--muted);
+}
+
+.vip-plan-accordion-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.vip-plan-accordion-copy strong {
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vip-plan-accordion-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.vip-plan-accordion-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.vip-plan-id {
+  align-self: flex-end;
 }
 
 .pay-autosave {
@@ -256,7 +462,8 @@
   display: block;
   margin-top: 2px;
 }
-.vip-plan-editor .field input[type='color'] {
+.vip-plan-editor .field input[type='color'],
+.vip-plan-accordion-body .field input[type='color'] {
   width: 88px;
   min-width: 88px;
   height: 40px;

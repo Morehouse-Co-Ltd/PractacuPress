@@ -22,8 +22,6 @@ import {
   orderStatusLabel,
   parseMoneyInput,
   providerLabel,
-  safeVipColor,
-  safeVipIcon,
   vipPlanName,
   vipPlansOf,
 } from '../../lib/payments';
@@ -41,6 +39,7 @@ import {
 } from '../../components/ui';
 import { Icon } from '../../components/Icon';
 import { RoleGate } from '../../components/Guards';
+import { MembershipPlanEditor } from '../../components/MembershipPlanEditor';
 
 type Tab = 'overview' | 'settings' | 'orders' | 'members' | 'after-sales';
 
@@ -143,6 +142,7 @@ function PaymentsInner() {
   const toast = useToast();
   const siteId = me?.site_id ?? '';
   const [tab, setTab] = useState<Tab>('overview');
+  const [activeProvider, setActiveProvider] = useState<PaymentProviderId>('stripe');
   const [settings, setSettings] = useState<PaymentSettings>(EMPTY_SETTINGS);
   const [revision, setRevision] = useState(0);
   const [configured, setConfigured] = useState<Record<string, boolean>>({});
@@ -206,6 +206,10 @@ function PaymentsInner() {
       setRevision(saved.revision);
       setConfigured(saved.secrets_configured ?? {});
       setSummary(overview);
+      setActiveProvider((current) => {
+        if (loaded.providers[current]?.enabled) return current;
+        return PROVIDER_ORDER.find((id) => loaded.providers[id]?.enabled) ?? current;
+      });
       setSaveState('idle');
       setSaveMessage('');
     } catch (err) {
@@ -391,39 +395,6 @@ function PaymentsInner() {
     scheduleAutoSave(checked ? 0 : 300);
   };
 
-  const addVIPPlan = () => {
-    const plans = settingsRef.current.vip_plans ?? [];
-    if (plans.length >= 12) {
-      toast.push('error', t('最多设置 12 个会员方案'));
-      return;
-    }
-    const palette = ['#8b5cf6', '#0ea5e9', '#f59e0b', '#10b981', '#ec4899'];
-    const index = plans.length + 1;
-    updateVIPPlans([
-      ...plans,
-      {
-        ...EMPTY_VIP_PLAN,
-        id: newVipPlanId(),
-        names: { 'zh-CN': t('新会员方案 {n}', { n: index }), en: `Plan ${index}` },
-        color: palette[(index - 1) % palette.length],
-      },
-    ]);
-  };
-
-  const removeVIPPlan = (index: number) => {
-    const plans = settingsRef.current.vip_plans ?? [];
-    if (plans.length <= 1) {
-      toast.push('error', t('至少保留一个会员方案'));
-      return;
-    }
-    updateVIPPlans(plans.filter((_, planIndex) => planIndex !== index));
-  };
-
-  const updateVIPPlan = (index: number, patch: Partial<VIPPlan>) => {
-    const plans = settingsRef.current.vip_plans ?? [];
-    updateVIPPlans(plans.map((plan, planIndex) => (planIndex === index ? { ...plan, ...patch } : plan)));
-  };
-
   const manualPaid = async () => {
     if (!siteId || !manualTarget || typeof backend.markPaymentOrderPaid !== 'function') return;
     if (!manualNote.trim()) {
@@ -605,6 +576,7 @@ function PaymentsInner() {
       })),
     [settings.providers],
   );
+  const activeProviderData = providers.find((item) => item.id === activeProvider) ?? providers[0];
 
   if (loading) return <PageLoading label={t('正在载入支付设置')} />;
   if (error) {
@@ -790,105 +762,13 @@ function PaymentsInner() {
                     {t('可以设置多个会员方案；有效期内免费阅读付费文章并下载附件，用户可自行选择方案。')}
                   </p>
                 </div>
-                <Button variant="secondary" size="sm" onClick={addVIPPlan}>
-                  <Icon name="plus" size={15} /> {t('新增方案')}
-                </Button>
               </div>
-              <div className="panel-body form-stack">
-                {(settings.vip_plans ?? []).map((plan, index) => (
-                  <div className={`vip-plan-editor${plan.enabled ? '' : ' is-disabled'}`} key={plan.id ?? index}>
-                    <div className="vip-plan-editor-head">
-                      <div className="vip-plan-editor-title">
-                        <span className="vip-plan-editor-icon" style={{ color: safeVipColor(plan.color) }}>
-                          <Icon name={safeVipIcon(plan.icon) as never} size={18} />
-                        </span>
-                        <div>
-                          <strong>{vipPlanName(plan) || t('未命名方案')}</strong>
-                          <span className="tiny faint">#{plan.id}</span>
-                        </div>
-                      </div>
-                      <div className="row gap-8" style={{ flexWrap: 'wrap' }}>
-                        <Toggle
-                          checked={plan.enabled}
-                          onChange={(checked) => updateVIPPlan(index, { enabled: checked })}
-                          label={plan.enabled ? t('已启用') : t('未启用')}
-                        />
-                        <Button
-                          variant="quiet"
-                          size="sm"
-                          disabled={(settings.vip_plans ?? []).length <= 1}
-                          onClick={() => removeVIPPlan(index)}
-                        >
-                          <Icon name="trash" size={14} /> {t('删除')}
-                        </Button>
-                      </div>
-                    </div>
-                    <div className="form-grid">
-                      <Field label={t('价格')}>
-                        <Input
-                          value={String(plan.price_minor / 10 ** (settings.currency === 'JPY' ? 0 : 2))}
-                          onChange={(event) => {
-                            const parsed = parseMoneyInput(event.target.value, settings.currency);
-                            if (parsed !== null) updateVIPPlan(index, { price_minor: parsed });
-                          }}
-                        />
-                      </Field>
-                      <Field label={t('时长（天）')}>
-                        <Input
-                          type="number"
-                          min={1}
-                          max={3650}
-                          value={String(plan.duration_days)}
-                          onChange={(event) =>
-                            updateVIPPlan(index, { duration_days: Number(event.target.value) || 1 })
-                          }
-                        />
-                      </Field>
-                      <Field label={t('中文名称')}>
-                        <Input
-                          value={plan.names['zh-CN'] ?? ''}
-                          maxLength={40}
-                          onChange={(event) =>
-                            updateVIPPlan(index, { names: { ...plan.names, 'zh-CN': event.target.value } })
-                          }
-                        />
-                      </Field>
-                      <Field label={t('英文名称')}>
-                        <Input
-                          value={plan.names.en ?? ''}
-                          maxLength={40}
-                          onChange={(event) =>
-                            updateVIPPlan(index, { names: { ...plan.names, en: event.target.value } })
-                          }
-                        />
-                      </Field>
-                      <Field label={t('图标')} hint={t('图标名，例如 sparkle、credit-card。')}>
-                        <Input
-                          value={plan.icon}
-                          maxLength={32}
-                          onChange={(event) => updateVIPPlan(index, { icon: event.target.value })}
-                        />
-                      </Field>
-                      <Field label={t('字体颜色')}>
-                        <input
-                          type="color"
-                          className="input"
-                          value={safeVipColor(plan.color)}
-                          onChange={(event) => updateVIPPlan(index, { color: event.target.value })}
-                        />
-                      </Field>
-                    </div>
-                    <div className="pay-vip-preview">
-                      <span style={{ color: safeVipColor(plan.color) }}>
-                        <Icon name={safeVipIcon(plan.icon) as never} size={16} /> {vipPlanName(plan)}
-                      </span>
-                      <span className="faint">
-                        {formatMoney(plan.price_minor, settings.currency)} ·{' '}
-                        {t('{days} 天', { days: plan.duration_days })}
-                      </span>
-                    </div>
-                  </div>
-                ))}
+              <div className="panel-body">
+                <MembershipPlanEditor
+                  plans={settings.vip_plans ?? []}
+                  currency={settings.currency}
+                  onChange={updateVIPPlans}
+                />
               </div>
             </section>
 
@@ -900,8 +780,35 @@ function PaymentsInner() {
                 </p>
               </div>
               <div className="panel-body form-stack">
-                {providers.map(({ id, settings: provider }) => (
-                  <div className={`pay-provider${provider.enabled ? ' is-enabled' : ' is-disabled'}`} key={id}>
+                <div className="pay-provider-strip" role="tablist" aria-label={t('支付渠道')}>
+                  {providers.map(({ id, settings: provider }) => (
+                    <button
+                      key={`provider-chip-${id}`}
+                      type="button"
+                      role="tab"
+                      aria-selected={id === activeProviderData?.id}
+                      className={`pay-provider-chip${id === activeProviderData?.id ? ' is-active' : ''}${provider.enabled ? ' is-enabled' : ''}`}
+                      onClick={() => setActiveProvider(id)}
+                    >
+                      <span className="pay-provider-chip-icon">
+                        <Icon
+                          name={id === 'wechat' ? 'message' : id === 'paypal' ? 'wallet' : 'credit-card'}
+                          size={16}
+                        />
+                      </span>
+                      <span className="pay-provider-chip-copy">
+                        <strong>{providerLabel(id)}</strong>
+                        <span>{provider.enabled ? t('已启用') : t('未启用')}</span>
+                      </span>
+                      <span
+                        className={`pay-provider-chip-dot${provider.enabled ? ' is-on' : ''}`}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  ))}
+                </div>
+                {providers.filter(({ id }) => id === activeProviderData?.id).map(({ id, settings: provider }) => (
+                  <div className={`pay-provider pay-provider-detail${provider.enabled ? ' is-enabled' : ' is-disabled'}`} key={id}>
                     <div className="pay-provider-head">
                       <div className="pay-provider-title">
                         <span className="pay-provider-icon">
