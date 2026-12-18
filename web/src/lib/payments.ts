@@ -138,6 +138,19 @@ export function vipPlanName(plan: Pick<VIPPlan, 'names'>, locale = getLocale()):
   return plan.names?.[locale] || plan.names?.['zh-CN'] || plan.names?.en || t('会员');
 }
 
+/** 后端新版返回 vip_plans；旧响应或调用方只给 vip 时无缝回退。 */
+export function vipPlansOf(value: {
+  vip?: VIPPlan;
+  vip_plans?: VIPPlan[];
+}): VIPPlan[] {
+  if (value.vip_plans?.length) return value.vip_plans;
+  return value.vip ? [value.vip] : [];
+}
+
+export function newVipPlanId(): string {
+  return `vip-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
 /** 服务端会校验颜色，但客户端渲染前仍只接受 #RRGGBB。 */
 export function safeVipColor(value: unknown): string {
   return typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value) ? value : '#8b5cf6';

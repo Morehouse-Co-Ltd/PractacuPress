@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { PaymentOrder, PaymentPurchaseResult, PaymentOptions, WalletSummary } from '../../types';
 import { useBackend } from '../../lib/backend';
@@ -13,6 +13,7 @@ import {
   safeVipIcon,
   startWeChatOAuth,
   vipPlanName,
+  vipPlansOf,
   weChatScene,
 } from '../../lib/payments';
 import { Badge, Button, Callout, EmptyState, PageLoading } from '../../components/ui';
@@ -28,6 +29,7 @@ export function VipPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [checkout, setCheckout] = useState<PaymentOrder | null>(null);
+  const [selectedPlanId, setSelectedPlanId] = useState('');
   const options = useAsync<PaymentOptions | null>(
     () => (backend.paymentOptions ? backend.paymentOptions() : Promise.resolve(null)),
     [backend],
@@ -36,6 +38,16 @@ export function VipPage() {
     () => (me && backend.myWallet ? backend.myWallet() : Promise.resolve(null)),
     [backend, me],
   );
+  const plans = useMemo(
+    () => vipPlansOf(options.data ?? {}).filter((item) => item.enabled),
+    [options.data],
+  );
+  useEffect(() => {
+    if (!plans.length) return;
+    if (!plans.some((item) => item.id === selectedPlanId)) {
+      setSelectedPlanId(plans[0].id ?? '');
+    }
+  }, [plans, selectedPlanId]);
 
   if (options.loading) return <PageLoading label={t('正在载入会员方案')} />;
   if (options.error) {
@@ -49,14 +61,14 @@ export function VipPage() {
       </div>
     );
   }
-  const plan = options.data?.vip;
-  if (!plan || !plan.enabled) {
+  const plan = plans.find((item) => item.id === selectedPlanId) ?? plans[0];
+  if (!plan) {
     return (
       <div className="shell shell-narrow">
         <EmptyState
           icon="wallet"
           title={t('本站还没有开放会员')}
-          body={t('站长可以在后台「支付与会员」里配置价格、时长和展示名称。')}
+          body={t('站长可以在后台「站点设置 → 支付设置」里配置多个会员方案。')}
           action={
             <Link to="/articles" className="btn btn-secondary btn-sm">
               {t('去看看文章')}
@@ -68,7 +80,7 @@ export function VipPage() {
   }
 
   const active = wallet.data?.vip.active ?? false;
-  const buy = async () => {
+  const buy = async (selectedPlan: typeof plan) => {
     if (!backend.purchasePayment) return;
     setBusy(true);
     setError('');
@@ -76,6 +88,7 @@ export function VipPage() {
       const provider = options.data?.providers[0]?.id;
       const result: PaymentPurchaseResult = await backend.purchasePayment({
         purpose: 'vip',
+        target_id: selectedPlan.id,
         provider,
         scene: provider === 'wechat' ? weChatScene() : undefined,
       });
@@ -114,6 +127,36 @@ export function VipPage() {
         </Callout>
       ) : null}
 
+      <div className="vip-plan-head">
+        <h2>{t('选择会员方案')}</h2>
+        <p className="muted">{t('不同方案对应不同价格和有效期，请选择适合你的方案。')}</p>
+      </div>
+      <div className="vip-plan-grid">
+        {plans.map((item) => {
+          const selected = item.id === plan.id;
+          const itemColor = safeVipColor(item.color);
+          return (
+            <button
+              key={item.id ?? vipPlanName(item)}
+              type="button"
+              className={`vip-plan-card${selected ? ' is-selected' : ''}`}
+              aria-pressed={selected}
+              onClick={() => setSelectedPlanId(item.id ?? '')}
+            >
+              <span className="vip-plan-card-icon" style={{ color: itemColor }}>
+                <Icon name={safeVipIcon(item.icon) as never} size={22} />
+              </span>
+              <span className="vip-plan-card-name" style={{ color: itemColor }}>
+                {vipPlanName(item)}
+              </span>
+              <strong>{formatMoney(item.price_minor, options.data?.currency ?? 'CNY')}</strong>
+              <span className="muted tiny">{t('{days} 天', { days: item.duration_days })}</span>
+              {selected ? <Badge tone="accent">{t('已选择')}</Badge> : null}
+            </button>
+          );
+        })}
+      </div>
+
       <section className="panel" style={{ marginTop: 20 }}>
         <div className="panel-head">
           <h3 style={{ color }}>
@@ -128,6 +171,9 @@ export function VipPage() {
           {active ? (
             <Callout tone="ok" icon="check-circle">
               {t('你已经是会员。')}
+              {wallet.data?.vip.plan
+                ? ` ${t('当前方案：{name}', { name: vipPlanName(wallet.data.vip.plan) })}`
+                : ''}
               {wallet.data?.vip.expires_at
                 ? ` ${t('到期时间：{date}', { date: formatDate(wallet.data.vip.expires_at) })}`
                 : ''}
@@ -143,7 +189,7 @@ export function VipPage() {
           </div>
           {me ? (
             <div className="row gap-8" style={{ flexWrap: 'wrap' }}>
-              <Button loading={busy} onClick={() => void buy()}>
+              <Button loading={busy} onClick={() => void buy(plan)}>
                 {active ? t('续费会员') : t('开通会员')}
               </Button>
               <Link to="/me/wallet" className="btn btn-secondary">

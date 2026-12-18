@@ -7,6 +7,7 @@ import {
   safeVipColor,
   safeVipIcon,
   vipPlanName,
+  vipPlansOf,
   weChatScene,
 } from './payments';
 
@@ -39,5 +40,10 @@ describe('payment helpers', () => {
     expect(weChatScene('Mozilla/5.0 MicroMessenger/8.0')).toBe('jsapi');
     expect(weChatScene('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile')).toBe('h5');
     expect(weChatScene('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')).toBe('native');
+  });
+
+  it('prefers vip_plans and falls back to the legacy vip field', () => {
+    expect(vipPlansOf({ vip_plans: [{ id: 'a' }, { id: 'b' }] as never }).map((p) => p.id)).toEqual(['a', 'b']);
+    expect(vipPlansOf({ vip: { id: 'legacy' } as never }).map((p) => p.id)).toEqual(['legacy']);
   });
 });

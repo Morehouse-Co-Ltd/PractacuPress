@@ -3424,6 +3424,7 @@ export interface PaymentProviderOption {
 }
 
 export interface VIPPlan {
+  id?: string;
   enabled: boolean;
   price_minor: number;
   duration_days: number;
@@ -3446,6 +3447,7 @@ export interface PaymentOptions {
   wechat_jsapi_enabled: boolean;
   providers: PaymentProviderOption[];
   vip: VIPPlan;
+  vip_plans?: VIPPlan[];
 }
 
 export interface WalletSummary {
@@ -3584,6 +3586,7 @@ export interface PaymentSettings {
   attachments_locked: boolean;
   notify_base_url: string;
   vip: VIPPlan;
+  vip_plans?: VIPPlan[];
   providers: Partial<Record<PaymentProviderId, PaymentProviderSettings>>;
 }
 

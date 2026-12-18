@@ -9888,11 +9888,15 @@ components:
                 type: string
                 enum: [card, paypal, wechat, alipay, epay]
         vip: { $ref: '#/components/schemas/VIPPlan' }
+        vip_plans:
+          type: array
+          items: { $ref: '#/components/schemas/VIPPlan' }
 
     VIPPlan:
       type: object
       required: [enabled, price_minor, duration_days, names, icon, color]
       properties:
+        id: { type: string, maxLength: 40 }
         enabled: { type: boolean }
         price_minor: { type: integer, format: int64, minimum: 0 }
         duration_days: { type: integer, minimum: 0, maximum: 3650 }
@@ -10133,6 +10137,9 @@ components:
         attachments_locked: { type: boolean }
         notify_base_url: { type: string }
         vip: { $ref: '#/components/schemas/VIPPlan' }
+        vip_plans:
+          type: array
+          items: { $ref: '#/components/schemas/VIPPlan' }
         providers:
           type: object
           additionalProperties:

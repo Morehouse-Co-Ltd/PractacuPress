@@ -167,6 +167,40 @@ func TestRefundWalletPaidVIPRestoresBalanceAndRevokesMembership(t *testing.T) {
 	require.False(t, wallet.VIP.Active)
 }
 
+func TestPurchaseChosenVIPPlanAndReportItsDuration(t *testing.T) {
+	ctx := context.Background()
+	service, actor := newPaymentService(t)
+	settings := payments.DefaultSettings()
+	settings.VIPPlans = []payments.VIPPlan{
+		{ID: "month", Enabled: true, PriceMinor: 300, DurationDays: 30,
+			Names: map[string]string{"zh-CN": "月卡"}, Icon: "sparkle", Color: "#8b5cf6"},
+		{ID: "year", Enabled: true, PriceMinor: 2000, DurationDays: 365,
+			Names: map[string]string{"zh-CN": "年卡"}, Icon: "credit-card", Color: "#0ea5e9"},
+	}
+	_, err := service.SaveSettings(ctx, actor, actor.SiteID, payments.SettingsUpdate{Settings: settings}, "")
+	require.NoError(t, err)
+	options, err := service.Options(ctx, actor.SiteID)
+	require.NoError(t, err)
+	require.Len(t, options.VIPPlans, 2)
+	require.Equal(t, "year", options.VIPPlans[1].ID)
+
+	_, err = service.AdjustWallet(ctx, actor, actor.SiteID, actor.UserID, 5000, 0, "seed", "")
+	require.NoError(t, err)
+	purchased, err := service.Purchase(ctx, actor, payments.PurchaseInput{
+		Purpose: payments.PurposeVIP, TargetID: "year",
+	})
+	require.NoError(t, err)
+	require.True(t, purchased.Settled)
+	require.NotNil(t, purchased.Order)
+	require.Equal(t, "year", purchased.Order.TargetID)
+	wallet, err := service.WalletSummary(ctx, actor)
+	require.NoError(t, err)
+	require.True(t, wallet.VIP.Active)
+	require.Equal(t, "year", wallet.VIP.Plan.ID)
+	require.Equal(t, "年卡", wallet.VIP.Plan.Names["zh-CN"])
+	require.EqualValues(t, 3000, wallet.BalanceMinor)
+}
+
 func testEpaySignature(values map[string]string, key string) string {
 	keys := make([]string, 0, len(values))
 	for name, value := range values {

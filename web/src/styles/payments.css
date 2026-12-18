@@ -112,6 +112,220 @@
   font-size: 13px;
 }
 
+/* 支付页标签：覆盖原生按钮外观，使用与站点设置一致的分段胶囊。 */
+.admin-tabs.pay-tabs {
+  width: fit-content;
+  max-width: 100%;
+  gap: 4px;
+  margin: 18px 0 26px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg-subtle);
+  overflow-x: auto;
+}
+.admin-tabs.pay-tabs .pay-tab {
+  border: 0;
+  border-radius: 10px;
+  padding: 9px 18px;
+  color: var(--muted);
+  background: transparent;
+  font-size: 13px;
+  transition: color 160ms ease, background 160ms ease, box-shadow 160ms ease;
+}
+.admin-tabs.pay-tabs .pay-tab:hover {
+  color: var(--ink);
+  background: var(--bg);
+}
+.admin-tabs.pay-tabs .pay-tab.is-active {
+  color: var(--bg);
+  background: var(--ink);
+  border-bottom: 0;
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+}
+
+.pay-settings-stack {
+  max-width: 980px;
+}
+
+.pay-autosave {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.pay-autosave.is-saved {
+  color: #15803d;
+}
+.pay-autosave.is-error {
+  color: #b91c1c;
+}
+.pay-autosave.is-saving svg {
+  animation: pay-autosave-spin 1s linear infinite;
+}
+@keyframes pay-autosave-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.pay-provider {
+  background: var(--bg-subtle);
+  border-radius: 16px;
+  padding: 16px;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+.pay-provider.is-enabled {
+  border-color: var(--line-strong);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+}
+.pay-provider.is-disabled {
+  opacity: 0.78;
+}
+.pay-provider-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+.pay-provider-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+.pay-provider-title strong {
+  display: block;
+  font-size: 14px;
+}
+.pay-provider-title p {
+  margin: 3px 0 0;
+  max-width: none;
+}
+
+.vip-plan-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg-subtle);
+}
+.vip-plan-editor.is-disabled {
+  opacity: 0.78;
+}
+.vip-plan-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.vip-plan-editor-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.vip-plan-editor-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+.vip-plan-editor-title strong {
+  display: block;
+}
+.vip-plan-editor-title .tiny {
+  display: block;
+  margin-top: 2px;
+}
+.vip-plan-editor .field input[type='color'] {
+  width: 88px;
+  min-width: 88px;
+  height: 40px;
+  padding: 4px;
+}
+
+.vip-plan-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 24px;
+}
+.vip-plan-head h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.vip-plan-head p {
+  margin: 0;
+}
+.vip-plan-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.vip-plan-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--bg-subtle);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+.vip-plan-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--line-strong);
+}
+.vip-plan-card.is-selected {
+  background: var(--bg);
+  border-color: var(--ink);
+  box-shadow: 0 0 0 1px var(--ink), 0 10px 24px rgba(0, 0, 0, 0.08);
+}
+.vip-plan-card-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+.vip-plan-card-name {
+  font-size: 15px;
+  font-weight: 600;
+}
+.vip-plan-card strong {
+  font-size: 20px;
+}
+.vip-plan-card .badge {
+  margin-top: 4px;
+}
+
 @media (max-width: 980px) {
   .pay-layout {
     grid-template-columns: minmax(0, 1fr);

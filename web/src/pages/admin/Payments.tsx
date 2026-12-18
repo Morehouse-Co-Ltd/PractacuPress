@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   AdminMemberWallet,
   PaymentDispute,
@@ -7,6 +7,7 @@ import type {
   PaymentRefund,
   PaymentSettings,
   PaymentSummary,
+  VIPPlan,
 } from '../../types';
 import { useBackend } from '../../lib/backend';
 import { useAuth } from '../../lib/session';
@@ -17,12 +18,14 @@ import { formatDateTime } from '../../lib/format';
 import {
   formatMoney,
   formatPoints,
+  newVipPlanId,
   orderStatusLabel,
   parseMoneyInput,
   providerLabel,
   safeVipColor,
   safeVipIcon,
   vipPlanName,
+  vipPlansOf,
 } from '../../lib/payments';
 import {
   Badge,
@@ -60,6 +63,38 @@ const SECRET_FIELDS: Partial<Record<PaymentProviderId, string[]>> = {
   epay_card: ['key'],
 };
 
+const SECRET_LABELS: Record<string, string> = {
+  secret_key: 'Secret Key',
+  webhook_secret: 'Webhook Secret',
+  client_secret: 'Client Secret',
+  webhook_id: 'Webhook ID',
+  private_key: '商户私钥',
+  api_v3_key: 'APIv3 密钥',
+  platform_public_key: '微信支付公钥',
+  app_secret: '公众号 AppSecret',
+  public_key: '支付宝公钥',
+  key: '商户密钥',
+};
+
+const PROVIDER_HINT: Record<PaymentProviderId, string> = {
+  stripe: 'Stripe Checkout 银行卡支付，填写 Secret Key 与 Webhook Secret。',
+  epay_card: '易支付银行卡通道，填写网关地址、PID 和商户密钥。',
+  paypal: 'PayPal Checkout，填写 Client ID 与 Client Secret。',
+  wechat: '微信支付 Native / H5 / 公众号 JSAPI，填写商户号与证书。',
+  alipay: '支付宝电脑网站支付，填写应用 App ID 与 RSA2 密钥。',
+  epay: '彩虹易支付聚合收银台，填写网关地址、PID 和商户密钥。',
+};
+
+const EMPTY_VIP_PLAN: VIPPlan = {
+  id: 'vip-default',
+  enabled: false,
+  price_minor: 0,
+  duration_days: 30,
+  names: { 'zh-CN': '会员', en: 'Member' },
+  icon: 'sparkle',
+  color: '#8b5cf6',
+};
+
 const EMPTY_SETTINGS: PaymentSettings = {
   enabled: true,
   currency: 'CNY',
@@ -71,16 +106,26 @@ const EMPTY_SETTINGS: PaymentSettings = {
   default_preview_percent: 30,
   attachments_locked: true,
   notify_base_url: '',
-  vip: {
-    enabled: false,
-    price_minor: 0,
-    duration_days: 30,
-    names: { 'zh-CN': '会员', en: 'Member' },
-    icon: 'sparkle',
-    color: '#8b5cf6',
-  },
+  vip: EMPTY_VIP_PLAN,
+  vip_plans: [EMPTY_VIP_PLAN],
   providers: {},
 };
+
+function normalizePaymentSettings(raw: PaymentSettings): PaymentSettings {
+  const plans = vipPlansOf(raw).map((plan, index) => ({
+    ...plan,
+    id: plan.id || (index === 0 ? 'vip-default' : newVipPlanId()),
+    names: plan.names ?? {},
+  }));
+  const normalized = plans.length ? plans : [EMPTY_VIP_PLAN];
+  return {
+    ...EMPTY_SETTINGS,
+    ...raw,
+    providers: raw.providers ?? {},
+    vip_plans: normalized,
+    vip: normalized[0],
+  };
+}
 
 export function PaymentsPage() {
   return (
@@ -130,6 +175,16 @@ function PaymentsInner() {
   const [resolveTarget, setResolveTarget] = useState<PaymentDispute | null>(null);
   const [resolveStatus, setResolveStatus] = useState('under_review');
   const [resolveNote, setResolveNote] = useState('');
+  const [saveState, setSaveState] = useState<'idle' | 'dirty' | 'saving' | 'saved' | 'error'>('idle');
+  const [saveMessage, setSaveMessage] = useState('');
+  const settingsRef = useRef(settings);
+  const revisionRef = useRef(revision);
+  const secretDraftsRef = useRef(secretDrafts);
+  const clearSecretsRef = useRef(clearSecrets);
+  const saveTimerRef = useRef<number | null>(null);
+  const savingRef = useRef(false);
+  const pendingSaveRef = useRef(false);
+  const changeVersionRef = useRef(0);
 
   const load = useCallback(async () => {
     if (!siteId || typeof backend.adminPaymentSettings !== 'function') {
@@ -144,10 +199,15 @@ function PaymentsInner() {
         backend.adminPaymentSettings(siteId),
         backend.adminPaymentSummary?.(siteId) ?? Promise.resolve(null),
       ]);
-      setSettings({ ...EMPTY_SETTINGS, ...saved.settings, providers: saved.settings.providers ?? {} });
+      const loaded = normalizePaymentSettings(saved.settings);
+      setSettings(loaded);
+      settingsRef.current = loaded;
+      revisionRef.current = saved.revision;
       setRevision(saved.revision);
       setConfigured(saved.secrets_configured ?? {});
       setSummary(overview);
+      setSaveState('idle');
+      setSaveMessage('');
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -218,46 +278,150 @@ function PaymentsInner() {
     if (tab === 'after-sales') void loadAfterSales();
   }, [tab, loadAfterSales]);
 
+  const persistSettings = useCallback(async () => {
+    if (!siteId || typeof backend.savePaymentSettings !== 'function') return;
+    saveTimerRef.current = null;
+    if (savingRef.current) {
+      pendingSaveRef.current = true;
+      return;
+    }
+    savingRef.current = true;
+    const sentVersion = changeVersionRef.current;
+    const sentSettings = settingsRef.current;
+    const sentDrafts = secretDraftsRef.current;
+    const sentClear = clearSecretsRef.current;
+    setSaveState('saving');
+    setSaveMessage('');
+    try {
+      const secrets: Record<string, string> = {};
+      for (const [key, value] of Object.entries(sentDrafts)) {
+        if (value.trim()) secrets[key] = value.trim();
+      }
+      const saved = await backend.savePaymentSettings(siteId, {
+        settings: sentSettings,
+        secrets,
+        clear_secrets: sentClear,
+        revision: revisionRef.current,
+      });
+      revisionRef.current = saved.revision;
+      setRevision(saved.revision);
+      setConfigured(saved.secrets_configured ?? {});
+      if (changeVersionRef.current === sentVersion) {
+        const loaded = normalizePaymentSettings(saved.settings);
+        settingsRef.current = loaded;
+        setSettings(loaded);
+        secretDraftsRef.current = {};
+        setSecretDrafts({});
+        clearSecretsRef.current = [];
+        setClearSecrets([]);
+      }
+      setSaveState('saved');
+    } catch (err) {
+      setSaveState('error');
+      setSaveMessage(errorText(err));
+    } finally {
+      savingRef.current = false;
+      if (pendingSaveRef.current || changeVersionRef.current !== sentVersion) {
+        pendingSaveRef.current = false;
+        saveTimerRef.current = window.setTimeout(() => void persistSettings(), 60);
+      }
+    }
+  }, [backend, siteId]);
+
+  const scheduleAutoSave = useCallback(
+    (delay = 650) => {
+      changeVersionRef.current += 1;
+      setSaveState('dirty');
+      setSaveMessage('');
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+      }
+      saveTimerRef.current = window.setTimeout(() => void persistSettings(), delay);
+    },
+    [persistSettings],
+  );
+
   const updateSettings = (patch: Partial<PaymentSettings>) => {
-    setSettings((current) => ({ ...current, ...patch }));
+    const next = { ...settingsRef.current, ...patch };
+    settingsRef.current = next;
+    setSettings(next);
+    scheduleAutoSave();
   };
 
   const updateProvider = (id: PaymentProviderId, patch: Record<string, unknown>) => {
-    setSettings((current) => ({
+    const current = settingsRef.current;
+    const next = {
       ...current,
       providers: {
         ...current.providers,
         [id]: { ...(current.providers[id] ?? { enabled: false }), ...patch },
       },
-    }));
+    };
+    settingsRef.current = next;
+    setSettings(next);
+    scheduleAutoSave();
   };
 
-  const save = async () => {
-    if (!siteId || typeof backend.savePaymentSettings !== 'function') return;
-    setBusy(true);
-    try {
-      const secrets: Record<string, string> = {};
-      for (const [key, value] of Object.entries(secretDrafts)) {
-        if (value.trim()) secrets[key] = value.trim();
-      }
-      const saved = await backend.savePaymentSettings(siteId, {
-        settings,
-        secrets,
-        clear_secrets: clearSecrets,
-        revision,
-      });
-      setSettings({ ...EMPTY_SETTINGS, ...saved.settings, providers: saved.settings.providers ?? {} });
-      setRevision(saved.revision);
-      setConfigured(saved.secrets_configured ?? {});
-      setSecretDrafts({});
-      setClearSecrets([]);
-      toast.push('ok', t('支付设置已保存'));
-      void load();
-    } catch (err) {
-      toast.push('error', t('保存失败'), errorText(err));
-    } finally {
-      setBusy(false);
+  const updateVIPPlans = (plans: VIPPlan[]) => {
+    const first = plans[0] ?? EMPTY_VIP_PLAN;
+    updateSettings({ vip_plans: plans, vip: first });
+  };
+
+  const changeSecretDraft = (key: string, value: string) => {
+    const next = { ...secretDraftsRef.current, [key]: value };
+    secretDraftsRef.current = next;
+    setSecretDrafts(next);
+    changeVersionRef.current += 1;
+    setSaveState('dirty');
+    setSaveMessage('');
+  };
+
+  const flushSecretSave = () => {
+    if (Object.values(secretDraftsRef.current).some((value) => value.trim())) {
+      scheduleAutoSave(0);
     }
+  };
+
+  const toggleClearSecret = (key: string, checked: boolean) => {
+    const next = checked
+      ? Array.from(new Set([...clearSecretsRef.current, key]))
+      : clearSecretsRef.current.filter((item) => item !== key);
+    clearSecretsRef.current = next;
+    setClearSecrets(next);
+    scheduleAutoSave(checked ? 0 : 300);
+  };
+
+  const addVIPPlan = () => {
+    const plans = settingsRef.current.vip_plans ?? [];
+    if (plans.length >= 12) {
+      toast.push('error', t('最多设置 12 个会员方案'));
+      return;
+    }
+    const palette = ['#8b5cf6', '#0ea5e9', '#f59e0b', '#10b981', '#ec4899'];
+    const index = plans.length + 1;
+    updateVIPPlans([
+      ...plans,
+      {
+        ...EMPTY_VIP_PLAN,
+        id: newVipPlanId(),
+        names: { 'zh-CN': t('新会员方案 {n}', { n: index }), en: `Plan ${index}` },
+        color: palette[(index - 1) % palette.length],
+      },
+    ]);
+  };
+
+  const removeVIPPlan = (index: number) => {
+    const plans = settingsRef.current.vip_plans ?? [];
+    if (plans.length <= 1) {
+      toast.push('error', t('至少保留一个会员方案'));
+      return;
+    }
+    updateVIPPlans(plans.filter((_, planIndex) => planIndex !== index));
+  };
+
+  const updateVIPPlan = (index: number, patch: Partial<VIPPlan>) => {
+    const plans = settingsRef.current.vip_plans ?? [];
+    updateVIPPlans(plans.map((plan, planIndex) => (planIndex === index ? { ...plan, ...patch } : plan)));
   };
 
   const manualPaid = async () => {
@@ -466,20 +630,37 @@ function PaymentsInner() {
             {settings.enabled ? t('已启用') : t('已停用')}
           </Badge>
           <Badge tone="accent">{settings.currency}</Badge>
+          <span className={`pay-autosave is-${saveState}`} role="status" aria-live="polite">
+            <Icon name={saveState === 'error' ? 'alert' : saveState === 'saving' ? 'refresh' : 'check-circle'} size={14} />
+            {saveState === 'saving'
+              ? t('正在自动保存…')
+              : saveState === 'saved'
+                ? t('已自动保存')
+                : saveState === 'dirty'
+                  ? t('有改动，即将自动保存')
+                  : saveState === 'error'
+                    ? t('自动保存失败')
+                    : t('自动保存已开启')}
+          </span>
+          {saveState === 'error' ? (
+            <Button variant="quiet" size="sm" onClick={() => void persistSettings()}>
+              {t('重试')}
+            </Button>
+          ) : null}
           <Button variant="secondary" onClick={() => void load()}>
             <Icon name="refresh" size={15} /> {t('刷新')}
           </Button>
         </div>
       </header>
 
-      <div className="admin-tabs" role="tablist">
+      <div className="admin-tabs pay-tabs" role="tablist">
         {TABS.map((item) => (
           <button
             key={item}
             type="button"
             role="tab"
             aria-selected={tab === item}
-            className={tab === item ? 'is-active' : undefined}
+            className={`admin-tab pay-tab${tab === item ? ' is-active' : ''}`}
             onClick={() => setTab(item)}
           >
             {labels[item]}
@@ -492,8 +673,12 @@ function PaymentsInner() {
       ) : null}
 
       {tab === 'settings' ? (
-        <div className="pay-layout">
-          <div className="form-stack">
+        <div className="form-stack pay-settings-stack">
+          {saveState === 'error' && saveMessage ? (
+            <Callout tone="danger" icon="alert">
+              {t('自动保存失败：{message}', { message: saveMessage })}
+            </Callout>
+          ) : null}
             <section className="panel">
               <div className="panel-head">
                 <h3>{t('总开关与币种')}</h3>
@@ -599,108 +784,137 @@ function PaymentsInner() {
 
             <section className="panel">
               <div className="panel-head">
-                <h3>{t('会员方案')}</h3>
-                <p className="muted">{t('单一套餐；有效期内免费阅读付费文章并下载附件。')}</p>
+                <div>
+                  <h3>{t('会员方案')}</h3>
+                  <p className="muted">
+                    {t('可以设置多个会员方案；有效期内免费阅读付费文章并下载附件，用户可自行选择方案。')}
+                  </p>
+                </div>
+                <Button variant="secondary" size="sm" onClick={addVIPPlan}>
+                  <Icon name="plus" size={15} /> {t('新增方案')}
+                </Button>
               </div>
               <div className="panel-body form-stack">
-                <Toggle
-                  checked={settings.vip.enabled}
-                  onChange={(checked) =>
-                    updateSettings({ vip: { ...settings.vip, enabled: checked } })
-                  }
-                  label={t('启用会员方案')}
-                />
-                <div className="form-grid">
-                  <Field label={t('价格')}>
-                    <Input
-                      value={String(settings.vip.price_minor / 10 ** (settings.currency === 'JPY' ? 0 : 2))}
-                      onChange={(event) => {
-                        const parsed = parseMoneyInput(event.target.value, settings.currency);
-                        if (parsed !== null) updateSettings({ vip: { ...settings.vip, price_minor: parsed } });
-                      }}
-                    />
-                  </Field>
-                  <Field label={t('时长（天）')}>
-                    <Input
-                      type="number"
-                      min={1}
-                      max={3650}
-                      value={String(settings.vip.duration_days)}
-                      onChange={(event) =>
-                        updateSettings({
-                          vip: { ...settings.vip, duration_days: Number(event.target.value) || 1 },
-                        })
-                      }
-                    />
-                  </Field>
-                  <Field label={t('中文名称')}>
-                    <Input
-                      value={settings.vip.names['zh-CN'] ?? ''}
-                      maxLength={40}
-                      onChange={(event) =>
-                        updateSettings({
-                          vip: { ...settings.vip, names: { ...settings.vip.names, 'zh-CN': event.target.value } },
-                        })
-                      }
-                    />
-                  </Field>
-                  <Field label={t('英文名称')}>
-                    <Input
-                      value={settings.vip.names.en ?? ''}
-                      maxLength={40}
-                      onChange={(event) =>
-                        updateSettings({
-                          vip: { ...settings.vip, names: { ...settings.vip.names, en: event.target.value } },
-                        })
-                      }
-                    />
-                  </Field>
-                  <Field label={t('图标')} hint={t('图标名，例如 sparkle、credit-card。')}>
-                    <Input
-                      value={settings.vip.icon}
-                      maxLength={32}
-                      onChange={(event) =>
-                        updateSettings({ vip: { ...settings.vip, icon: event.target.value } })
-                      }
-                    />
-                  </Field>
-                  <Field label={t('字体颜色')}>
-                    <input
-                      type="color"
-                      className="input"
-                      value={safeVipColor(settings.vip.color)}
-                      onChange={(event) =>
-                        updateSettings({ vip: { ...settings.vip, color: event.target.value } })
-                      }
-                    />
-                  </Field>
-                </div>
-                <div className="pay-vip-preview">
-                  <span style={{ color: safeVipColor(settings.vip.color) }}>
-                    <Icon name={safeVipIcon(settings.vip.icon) as never} size={16} />{' '}
-                    {vipPlanName(settings.vip)}
-                  </span>
-                  <span className="faint">
-                    {formatMoney(settings.vip.price_minor, settings.currency)} ·{' '}
-                    {t('{days} 天', { days: settings.vip.duration_days })}
-                  </span>
-                </div>
+                {(settings.vip_plans ?? []).map((plan, index) => (
+                  <div className={`vip-plan-editor${plan.enabled ? '' : ' is-disabled'}`} key={plan.id ?? index}>
+                    <div className="vip-plan-editor-head">
+                      <div className="vip-plan-editor-title">
+                        <span className="vip-plan-editor-icon" style={{ color: safeVipColor(plan.color) }}>
+                          <Icon name={safeVipIcon(plan.icon) as never} size={18} />
+                        </span>
+                        <div>
+                          <strong>{vipPlanName(plan) || t('未命名方案')}</strong>
+                          <span className="tiny faint">#{plan.id}</span>
+                        </div>
+                      </div>
+                      <div className="row gap-8" style={{ flexWrap: 'wrap' }}>
+                        <Toggle
+                          checked={plan.enabled}
+                          onChange={(checked) => updateVIPPlan(index, { enabled: checked })}
+                          label={plan.enabled ? t('已启用') : t('未启用')}
+                        />
+                        <Button
+                          variant="quiet"
+                          size="sm"
+                          disabled={(settings.vip_plans ?? []).length <= 1}
+                          onClick={() => removeVIPPlan(index)}
+                        >
+                          <Icon name="trash" size={14} /> {t('删除')}
+                        </Button>
+                      </div>
+                    </div>
+                    <div className="form-grid">
+                      <Field label={t('价格')}>
+                        <Input
+                          value={String(plan.price_minor / 10 ** (settings.currency === 'JPY' ? 0 : 2))}
+                          onChange={(event) => {
+                            const parsed = parseMoneyInput(event.target.value, settings.currency);
+                            if (parsed !== null) updateVIPPlan(index, { price_minor: parsed });
+                          }}
+                        />
+                      </Field>
+                      <Field label={t('时长（天）')}>
+                        <Input
+                          type="number"
+                          min={1}
+                          max={3650}
+                          value={String(plan.duration_days)}
+                          onChange={(event) =>
+                            updateVIPPlan(index, { duration_days: Number(event.target.value) || 1 })
+                          }
+                        />
+                      </Field>
+                      <Field label={t('中文名称')}>
+                        <Input
+                          value={plan.names['zh-CN'] ?? ''}
+                          maxLength={40}
+                          onChange={(event) =>
+                            updateVIPPlan(index, { names: { ...plan.names, 'zh-CN': event.target.value } })
+                          }
+                        />
+                      </Field>
+                      <Field label={t('英文名称')}>
+                        <Input
+                          value={plan.names.en ?? ''}
+                          maxLength={40}
+                          onChange={(event) =>
+                            updateVIPPlan(index, { names: { ...plan.names, en: event.target.value } })
+                          }
+                        />
+                      </Field>
+                      <Field label={t('图标')} hint={t('图标名，例如 sparkle、credit-card。')}>
+                        <Input
+                          value={plan.icon}
+                          maxLength={32}
+                          onChange={(event) => updateVIPPlan(index, { icon: event.target.value })}
+                        />
+                      </Field>
+                      <Field label={t('字体颜色')}>
+                        <input
+                          type="color"
+                          className="input"
+                          value={safeVipColor(plan.color)}
+                          onChange={(event) => updateVIPPlan(index, { color: event.target.value })}
+                        />
+                      </Field>
+                    </div>
+                    <div className="pay-vip-preview">
+                      <span style={{ color: safeVipColor(plan.color) }}>
+                        <Icon name={safeVipIcon(plan.icon) as never} size={16} /> {vipPlanName(plan)}
+                      </span>
+                      <span className="faint">
+                        {formatMoney(plan.price_minor, settings.currency)} ·{' '}
+                        {t('{days} 天', { days: plan.duration_days })}
+                      </span>
+                    </div>
+                  </div>
+                ))}
               </div>
             </section>
 
             <section className="panel">
               <div className="panel-head">
                 <h3>{t('支付渠道')}</h3>
-                <p className="muted">{t('留空密钥表示保持不变；勾选“清除”后保存会删除已存储的密钥。')}</p>
+                <p className="muted">
+                  {t('每个平台独立配置；密钥留空表示保持不变，输入后离开输入框会自动保存。')}
+                </p>
               </div>
               <div className="panel-body form-stack">
                 {providers.map(({ id, settings: provider }) => (
-                  <div className="pay-provider" key={id}>
+                  <div className={`pay-provider${provider.enabled ? ' is-enabled' : ' is-disabled'}`} key={id}>
                     <div className="pay-provider-head">
-                      <strong>
-                        <Icon name={id === 'wechat' ? 'message' : id === 'paypal' ? 'wallet' : 'credit-card'} size={16} />{' '}
-                        {providerLabel(id)}
-                      </strong>
+                      <div className="pay-provider-title">
+                        <span className="pay-provider-icon">
+                          <Icon
+                            name={id === 'wechat' ? 'message' : id === 'paypal' ? 'wallet' : 'credit-card'}
+                            size={17}
+                          />
+                        </span>
+                        <div>
+                          <strong>{providerLabel(id)}</strong>
+                          <p className="muted tiny">{t(PROVIDER_HINT[id])}</p>
+                        </div>
+                      </div>
                       <Toggle
                         checked={provider.enabled}
                         onChange={(checked) => updateProvider(id, { enabled: checked })}
@@ -818,16 +1032,15 @@ function PaymentsInner() {
                         return (
                           <Field
                             key={field}
-                            label={t('密钥 {field}', { field })}
+                            label={t(SECRET_LABELS[field] ?? field)}
                             hint={isConfigured ? t('已配置；留空保持不变。') : t('尚未配置。')}
                           >
                             <div className="pay-secret-row">
                               <Input
                                 type="password"
                                 value={secretDrafts[key] ?? ''}
-                                onChange={(event) =>
-                                  setSecretDrafts((current) => ({ ...current, [key]: event.target.value }))
-                                }
+                                onChange={(event) => changeSecretDraft(key, event.target.value)}
+                                onBlur={flushSecretSave}
                                 placeholder={isConfigured ? '••••••••' : ''}
                                 autoComplete="new-password"
                               />
@@ -836,13 +1049,7 @@ function PaymentsInner() {
                                   <input
                                     type="checkbox"
                                     checked={clearSecrets.includes(key)}
-                                    onChange={(event) =>
-                                      setClearSecrets((current) =>
-                                        event.target.checked
-                                          ? [...current, key]
-                                          : current.filter((item) => item !== key),
-                                      )
-                                    }
+                                    onChange={(event) => toggleClearSecret(key, event.target.checked)}
                                   />
                                   {t('清除')}
                                 </label>
@@ -856,28 +1063,13 @@ function PaymentsInner() {
                 ))}
               </div>
             </section>
-          </div>
-
-          <aside className="settings-side">
-            <div className="panel">
-              <div className="panel-head">
-                <h3>{t('保存')}</h3>
-                <p className="muted">{t('密钥只写不读；保存后生效。')}</p>
-              </div>
-              <div className="panel-body form-stack">
-                <Button loading={busy} onClick={() => void save()}>
-                  {t('保存支付设置')}
-                </Button>
-                <Callout tone="info" icon="info">
-                  {t('回调地址示例：{base}/api/v1/payments/callbacks/{provider}/{site}', {
-                    base: settings.notify_base_url || t('站点域名'),
-                    provider: 'provider',
-                    site: siteId.slice(0, 8) || 'site',
-                  })}
-                </Callout>
-              </div>
-            </div>
-          </aside>
+          <Callout tone="info" icon="info">
+            {t('回调地址示例：{base}/api/v1/payments/callbacks/{provider}/{site}', {
+              base: settings.notify_base_url || t('站点域名'),
+              provider: 'provider',
+              site: siteId.slice(0, 8) || 'site',
+            })}
+          </Callout>
         </div>
       ) : null}
 
@@ -1035,7 +1227,7 @@ function PaymentsInner() {
                           <td>
                             {wallet?.vip_active ? (
                               <Badge tone="accent">
-                                {vipPlanName(settings.vip)}
+                                {t('会员')}
                                 {wallet.vip_expires_at ? ` · ${formatDateTime(wallet.vip_expires_at)}` : ''}
                               </Badge>
                             ) : (
@@ -1351,6 +1543,7 @@ function OverviewTab({
 }) {
   const t = useT();
   const configuredCount = Object.values(configured).filter(Boolean).length;
+  const enabledVIPPlans = (settings.vip_plans ?? []).filter((plan) => plan.enabled);
   const cards = [
     { label: t('已支付订单'), value: summary ? String(summary.paid_orders) : '—' },
     { label: t('平台收入'), value: summary ? formatMoney(summary.revenue_minor, summary.currency) : '—' },
@@ -1392,15 +1585,21 @@ function OverviewTab({
             {' · '}
             {t('已配置密钥：{count}', { count: configuredCount })}
           </p>
-          <p className="muted">
-            {settings.vip.enabled
-              ? t('会员方案：{name} · {price} / {days} 天', {
-                  name: vipPlanName(settings.vip),
-                  price: formatMoney(settings.vip.price_minor, settings.currency),
-                  days: settings.vip.duration_days,
-                })
-              : t('会员方案尚未启用。')}
-          </p>
+          {enabledVIPPlans.length ? (
+            <p className="muted">
+              {enabledVIPPlans
+                .map((plan) =>
+                  t('会员方案：{name} · {price} / {days} 天', {
+                    name: vipPlanName(plan),
+                    price: formatMoney(plan.price_minor, settings.currency),
+                    days: plan.duration_days,
+                  }),
+                )
+                .join('；')}
+            </p>
+          ) : (
+            <p className="muted">{t('会员方案尚未启用。')}</p>
+          )}
         </div>
       </section>
     </div>

@@ -101,6 +101,7 @@ type Options struct {
 	WeChatJSAPIEnabled    bool             `json:"wechat_jsapi_enabled"`
 	Providers             []ProviderOption `json:"providers"`
 	VIP                   PublicVIPPlan    `json:"vip"`
+	VIPPlans              []PublicVIPPlan  `json:"vip_plans"`
 }
 
 // ProviderOption is one enabled checkout option.
@@ -111,12 +112,25 @@ type ProviderOption struct {
 
 // PublicVIPPlan is the public projection of the membership product.
 type PublicVIPPlan struct {
+	ID           string            `json:"id"`
 	Enabled      bool              `json:"enabled"`
 	PriceMinor   int64             `json:"price_minor"`
 	DurationDays int               `json:"duration_days"`
 	Names        map[string]string `json:"names"`
 	Icon         string            `json:"icon"`
 	Color        string            `json:"color"`
+}
+
+func publicVIPPlan(plan VIPPlan) PublicVIPPlan {
+	return PublicVIPPlan{
+		ID:           plan.ID,
+		Enabled:      plan.Enabled,
+		PriceMinor:   plan.PriceMinor,
+		DurationDays: plan.DurationDays,
+		Names:        plan.Names,
+		Icon:         plan.Icon,
+		Color:        plan.Color,
+	}
 }
 
 // AdminSettings is the administrator projection: no secret values, only which
@@ -277,17 +291,17 @@ func (s *Service) Options(ctx context.Context, siteID string) (Options, error) {
 		WeChatJSAPIEnabled: settings.Providers[ProviderWeChat].Enabled && !settings.Providers[ProviderWeChat].WeChatJSAPIDisabled &&
 			strings.TrimSpace(secrets[ProviderWeChat+".app_secret"]) != "",
 		Providers: []ProviderOption{},
-		VIP: PublicVIPPlan{
-			Enabled:      settings.VIP.Enabled,
-			PriceMinor:   settings.VIP.PriceMinor,
-			DurationDays: settings.VIP.DurationDays,
-			Names:        settings.VIP.Names,
-			Icon:         settings.VIP.Icon,
-			Color:        settings.VIP.Color,
-		},
+		VIPPlans:  []PublicVIPPlan{},
+	}
+	if plan, ok := settings.FirstVIPPlan(); ok {
+		out.VIP = publicVIPPlan(plan)
+	}
+	for _, plan := range settings.EnabledVIPPlans() {
+		out.VIPPlans = append(out.VIPPlans, publicVIPPlan(plan))
 	}
 	if !settings.Enabled {
 		out.VIP.Enabled = false
+		out.VIPPlans = []PublicVIPPlan{}
 		return out, nil
 	}
 	for _, id := range []string{ProviderStripe, ProviderEpayCard, ProviderPayPal, ProviderWeChat, ProviderAlipay, ProviderEpay} {
@@ -467,13 +481,9 @@ func (s *Service) WalletSummary(ctx context.Context, actor Actor) (WalletSummary
 }
 
 func (s *Service) vipStatus(ctx context.Context, siteID, userID string, settings Settings) (VIPStatus, error) {
-	plan := PublicVIPPlan{
-		Enabled:      settings.VIP.Enabled,
-		PriceMinor:   settings.VIP.PriceMinor,
-		DurationDays: settings.VIP.DurationDays,
-		Names:        settings.VIP.Names,
-		Icon:         settings.VIP.Icon,
-		Color:        settings.VIP.Color,
+	plan := PublicVIPPlan{}
+	if fallback, ok := settings.FirstVIPPlan(); ok {
+		plan = publicVIPPlan(fallback)
 	}
 	if userID == "" {
 		return VIPStatus{Plan: plan}, nil
@@ -485,8 +495,25 @@ func (s *Service) vipStatus(ctx context.Context, siteID, userID string, settings
 	if !ok {
 		return VIPStatus{Plan: plan}, nil
 	}
+	if activePlan, found := s.membershipPlan(ctx, siteID, membership, settings); found {
+		plan = publicVIPPlan(activePlan)
+	}
 	expires := membership.ExpiresAt
 	return VIPStatus{Active: true, ExpiresAt: &expires, Plan: plan}, nil
+}
+
+// membershipPlan resolves the plan snapshot a membership was bought under. The
+// order's target_id is the plan id; older memberships without one fall back to
+// the first enabled plan.
+func (s *Service) membershipPlan(ctx context.Context, siteID string, membership Membership, settings Settings) (VIPPlan, bool) {
+	if membership.OrderID != "" {
+		if order, err := s.repo.Order(ctx, siteID, membership.OrderID); err == nil {
+			if plan, ok := settings.VIPPlanByID(order.TargetID); ok {
+				return plan, true
+			}
+		}
+	}
+	return settings.FirstVIPPlan()
 }
 
 // Entries returns one page of the caller's ledger.
@@ -703,14 +730,24 @@ func (s *Service) Purchase(ctx context.Context, actor Actor, in PurchaseInput) (
 			return PurchaseResult{Settled: true, AlreadyOwned: true, Access: access}, nil
 		}
 	case PurposeVIP:
-		if !settings.VIP.Enabled {
+		var plan VIPPlan
+		var found bool
+		if strings.TrimSpace(in.TargetID) != "" {
+			plan, found = settings.VIPPlanByID(in.TargetID)
+			if !found {
+				return PurchaseResult{}, fmt.Errorf("%w: unknown VIP plan", ErrInvalidInput)
+			}
+		} else {
+			plan, found = settings.FirstVIPPlan()
+		}
+		if !found || !plan.Enabled {
 			return PurchaseResult{}, fmt.Errorf("%w: VIP is not available", ErrNotConfigured)
 		}
-		if settings.VIP.PriceMinor <= 0 {
+		if plan.PriceMinor <= 0 {
 			return PurchaseResult{}, fmt.Errorf("%w: VIP price is invalid", ErrInvalidInput)
 		}
-		amount = settings.VIP.PriceMinor
-		targetID = ""
+		amount = plan.PriceMinor
+		targetID = plan.ID
 	default:
 		return PurchaseResult{}, fmt.Errorf("%w: unknown purchase purpose", ErrInvalidInput)
 	}
@@ -747,6 +784,12 @@ func (s *Service) purchaseWithWallet(ctx context.Context, actor Actor, settings 
 		RequestHash:    in.RequestHash,
 		ExpiresAt:      s.now(),
 	}
+	vipDays := settings.VIP.DurationDays
+	if in.Purpose == PurposeVIP {
+		if plan, ok := settings.VIPPlanByID(targetID); ok {
+			vipDays = plan.DurationDays
+		}
+	}
 	settled, wallet, err := s.repo.BuyWithBalance(ctx, BalancePurchase{
 		Order:           order,
 		WalletSiteID:    actor.SiteID,
@@ -755,7 +798,7 @@ func (s *Service) purchaseWithWallet(ctx context.Context, actor Actor, settings 
 		Currency:        settings.Currency,
 		Purpose:         in.Purpose,
 		TargetID:        targetID,
-		VIPDurationDays: settings.VIP.DurationDays,
+		VIPDurationDays: vipDays,
 		Audit: Audit{
 			SiteID:  actor.SiteID,
 			ActorID: actor.UserID,
@@ -773,7 +816,7 @@ func (s *Service) purchaseWithWallet(ctx context.Context, actor Actor, settings 
 		return PurchaseResult{}, err
 	}
 	result := PurchaseResult{Settled: true, Order: &settled, Wallet: &wallet}
-	if settled.TargetID != "" {
+	if in.Purpose == PurposeArticle && settled.TargetID != "" {
 		entitlement, ok, err := s.repo.Entitlement(ctx, actor.SiteID, actor.UserID, settled.TargetID)
 		if err == nil && ok {
 			result.Entitlement = &entitlement
@@ -927,7 +970,7 @@ func (s *Service) settle(ctx context.Context, order Order, result CallbackResult
 		Currency:        order.Currency,
 		PaidAt:          paidAt,
 		Points:          points,
-		VIPDurationDays: settings.VIP.DurationDays,
+		VIPDurationDays: vipDurationDaysForOrder(settings, order),
 		Audit: Audit{
 			SiteID:  order.SiteID,
 			ActorID: order.UserID,
@@ -995,19 +1038,23 @@ func (s *Service) MembershipBadge(ctx context.Context, siteID, userID string) (M
 	if userID == "" {
 		return MembershipBadge{}, nil
 	}
-	_, active, err := s.repo.ActiveMembership(ctx, siteID, userID, s.now())
+	membership, active, err := s.repo.ActiveMembership(ctx, siteID, userID, s.now())
 	if err != nil {
 		return MembershipBadge{}, err
 	}
 	if !active {
 		return MembershipBadge{}, nil
 	}
+	plan, ok := s.membershipPlan(ctx, siteID, membership, settings)
+	if !ok {
+		return MembershipBadge{}, nil
+	}
 	return MembershipBadge{
 		Active: true,
-		Name:   settings.VIP.Name("zh-CN"),
-		Names:  settings.VIP.Names,
-		Icon:   settings.VIP.Icon,
-		Color:  settings.VIP.Color,
+		Name:   plan.Name("zh-CN"),
+		Names:  plan.Names,
+		Icon:   plan.Icon,
+		Color:  plan.Color,
 	}, nil
 }
 
@@ -1127,7 +1174,7 @@ func (s *Service) MarkPaid(ctx context.Context, actor Actor, siteID, orderID, no
 		OrderID:         order.ID,
 		PaidAt:          s.now(),
 		Points:          pointsForOrder(settings, order),
-		VIPDurationDays: settings.VIP.DurationDays,
+		VIPDurationDays: vipDurationDaysForOrder(settings, order),
 		Audit: Audit{
 			SiteID:    siteID,
 			ActorID:   actor.UserID,
@@ -1151,6 +1198,17 @@ func pointsForOrder(settings Settings, order Order) int64 {
 		return 0
 	}
 	return PointsFor(order.Currency, order.AmountMinor, settings.PointsPerUnit)
+}
+
+// vipDurationDaysForOrder reads the purchased plan's duration from target_id,
+// falling back to the legacy/first plan for orders created before multi-plan.
+func vipDurationDaysForOrder(settings Settings, order Order) int {
+	if order.Purpose == PurposeVIP {
+		if plan, ok := settings.VIPPlanByID(order.TargetID); ok {
+			return plan.DurationDays
+		}
+	}
+	return settings.VIP.DurationDays
 }
 
 // BatchWallets enriches the member list with balance/points/VIP.

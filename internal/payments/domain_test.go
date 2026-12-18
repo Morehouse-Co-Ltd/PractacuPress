@@ -68,6 +68,39 @@ func TestValidateSettings(t *testing.T) {
 	}
 }
 
+func TestVIPPlansNormalizeAndValidate(t *testing.T) {
+	settings := DefaultSettings()
+	settings.VIPPlans = []VIPPlan{
+		{ID: "month", Enabled: true, PriceMinor: 1000, DurationDays: 30,
+			Names: map[string]string{"zh-CN": "月卡"}, Icon: "sparkle", Color: "#8b5cf6"},
+		{ID: "year", Enabled: true, PriceMinor: 10000, DurationDays: 365,
+			Names: map[string]string{"zh-CN": "年卡"}, Icon: "credit-card", Color: "#0ea5e9"},
+	}
+	normalized := NormalizeSettings(settings)
+	if len(normalized.VIPPlans) != 2 || normalized.VIP.ID != "month" {
+		t.Fatalf("normalized plans = %#v", normalized.VIPPlans)
+	}
+	if err := ValidateSettings(normalized); err != nil {
+		t.Fatalf("valid plans rejected: %v", err)
+	}
+	if _, ok := normalized.VIPPlanByID("year"); !ok {
+		t.Fatal("year plan not found")
+	}
+	duplicate := normalized
+	duplicate.VIPPlans = []VIPPlan{normalized.VIPPlans[0], normalized.VIPPlans[0]}
+	if err := ValidateSettings(duplicate); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("duplicate plan error = %v", err)
+	}
+	legacy := DefaultSettings()
+	legacy.VIP.Enabled = true
+	legacy.VIP.PriceMinor = 500
+	legacy.VIP.Names = map[string]string{"zh-CN": "会员"}
+	legacyPlans := NormalizeSettings(legacy).VIPPlans
+	if len(legacyPlans) != 1 || legacyPlans[0].ID != "default" {
+		t.Fatalf("legacy VIP was not projected: %#v", legacyPlans)
+	}
+}
+
 func TestProviderCurrencyAndConfigured(t *testing.T) {
 	if ProviderSupportsCurrency(ProviderWeChat, "USD") {
 		t.Fatal("WeChat must not advertise USD")

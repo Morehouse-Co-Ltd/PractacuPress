@@ -185,6 +185,9 @@ func (a Actor) CanManage() bool {
 
 // VIPPlan is the one configurable membership product.
 type VIPPlan struct {
+	// ID identifies the plan inside one site. Orders store it in target_id so a
+	// membership row can still be attributed after the plan list changes.
+	ID           string            `json:"id"`
 	Enabled      bool              `json:"enabled"`
 	PriceMinor   int64             `json:"price_minor"`
 	DurationDays int               `json:"duration_days"`
@@ -223,18 +226,21 @@ type ProviderSettings struct {
 
 // Settings is the stored non-secret configuration of one site.
 type Settings struct {
-	Enabled               bool                        `json:"enabled"`
-	Currency              string                      `json:"currency"`
-	WalletEnabled         bool                        `json:"wallet_enabled"`
-	PointsEnabled         bool                        `json:"points_enabled"`
-	PointsPerUnit         int64                       `json:"points_per_unit"`
-	RechargeMinMinor      int64                       `json:"recharge_min_minor"`
-	RechargeMaxMinor      int64                       `json:"recharge_max_minor"`
-	DefaultPreviewPercent int                         `json:"default_preview_percent"`
-	AttachmentsLocked     bool                        `json:"attachments_locked"`
-	NotifyBaseURL         string                      `json:"notify_base_url"`
-	VIP                   VIPPlan                     `json:"vip"`
-	Providers             map[string]ProviderSettings `json:"providers"`
+	Enabled               bool    `json:"enabled"`
+	Currency              string  `json:"currency"`
+	WalletEnabled         bool    `json:"wallet_enabled"`
+	PointsEnabled         bool    `json:"points_enabled"`
+	PointsPerUnit         int64   `json:"points_per_unit"`
+	RechargeMinMinor      int64   `json:"recharge_min_minor"`
+	RechargeMaxMinor      int64   `json:"recharge_max_minor"`
+	DefaultPreviewPercent int     `json:"default_preview_percent"`
+	AttachmentsLocked     bool    `json:"attachments_locked"`
+	NotifyBaseURL         string  `json:"notify_base_url"`
+	VIP                   VIPPlan `json:"vip"`
+	// VIPPlans is the current list. VIP mirrors the first plan so older stored
+	// documents and older clients keep working; this field wins when non-empty.
+	VIPPlans  []VIPPlan                   `json:"vip_plans"`
+	Providers map[string]ProviderSettings `json:"providers"`
 }
 
 // DefaultSettings is the state of a site that never opened the payments page.
@@ -294,10 +300,93 @@ func NormalizeSettings(in Settings) Settings {
 		out.Providers[id] = provider
 	}
 	out.NotifyBaseURL = strings.TrimRight(strings.TrimSpace(out.NotifyBaseURL), "/")
-	out.VIP.Names = normalizeNames(out.VIP.Names)
-	out.VIP.Icon = strings.TrimSpace(out.VIP.Icon)
-	out.VIP.Color = strings.ToUpper(strings.TrimSpace(out.VIP.Color))
+	out.VIPPlans = normalizeVIPPlans(out.VIP, out.VIPPlans)
+	if len(out.VIPPlans) > 0 {
+		out.VIP = out.VIPPlans[0]
+	}
 	return out
+}
+
+func normalizeVIPPlans(legacy VIPPlan, plans []VIPPlan) []VIPPlan {
+	if len(plans) == 0 {
+		plans = []VIPPlan{legacy}
+	}
+	out := make([]VIPPlan, 0, len(plans))
+	for index, plan := range plans {
+		plan.ID = strings.TrimSpace(plan.ID)
+		if plan.ID == "" {
+			if index == 0 {
+				plan.ID = "default"
+			} else {
+				plan.ID = fmt.Sprintf("vip-%d", index+1)
+			}
+		}
+		plan.Names = normalizeNames(plan.Names)
+		plan.Icon = strings.TrimSpace(plan.Icon)
+		plan.Color = strings.ToUpper(strings.TrimSpace(plan.Color))
+		out = append(out, plan)
+	}
+	return out
+}
+
+// EffectiveVIPPlans returns the stored list or the legacy single plan projected
+// as a one-item list.
+func (s Settings) EffectiveVIPPlans() []VIPPlan {
+	if len(s.VIPPlans) > 0 {
+		return s.VIPPlans
+	}
+	return normalizeVIPPlans(s.VIP, nil)
+}
+
+// EnabledVIPPlans returns enabled plans in display order.
+func (s Settings) EnabledVIPPlans() []VIPPlan {
+	out := make([]VIPPlan, 0)
+	for _, plan := range s.EffectiveVIPPlans() {
+		if plan.Enabled {
+			out = append(out, plan)
+		}
+	}
+	return out
+}
+
+// VIPPlanByID finds one plan by its stable id.
+func (s Settings) VIPPlanByID(id string) (VIPPlan, bool) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return VIPPlan{}, false
+	}
+	for _, plan := range s.EffectiveVIPPlans() {
+		if plan.ID == id {
+			return plan, true
+		}
+	}
+	return VIPPlan{}, false
+}
+
+// FirstVIPPlan returns the first enabled plan, falling back to the first plan.
+func (s Settings) FirstVIPPlan() (VIPPlan, bool) {
+	plans := s.EffectiveVIPPlans()
+	for _, plan := range plans {
+		if plan.Enabled {
+			return plan, true
+		}
+	}
+	if len(plans) > 0 {
+		return plans[0], true
+	}
+	return VIPPlan{}, false
+}
+
+func validVIPPlanID(value string) bool {
+	if len(value) == 0 || len(value) > 40 {
+		return false
+	}
+	for _, r := range value {
+		if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' && r != '_' {
+			return false
+		}
+	}
+	return true
 }
 
 func normalizeNames(in map[string]string) map[string]string {
@@ -331,25 +420,39 @@ func ValidateSettings(in Settings) error {
 	if in.DefaultPreviewPercent < 0 || in.DefaultPreviewPercent > 95 {
 		return fmt.Errorf("%w: default_preview_percent must be between 0 and 95", ErrInvalidInput)
 	}
-	if in.VIP.Enabled {
-		if in.VIP.PriceMinor <= 0 {
-			return fmt.Errorf("%w: VIP price must be positive when the plan is enabled", ErrInvalidInput)
-		}
-		if in.VIP.DurationDays < 1 || in.VIP.DurationDays > 3650 {
-			return fmt.Errorf("%w: VIP duration must be between 1 and 3650 days", ErrInvalidInput)
-		}
-		if strings.TrimSpace(in.VIP.Names["zh-CN"]) == "" {
-			return fmt.Errorf("%w: VIP needs a zh-CN name", ErrInvalidInput)
-		}
+	plans := NormalizeSettings(in).VIPPlans
+	if len(plans) > 12 {
+		return fmt.Errorf("%w: at most 12 VIP plans are allowed", ErrInvalidInput)
 	}
-	if in.VIP.PriceMinor < 0 || in.VIP.PriceMinor > 100_000_000 {
-		return fmt.Errorf("%w: VIP price is out of range", ErrInvalidInput)
-	}
-	if in.VIP.Icon != "" && !validIconName(in.VIP.Icon) {
-		return fmt.Errorf("%w: VIP icon must be a lowercase icon name", ErrInvalidInput)
-	}
-	if in.VIP.Color != "" && !validHexColor(in.VIP.Color) {
-		return fmt.Errorf("%w: VIP color must be #RRGGBB", ErrInvalidInput)
+	seenPlans := map[string]struct{}{}
+	for _, plan := range plans {
+		if !validVIPPlanID(plan.ID) {
+			return fmt.Errorf("%w: VIP plan id is invalid", ErrInvalidInput)
+		}
+		if _, exists := seenPlans[plan.ID]; exists {
+			return fmt.Errorf("%w: duplicate VIP plan id %q", ErrInvalidInput, plan.ID)
+		}
+		seenPlans[plan.ID] = struct{}{}
+		if plan.Enabled {
+			if plan.PriceMinor <= 0 {
+				return fmt.Errorf("%w: VIP price must be positive when the plan is enabled", ErrInvalidInput)
+			}
+			if plan.DurationDays < 1 || plan.DurationDays > 3650 {
+				return fmt.Errorf("%w: VIP duration must be between 1 and 3650 days", ErrInvalidInput)
+			}
+			if strings.TrimSpace(plan.Names["zh-CN"]) == "" {
+				return fmt.Errorf("%w: VIP needs a zh-CN name", ErrInvalidInput)
+			}
+		}
+		if plan.PriceMinor < 0 || plan.PriceMinor > 100_000_000 {
+			return fmt.Errorf("%w: VIP price is out of range", ErrInvalidInput)
+		}
+		if plan.Icon != "" && !validIconName(plan.Icon) {
+			return fmt.Errorf("%w: VIP icon must be a lowercase icon name", ErrInvalidInput)
+		}
+		if plan.Color != "" && !validHexColor(plan.Color) {
+			return fmt.Errorf("%w: VIP color must be #RRGGBB", ErrInvalidInput)
+		}
 	}
 	for id, provider := range in.Providers {
 		if err := validateProviderSettings(id, provider); err != nil {

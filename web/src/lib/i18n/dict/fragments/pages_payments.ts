@@ -325,6 +325,54 @@ const fragment: Dictionary = {
   '在微信内调起支付后请回到本页确认结果。':
     'Complete the payment in WeChat, then return to this page to confirm the result.',
   重新调起微信支付: 'Invoke WeChat Pay again',
+
+  // 自动保存、多平台配置与多会员方案
+  重试: 'Retry',
+  删除: 'Delete',
+  新增方案: 'Add plan',
+  未命名方案: 'Untitled plan',
+  '新会员方案 {n}': 'New membership plan {n}',
+  至少保留一个会员方案: 'Keep at least one membership plan',
+  '最多设置 12 个会员方案': 'At most 12 membership plans are allowed',
+  '可以设置多个会员方案；有效期内免费阅读付费文章并下载附件，用户可自行选择方案。':
+    'Configure multiple membership plans. Each active plan unlocks paid articles and attachments; members choose the plan they want.',
+  '正在自动保存…': 'Saving…',
+  已自动保存: 'Saved automatically',
+  '有改动，即将自动保存': 'Changed — saving soon',
+  自动保存失败: 'Auto-save failed',
+  自动保存已开启: 'Auto-save is on',
+  '自动保存失败：{message}': 'Auto-save failed: {message}',
+  '每个平台独立配置；密钥留空表示保持不变，输入后离开输入框会自动保存。':
+    'Configure each provider separately. Leave a secret blank to keep it; editing a secret saves it when the field loses focus.',
+  'Secret Key': 'Secret Key',
+  'Webhook Secret': 'Webhook Secret',
+  'Client Secret': 'Client Secret',
+  'Webhook ID': 'Webhook ID',
+  商户私钥: 'Merchant private key',
+  'APIv3 密钥': 'APIv3 key',
+  微信支付公钥: 'WeChat Pay public key',
+  '公众号 AppSecret': 'Official account AppSecret',
+  支付宝公钥: 'Alipay public key',
+  商户密钥: 'Merchant key',
+  'Stripe Checkout 银行卡支付，填写 Secret Key 与 Webhook Secret。':
+    'Stripe Checkout card payments. Enter the Secret Key and Webhook Secret.',
+  '易支付银行卡通道，填写网关地址、PID 和商户密钥。':
+    'Epay card channel. Enter the gateway URL, PID and merchant key.',
+  'PayPal Checkout，填写 Client ID 与 Client Secret。':
+    'PayPal Checkout. Enter the Client ID and Client Secret.',
+  '微信支付 Native / H5 / 公众号 JSAPI，填写商户号与证书。':
+    'WeChat Pay Native, H5 and Official Account JSAPI. Enter the merchant ID and certificates.',
+  '支付宝电脑网站支付，填写应用 App ID 与 RSA2 密钥。':
+    'Alipay web payment. Enter the App ID and RSA2 keys.',
+  '彩虹易支付聚合收银台，填写网关地址、PID 和商户密钥。':
+    'Epay aggregator checkout. Enter the gateway URL, PID and merchant key.',
+  选择会员方案: 'Choose a membership plan',
+  '不同方案对应不同价格和有效期，请选择适合你的方案。':
+    'Each plan has its own price and duration. Choose the one that suits you.',
+  已选择: 'Selected',
+  '当前方案：{name}': 'Current plan: {name}',
+  '站长可以在后台「站点设置 → 支付设置」里配置多个会员方案。':
+    'The site owner can configure multiple membership plans under Site settings → Payment settings.',
 };
 
 export default fragment;
