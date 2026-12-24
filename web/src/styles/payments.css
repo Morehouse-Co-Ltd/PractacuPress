@@ -533,6 +533,256 @@ html[data-surface='admin'][data-admin-ui='modern'] .admin-content:has(.payments-
   margin-top: 4px;
 }
 
+.pay-interface-grid {
+  display: grid;
+  /* auto-fit stretches the remaining tracks to fill the whole row. Because a
+     card is fixed at 351px, a two-card list would leave a huge gap between the
+     cards. auto-fill keeps the 351px track and packs cards from the left with
+     the exact 14px gap regardless of how many cards exist. */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 351px), 351px));
+  justify-content: start;
+  gap: 14px;
+}
+
+.pay-interface-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 351px;
+  max-width: 100%;
+  height: 215px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--bg-subtle);
+}
+
+.pay-interface-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pay-interface-card-head > .badge {
+  flex: none;
+  margin-left: auto;
+}
+
+.pay-interface-card-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.pay-interface-card-title strong {
+  display: block;
+  font-size: 14px;
+}
+
+.pay-interface-card-title p {
+  margin: 3px 0 0;
+  max-width: none;
+}
+
+.pay-interface-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  font-size: 12px;
+}
+
+.pay-interface-meta span {
+  color: var(--muted);
+}
+
+.pay-interface-meta strong {
+  font-weight: 600;
+}
+
+.pay-interface-meta .pay-interface-meta-algorithm {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.pay-interface-meta-algorithm strong {
+  color: var(--ink);
+}
+
+.pay-interface-meta + .pay-interface-meta {
+  margin-top: 6px;
+}
+
+.pay-interface-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: auto;
+}
+
+.pay-interface-card-foot .btn {
+  flex: none;
+  text-decoration: none;
+}
+
+.pay-interface-thumb img,
+.pay-interface-upload-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+
+.pay-interface-upload {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.pay-interface-upload-preview {
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+}
+
+.pay-interface-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pay-interface-select-row,
+.pay-interface-method-row {
+  display: grid;
+  grid-template-columns: minmax(0, 360px) minmax(0, 360px);
+  gap: 12px;
+  align-items: start;
+}
+
+/* 支付宝没有签名算法选择后，支付方式占满整行并保持四个选项始终横向排列。 */
+.pay-interface-method-row.is-alipay {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pay-interface-method-row.is-alipay .pay-interface-choices {
+  flex-wrap: nowrap;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.pay-interface-method-row.is-alipay .pay-interface-choices::-webkit-scrollbar {
+  display: none;
+}
+
+.pay-interface-method-row.is-alipay .pay-interface-choice {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* 添加支付接口：复杂配置弹窗与易支付 v1 保持同一宽高；内容在弹窗主体内纵向滚动。 */
+.modal.pay-interface-config-modal.is-uniform-height {
+  height: 735px;
+}
+
+.modal.pay-interface-config-modal.is-scrolling > .modal-body {
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.modal.pay-interface-config-modal.is-scrolling > .modal-body::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.pay-secret-row-textarea {
+  align-items: stretch;
+  flex-direction: column;
+}
+
+.form-grid > .field:has(.pay-secret-textarea) {
+  grid-column: 1 / -1;
+}
+
+.pay-secret-textarea {
+  width: 100%;
+  min-height: 112px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre;
+  overflow-x: auto;
+  resize: vertical;
+}
+
+.pay-secret-row-textarea .pay-clear {
+  align-self: flex-start;
+}
+
+.pay-interface-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease, box-shadow 160ms ease;
+}
+
+.pay-interface-choice:hover {
+  border-color: var(--line-strong);
+}
+
+.pay-interface-choice.is-selected {
+  border-color: var(--ink);
+  background: var(--bg-subtle);
+  box-shadow: 0 0 0 1px var(--ink);
+  font-weight: 600;
+}
+
+.pay-interface-choice input[type='radio'] {
+  accent-color: var(--ink);
+  margin: 0;
+}
+
+.pay-interface-preview {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg-subtle);
+}
+
+.pay-interface-preview strong {
+  display: block;
+  font-size: 13px;
+}
+
+.pay-interface-preview p {
+  margin: 3px 0 0;
+  max-width: none;
+}
+
 @media (max-width: 980px) {
   .pay-layout {
     grid-template-columns: minmax(0, 1fr);
@@ -542,8 +792,49 @@ html[data-surface='admin'][data-admin-ui='modern'] .admin-content:has(.payments-
   }
 }
 
+/* 订单页：行内操作下拉 + 仅选中操作后出现的确定 / 取消按钮。 */
+.order-action-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.order-action-cell .select-wrap {
+  flex: 0 0 auto;
+  width: 112px;
+}
+
+/* 现代后台主题给 .select 设了更高优先级的 42px 高度，这里统一压回与 btn-sm 同高。 */
+.order-action-cell .select-wrap .select,
+html[data-surface='admin'] .admin-shell .order-action-cell .select-wrap .select {
+  width: 100%;
+  height: 30px;
+  padding: 0 26px 0 10px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  line-height: 1.2;
+}
+
+.order-action-cell .select-wrap > svg {
+  right: 8px;
+  width: 13px;
+  height: 13px;
+  margin-top: -6.5px;
+}
+
 @media (max-width: 560px) {
   .pay-stat-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pay-interface-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pay-interface-card {
+    width: 100%;
+  }
+  .pay-interface-select-row,
+  .pay-interface-method-row {
     grid-template-columns: minmax(0, 1fr);
   }
 }

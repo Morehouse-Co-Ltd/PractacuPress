@@ -98,11 +98,6 @@ const fragment: Dictionary = {
   '前端可见': 'Visible in the browser',
   '登录 / 注册 / 评论': 'Sign-in / sign-up / comments',
   // ---- 真实服务端状态 ----
-  '用 CAPTCHA 保护登录、注册、找回密码与评论；密钥只保存在服务端环境变量。':
-    'Protect sign-in, sign-up, password reset, and comments with a CAPTCHA; the secret lives only in the server environment.',
-  校验发生在接口上: 'The check runs on the API endpoints',
-  '人机验证由登录、注册、找回密码与评论接口执行；验证 token 只能使用一次。开启后前台表单会显示对应服务商的组件；本地验证会先调用本站的出题与答题接口换一次性 token，再提交给受保护接口。服务端不具备校验能力时不会校验、也不会显示组件。':
-    'Sign-in, sign-up, password reset, and comment endpoints enforce the challenge, and a token is single use. When it is on, the matching form renders the provider widget; the local check first asks this server for a question, exchanges the answer for a one-shot token, then submits it to the protected endpoint. A deployment that cannot verify the provider shows no widget and checks nothing.',
   '服务端还没有这个服务商的密钥': 'The server has no key for this provider',
   '把下面片段里的 {env} 加进服务端环境变量并重启，验证才会真正生效；在此之前前台不会显示组件。':
     'Add {env} from the snippet below to the server environment and restart; until then the site renders no widget.',

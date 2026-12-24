@@ -2494,7 +2494,7 @@ export class HttpBackend {
   async createRecharge(input: {
     amount_minor: number;
     provider: import('../types').PaymentProviderId;
-    scene?: 'native' | 'h5' | 'jsapi';
+    scene?: import('../types').PaymentScene;
   }): Promise<import('../types').PaymentOrder> {
     return this.request('/me/recharges', {
       method: 'POST',
@@ -2507,7 +2507,7 @@ export class HttpBackend {
     purpose: 'article' | 'vip';
     target_id?: string;
     provider?: import('../types').PaymentProviderId;
-    scene?: 'native' | 'h5' | 'jsapi';
+    scene?: import('../types').PaymentScene;
   }): Promise<import('../types').PaymentPurchaseResult> {
     return this.request('/payments/purchases', {
       method: 'POST',
@@ -2526,8 +2526,26 @@ export class HttpBackend {
     });
   }
 
+  async submitAlipayFaceCode(orderId: string, authCode: string): Promise<import('../types').PaymentOrder> {
+    return this.request(`/payments/orders/${encodeURIComponent(orderId)}/alipay-face`, {
+      method: 'POST',
+      body: JSON.stringify({ auth_code: authCode }),
+    });
+  }
+
+  async cancelAlipayFacePayment(orderId: string): Promise<import('../types').PaymentOrder> {
+    return this.request(`/payments/orders/${encodeURIComponent(orderId)}/alipay-face/timeout`, { method: 'POST' });
+  }
+
   async wechatOAuthStart(next: string): Promise<{ url: string }> {
     return this.request('/payments/wechat/oauth/start', {
+      method: 'POST',
+      body: JSON.stringify({ next }),
+    });
+  }
+
+  async alipayOAuthStart(next: string): Promise<{ url: string }> {
+    return this.request('/payments/alipay/oauth/start', {
       method: 'POST',
       body: JSON.stringify({ next }),
     });
@@ -2611,6 +2629,17 @@ export class HttpBackend {
     return this.request(
       `/sites/${encodeURIComponent(siteId)}/payments/orders/${encodeURIComponent(orderId)}/retry`,
       { method: 'POST' },
+    );
+  }
+
+  async cancelPaymentOrder(
+    siteId: string,
+    orderId: string,
+    note = '',
+  ): Promise<import('../types').PaymentOrder> {
+    return this.request(
+      `/sites/${encodeURIComponent(siteId)}/payments/orders/${encodeURIComponent(orderId)}/cancel`,
+      { method: 'POST', body: JSON.stringify({ note }) },
     );
   }
 

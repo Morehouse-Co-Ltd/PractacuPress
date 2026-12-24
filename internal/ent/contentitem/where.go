@@ -94,6 +94,16 @@ func Slug(v string) predicate.ContentItem {
 	return predicate.ContentItem(sql.FieldEQ(FieldSlug, v))
 }
 
+// PublicID applies equality check predicate on the "public_id" field. It's identical to PublicIDEQ.
+func PublicID(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldEQ(FieldPublicID, v))
+}
+
+// NumericID applies equality check predicate on the "numeric_id" field. It's identical to NumericIDEQ.
+func NumericID(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldEQ(FieldNumericID, v))
+}
+
 // Summary applies equality check predicate on the "summary" field. It's identical to SummaryEQ.
 func Summary(v string) predicate.ContentItem {
 	return predicate.ContentItem(sql.FieldEQ(FieldSummary, v))
@@ -657,6 +667,136 @@ func SlugEqualFold(v string) predicate.ContentItem {
 // SlugContainsFold applies the ContainsFold predicate on the "slug" field.
 func SlugContainsFold(v string) predicate.ContentItem {
 	return predicate.ContentItem(sql.FieldContainsFold(FieldSlug, v))
+}
+
+// PublicIDEQ applies the EQ predicate on the "public_id" field.
+func PublicIDEQ(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldEQ(FieldPublicID, v))
+}
+
+// PublicIDNEQ applies the NEQ predicate on the "public_id" field.
+func PublicIDNEQ(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldNEQ(FieldPublicID, v))
+}
+
+// PublicIDIn applies the In predicate on the "public_id" field.
+func PublicIDIn(vs ...string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldIn(FieldPublicID, vs...))
+}
+
+// PublicIDNotIn applies the NotIn predicate on the "public_id" field.
+func PublicIDNotIn(vs ...string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldNotIn(FieldPublicID, vs...))
+}
+
+// PublicIDGT applies the GT predicate on the "public_id" field.
+func PublicIDGT(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldGT(FieldPublicID, v))
+}
+
+// PublicIDGTE applies the GTE predicate on the "public_id" field.
+func PublicIDGTE(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldGTE(FieldPublicID, v))
+}
+
+// PublicIDLT applies the LT predicate on the "public_id" field.
+func PublicIDLT(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldLT(FieldPublicID, v))
+}
+
+// PublicIDLTE applies the LTE predicate on the "public_id" field.
+func PublicIDLTE(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldLTE(FieldPublicID, v))
+}
+
+// PublicIDContains applies the Contains predicate on the "public_id" field.
+func PublicIDContains(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldContains(FieldPublicID, v))
+}
+
+// PublicIDHasPrefix applies the HasPrefix predicate on the "public_id" field.
+func PublicIDHasPrefix(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldHasPrefix(FieldPublicID, v))
+}
+
+// PublicIDHasSuffix applies the HasSuffix predicate on the "public_id" field.
+func PublicIDHasSuffix(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldHasSuffix(FieldPublicID, v))
+}
+
+// PublicIDEqualFold applies the EqualFold predicate on the "public_id" field.
+func PublicIDEqualFold(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldEqualFold(FieldPublicID, v))
+}
+
+// PublicIDContainsFold applies the ContainsFold predicate on the "public_id" field.
+func PublicIDContainsFold(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldContainsFold(FieldPublicID, v))
+}
+
+// NumericIDEQ applies the EQ predicate on the "numeric_id" field.
+func NumericIDEQ(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldEQ(FieldNumericID, v))
+}
+
+// NumericIDNEQ applies the NEQ predicate on the "numeric_id" field.
+func NumericIDNEQ(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldNEQ(FieldNumericID, v))
+}
+
+// NumericIDIn applies the In predicate on the "numeric_id" field.
+func NumericIDIn(vs ...string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldIn(FieldNumericID, vs...))
+}
+
+// NumericIDNotIn applies the NotIn predicate on the "numeric_id" field.
+func NumericIDNotIn(vs ...string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldNotIn(FieldNumericID, vs...))
+}
+
+// NumericIDGT applies the GT predicate on the "numeric_id" field.
+func NumericIDGT(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldGT(FieldNumericID, v))
+}
+
+// NumericIDGTE applies the GTE predicate on the "numeric_id" field.
+func NumericIDGTE(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldGTE(FieldNumericID, v))
+}
+
+// NumericIDLT applies the LT predicate on the "numeric_id" field.
+func NumericIDLT(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldLT(FieldNumericID, v))
+}
+
+// NumericIDLTE applies the LTE predicate on the "numeric_id" field.
+func NumericIDLTE(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldLTE(FieldNumericID, v))
+}
+
+// NumericIDContains applies the Contains predicate on the "numeric_id" field.
+func NumericIDContains(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldContains(FieldNumericID, v))
+}
+
+// NumericIDHasPrefix applies the HasPrefix predicate on the "numeric_id" field.
+func NumericIDHasPrefix(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldHasPrefix(FieldNumericID, v))
+}
+
+// NumericIDHasSuffix applies the HasSuffix predicate on the "numeric_id" field.
+func NumericIDHasSuffix(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldHasSuffix(FieldNumericID, v))
+}
+
+// NumericIDEqualFold applies the EqualFold predicate on the "numeric_id" field.
+func NumericIDEqualFold(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldEqualFold(FieldNumericID, v))
+}
+
+// NumericIDContainsFold applies the ContainsFold predicate on the "numeric_id" field.
+func NumericIDContainsFold(v string) predicate.ContentItem {
+	return predicate.ContentItem(sql.FieldContainsFold(FieldNumericID, v))
 }
 
 // SummaryEQ applies the EQ predicate on the "summary" field.

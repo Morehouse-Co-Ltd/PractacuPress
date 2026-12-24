@@ -35,7 +35,7 @@ type ThemeContentReader interface {
 	LocateAddress(
 		ctx context.Context,
 		siteID, kind, key string,
-	) (contentID, slug, title string, publishedAt, createdAt time.Time, ok bool, err error)
+	) (contentID, slug, title, categoryID, authorID, publicID, numericID string, publishedAt, createdAt time.Time, ok bool, err error)
 	Get(ctx context.Context, actor content.Actor, contentID string) (content.Content, error)
 }
 
@@ -317,7 +317,7 @@ func (h *themePageHandler) matchArticle(
 	}
 	settings := permalink.ParseCustomization(document)
 	for _, candidate := range permalink.Match(requestPath, settings) {
-		contentID, slug, _, _, _, ok, err := h.deps.Content.LocateAddress(ctx, siteID, candidate.Kind, candidate.Key)
+		contentID, slug, _, _, _, _, _, _, _, ok, err := h.deps.Content.LocateAddress(ctx, siteID, candidate.Kind, candidate.Key)
 		if err != nil || !ok {
 			continue
 		}

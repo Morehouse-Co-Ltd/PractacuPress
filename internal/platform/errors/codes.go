@@ -56,6 +56,8 @@ const (
 	CodeInvalidPaymentSettings     Code = "invalid_payment_settings"
 	CodeCurrencyLocked             Code = "currency_locked"
 	CodeWeChatOAuthRequired        Code = "wechat_oauth_required"
+	CodeAlipayOAuthRequired        Code = "alipay_oauth_required"
+	CodeWeChatSceneUnsupported     Code = "wechat_scene_unsupported"
 	CodeRefundNotAllowed           Code = "refund_not_allowed"
 	CodeDisputeExists              Code = "dispute_exists"
 )
@@ -243,6 +245,16 @@ var specs = map[Code]spec{
 		status:  http.StatusPreconditionRequired,
 		title:   "WeChat authorization required",
 		message: "请先在微信内完成授权再发起支付",
+	},
+	CodeAlipayOAuthRequired: {
+		status:  http.StatusPreconditionRequired,
+		title:   "Alipay authorization required",
+		message: "请先在支付宝内完成授权再发起支付",
+	},
+	CodeWeChatSceneUnsupported: {
+		status:  http.StatusUnprocessableEntity,
+		title:   "WeChat payment unavailable in this browser",
+		message: "当前浏览器不支持该微信支付方式，请在手机浏览器或微信内使用对应的微信支付方式。",
 	},
 	CodeRefundNotAllowed: {
 		status:  http.StatusConflict,

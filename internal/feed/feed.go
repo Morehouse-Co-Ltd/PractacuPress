@@ -450,6 +450,8 @@ func itemURL(origin string, item content.Content, settings permalink.Settings) s
 	}
 	path := permalink.Path(settings, permalink.Item{
 		Kind: string(item.Kind), ID: item.ID, Slug: item.Slug, Date: date,
+		Category: item.CategoryID, Author: item.AuthorID,
+		PublicID: item.PublicID, NumericID: item.NumericID,
 	})
 	if path == "" {
 		return ""

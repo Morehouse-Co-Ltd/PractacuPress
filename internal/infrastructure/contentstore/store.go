@@ -77,6 +77,8 @@ func (s *Store) Insert(ctx context.Context, item content.Content, audit site.Aud
 		SetStatus(string(item.Status)).
 		SetTitle(item.Title).
 		SetSlug(item.Slug).
+		SetPublicID(item.PublicID).
+		SetNumericID(item.NumericID).
 		SetSummary(item.Summary).
 		SetSourceFormat(string(item.SourceFormat)).
 		SetSourceBody(item.SourceBody).
@@ -1286,6 +1288,8 @@ func toContent(row *entgen.ContentItem) content.Content {
 		Status:          content.Status(row.Status),
 		Title:           row.Title,
 		Slug:            row.Slug,
+		PublicID:        row.PublicID,
+		NumericID:       row.NumericID,
 		Summary:         row.Summary,
 		SourceFormat:    content.SourceFormat(row.SourceFormat),
 		SourceBody:      row.SourceBody,

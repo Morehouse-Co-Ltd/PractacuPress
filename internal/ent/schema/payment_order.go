@@ -36,13 +36,12 @@ const (
 // Payment providers. balance is an internal provider used when a purchase is
 // settled from the stored wallet, so every purchase has an order row.
 const (
-	PaymentProviderStripe   = "stripe"
-	PaymentProviderPayPal   = "paypal"
-	PaymentProviderWeChat   = "wechat"
-	PaymentProviderAlipay   = "alipay"
-	PaymentProviderEpay     = "epay"
-	PaymentProviderEpayCard = "epay_card"
-	PaymentProviderBalance  = "balance"
+	PaymentProviderStripe  = "stripe"
+	PaymentProviderPayPal  = "paypal"
+	PaymentProviderWeChat  = "wechat"
+	PaymentProviderAlipay  = "alipay"
+	PaymentProviderEpay    = "epay"
+	PaymentProviderBalance = "balance"
 )
 
 // Fields of PaymentOrder.
@@ -56,7 +55,7 @@ func (PaymentOrder) Fields() []ent.Field {
 			MaxLen(20).
 			Validate(oneOf(
 				PaymentProviderStripe, PaymentProviderPayPal, PaymentProviderWeChat,
-				PaymentProviderAlipay, PaymentProviderEpay, PaymentProviderEpayCard,
+				PaymentProviderAlipay, PaymentProviderEpay,
 				PaymentProviderBalance,
 			)).
 			Immutable(),

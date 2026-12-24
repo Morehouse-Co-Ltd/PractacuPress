@@ -566,6 +566,10 @@ export interface Content {
   status: ContentStatus;
   title: string;
   slug: string;
+  /** 朴素固定链接 `/?p=` 的短随机公开标识，不会返回存储 UID。 */
+  public_id?: string;
+  /** 数字型固定链接 `/archives/` 的短随机数字标识，不会返回存储 UID。 */
+  numeric_id?: string;
   summary?: string;
   source_format: SourceFormat;
   rendered_html: string;
@@ -2417,6 +2421,7 @@ export interface SeoSettings {
 }
 
 export type PermalinkStructure =
+  | 'plain'
   | 'legacy'
   | 'date_name'
   | 'month_name'
@@ -2432,6 +2437,10 @@ export interface PermalinkSettings {
   post_structure: PermalinkStructure;
   post_custom: string;
   post_aliases?: PermalinkPattern[];
+  /** 分类归档的 URL 前缀；留空时使用 category。 */
+  category_base: string;
+  /** 标签归档的 URL 前缀；留空时使用 tag。 */
+  tag_base: string;
 }
 
 export interface PermalinkPattern {
@@ -3415,8 +3424,7 @@ export type PaymentProviderId =
   | 'paypal'
   | 'wechat'
   | 'alipay'
-  | 'epay'
-  | 'epay_card';
+  | 'epay';
 
 export interface PaymentProviderOption {
   id: PaymentProviderId;
@@ -3445,10 +3453,20 @@ export interface PaymentOptions {
   attachments_locked: boolean;
   wechat_h5_enabled: boolean;
   wechat_jsapi_enabled: boolean;
+  wechat_scene?: 'jsapi' | 'h5' | 'native';
+  wechat_scenes?: ('jsapi' | 'h5' | 'native')[];
+  /** 站点已启用的支付宝产品：jsapi / wap / page / face。 */
+  alipay_scenes?: AlipayScene[];
   providers: PaymentProviderOption[];
   vip: VIPPlan;
   vip_plans?: VIPPlan[];
 }
+
+/** 支付宝四种官方产品：JSAPI 支付、手机网站支付、电脑网站支付、当面付。 */
+export type AlipayScene = 'jsapi' | 'wap' | 'page' | 'face';
+
+/** 下单时可选的产品；后端按渠道校验。 */
+export type PaymentScene = 'native' | 'h5' | 'jsapi' | AlipayScene;
 
 export interface WalletSummary {
   currency: PaymentCurrency;
@@ -3484,7 +3502,7 @@ export interface PaymentWalletEntry {
   created_at: string;
 }
 
-export type PaymentPayloadKind = 'redirect' | 'qr' | 'form' | 'wechat_jsapi';
+export type PaymentPayloadKind = 'redirect' | 'qr' | 'form' | 'wechat_jsapi' | 'alipay_jsapi' | 'alipay_face';
 
 export interface PaymentPayload {
   kind: PaymentPayloadKind;
@@ -3565,13 +3583,42 @@ export interface PaymentProviderSettings {
   gateway_url?: string;
   pid?: string;
   card_type?: string;
+  epay_algorithm?: 'v1' | 'v2';
   client_id?: string;
   app_id?: string;
   mchid?: string;
   serial_no?: string;
   sandbox?: boolean;
+  image_url?: string;
+  alipay_scene?: 'jsapi' | 'wap' | 'page' | 'face';
+  alipay_jsapi_domain?: string;
+  alipay_wap_domain?: string;
+  alipay_page_domain?: string;
+  alipay_store_id?: string;
+  /** 当面付机具终端号（terminal_id，选填）。 */
+  alipay_terminal_id?: string;
+  /** JSAPI 支付的小程序 AppID（op_app_id）。 */
+  alipay_op_app_id?: string;
+  /** 卖家支付宝用户 ID（seller_id，选填）。 */
+  alipay_seller_id?: string;
   wechat_h5_disabled?: boolean;
   wechat_jsapi_disabled?: boolean;
+  wechat_scene?: 'jsapi' | 'h5' | 'native';
+  wechat_public_key_id?: string;
+  wechat_jsapi_auth_dir?: string;
+  wechat_jsapi_oauth_domain?: string;
+  wechat_h5_domain?: string;
+}
+
+/** One card added on the payment-interface page. */
+export interface PaymentInterfaceRecord {
+  id: string;
+  provider: PaymentProviderId;
+  option?: string;
+  /** Epay v1/v2 can enable multiple channels on the same interface. */
+  options?: string[];
+  image_url?: string;
+  algorithm?: 'v1' | 'v2';
 }
 
 export interface PaymentSettings {
@@ -3588,6 +3635,7 @@ export interface PaymentSettings {
   vip: VIPPlan;
   vip_plans?: VIPPlan[];
   providers: Partial<Record<PaymentProviderId, PaymentProviderSettings>>;
+  payment_interfaces?: PaymentInterfaceRecord[];
 }
 
 export interface AdminPaymentSettings {

@@ -459,158 +459,170 @@ func init() {
 	contentitem.DefaultSlug = contentitemDescSlug.Default.(string)
 	// contentitem.SlugValidator is a validator for the "slug" field. It is called by the builders before save.
 	contentitem.SlugValidator = contentitemDescSlug.Validators[0].(func(string) error)
+	// contentitemDescPublicID is the schema descriptor for public_id field.
+	contentitemDescPublicID := contentitemFields[7].Descriptor()
+	// contentitem.DefaultPublicID holds the default value on creation for the public_id field.
+	contentitem.DefaultPublicID = contentitemDescPublicID.Default.(string)
+	// contentitem.PublicIDValidator is a validator for the "public_id" field. It is called by the builders before save.
+	contentitem.PublicIDValidator = contentitemDescPublicID.Validators[0].(func(string) error)
+	// contentitemDescNumericID is the schema descriptor for numeric_id field.
+	contentitemDescNumericID := contentitemFields[8].Descriptor()
+	// contentitem.DefaultNumericID holds the default value on creation for the numeric_id field.
+	contentitem.DefaultNumericID = contentitemDescNumericID.Default.(string)
+	// contentitem.NumericIDValidator is a validator for the "numeric_id" field. It is called by the builders before save.
+	contentitem.NumericIDValidator = contentitemDescNumericID.Validators[0].(func(string) error)
 	// contentitemDescSummary is the schema descriptor for summary field.
-	contentitemDescSummary := contentitemFields[7].Descriptor()
+	contentitemDescSummary := contentitemFields[9].Descriptor()
 	// contentitem.DefaultSummary holds the default value on creation for the summary field.
 	contentitem.DefaultSummary = contentitemDescSummary.Default.(string)
 	// contentitem.SummaryValidator is a validator for the "summary" field. It is called by the builders before save.
 	contentitem.SummaryValidator = contentitemDescSummary.Validators[0].(func(string) error)
 	// contentitemDescSourceFormat is the schema descriptor for source_format field.
-	contentitemDescSourceFormat := contentitemFields[8].Descriptor()
+	contentitemDescSourceFormat := contentitemFields[10].Descriptor()
 	// contentitem.DefaultSourceFormat holds the default value on creation for the source_format field.
 	contentitem.DefaultSourceFormat = contentitemDescSourceFormat.Default.(string)
 	// contentitem.SourceFormatValidator is a validator for the "source_format" field. It is called by the builders before save.
 	contentitem.SourceFormatValidator = contentitemDescSourceFormat.Validators[0].(func(string) error)
 	// contentitemDescRenderedHTML is the schema descriptor for rendered_html field.
-	contentitemDescRenderedHTML := contentitemFields[10].Descriptor()
+	contentitemDescRenderedHTML := contentitemFields[12].Descriptor()
 	// contentitem.DefaultRenderedHTML holds the default value on creation for the rendered_html field.
 	contentitem.DefaultRenderedHTML = contentitemDescRenderedHTML.Default.(string)
 	// contentitemDescPolicyVersion is the schema descriptor for policy_version field.
-	contentitemDescPolicyVersion := contentitemFields[11].Descriptor()
+	contentitemDescPolicyVersion := contentitemFields[13].Descriptor()
 	// contentitem.DefaultPolicyVersion holds the default value on creation for the policy_version field.
 	contentitem.DefaultPolicyVersion = contentitemDescPolicyVersion.Default.(string)
 	// contentitem.PolicyVersionValidator is a validator for the "policy_version" field. It is called by the builders before save.
 	contentitem.PolicyVersionValidator = contentitemDescPolicyVersion.Validators[0].(func(string) error)
 	// contentitemDescRevision is the schema descriptor for revision field.
-	contentitemDescRevision := contentitemFields[12].Descriptor()
+	contentitemDescRevision := contentitemFields[14].Descriptor()
 	// contentitem.DefaultRevision holds the default value on creation for the revision field.
 	contentitem.DefaultRevision = contentitemDescRevision.Default.(int)
 	// contentitem.RevisionValidator is a validator for the "revision" field. It is called by the builders before save.
 	contentitem.RevisionValidator = contentitemDescRevision.Validators[0].(func(int) error)
 	// contentitemDescCategoryID is the schema descriptor for category_id field.
-	contentitemDescCategoryID := contentitemFields[13].Descriptor()
+	contentitemDescCategoryID := contentitemFields[15].Descriptor()
 	// contentitem.CategoryIDValidator is a validator for the "category_id" field. It is called by the builders before save.
 	contentitem.CategoryIDValidator = contentitemDescCategoryID.Validators[0].(func(string) error)
 	// contentitemDescTags is the schema descriptor for tags field.
-	contentitemDescTags := contentitemFields[14].Descriptor()
+	contentitemDescTags := contentitemFields[16].Descriptor()
 	// contentitem.DefaultTags holds the default value on creation for the tags field.
 	contentitem.DefaultTags = contentitemDescTags.Default.(string)
 	// contentitemDescPublishAttempts is the schema descriptor for publish_attempts field.
-	contentitemDescPublishAttempts := contentitemFields[18].Descriptor()
+	contentitemDescPublishAttempts := contentitemFields[20].Descriptor()
 	// contentitem.DefaultPublishAttempts holds the default value on creation for the publish_attempts field.
 	contentitem.DefaultPublishAttempts = contentitemDescPublishAttempts.Default.(int)
 	// contentitem.PublishAttemptsValidator is a validator for the "publish_attempts" field. It is called by the builders before save.
 	contentitem.PublishAttemptsValidator = contentitemDescPublishAttempts.Validators[0].(func(int) error)
 	// contentitemDescAccessMode is the schema descriptor for access_mode field.
-	contentitemDescAccessMode := contentitemFields[19].Descriptor()
+	contentitemDescAccessMode := contentitemFields[21].Descriptor()
 	// contentitem.DefaultAccessMode holds the default value on creation for the access_mode field.
 	contentitem.DefaultAccessMode = contentitemDescAccessMode.Default.(string)
 	// contentitem.AccessModeValidator is a validator for the "access_mode" field. It is called by the builders before save.
 	contentitem.AccessModeValidator = contentitemDescAccessMode.Validators[0].(func(string) error)
 	// contentitemDescAccessPasswordHash is the schema descriptor for access_password_hash field.
-	contentitemDescAccessPasswordHash := contentitemFields[20].Descriptor()
+	contentitemDescAccessPasswordHash := contentitemFields[22].Descriptor()
 	// contentitem.AccessPasswordHashValidator is a validator for the "access_password_hash" field. It is called by the builders before save.
 	contentitem.AccessPasswordHashValidator = contentitemDescAccessPasswordHash.Validators[0].(func(string) error)
 	// contentitemDescPaywallEnabled is the schema descriptor for paywall_enabled field.
-	contentitemDescPaywallEnabled := contentitemFields[21].Descriptor()
+	contentitemDescPaywallEnabled := contentitemFields[23].Descriptor()
 	// contentitem.DefaultPaywallEnabled holds the default value on creation for the paywall_enabled field.
 	contentitem.DefaultPaywallEnabled = contentitemDescPaywallEnabled.Default.(bool)
 	// contentitemDescPriceMinor is the schema descriptor for price_minor field.
-	contentitemDescPriceMinor := contentitemFields[22].Descriptor()
+	contentitemDescPriceMinor := contentitemFields[24].Descriptor()
 	// contentitem.DefaultPriceMinor holds the default value on creation for the price_minor field.
 	contentitem.DefaultPriceMinor = contentitemDescPriceMinor.Default.(int64)
 	// contentitem.PriceMinorValidator is a validator for the "price_minor" field. It is called by the builders before save.
 	contentitem.PriceMinorValidator = contentitemDescPriceMinor.Validators[0].(func(int64) error)
 	// contentitemDescPreviewPercent is the schema descriptor for preview_percent field.
-	contentitemDescPreviewPercent := contentitemFields[23].Descriptor()
+	contentitemDescPreviewPercent := contentitemFields[25].Descriptor()
 	// contentitem.DefaultPreviewPercent holds the default value on creation for the preview_percent field.
 	contentitem.DefaultPreviewPercent = contentitemDescPreviewPercent.Default.(int)
 	// contentitem.PreviewPercentValidator is a validator for the "preview_percent" field. It is called by the builders before save.
 	contentitem.PreviewPercentValidator = contentitemDescPreviewPercent.Validators[0].(func(int) error)
 	// contentitemDescPreviewHTML is the schema descriptor for preview_html field.
-	contentitemDescPreviewHTML := contentitemFields[24].Descriptor()
+	contentitemDescPreviewHTML := contentitemFields[26].Descriptor()
 	// contentitem.DefaultPreviewHTML holds the default value on creation for the preview_html field.
 	contentitem.DefaultPreviewHTML = contentitemDescPreviewHTML.Default.(string)
 	// contentitemDescLockAttachments is the schema descriptor for lock_attachments field.
-	contentitemDescLockAttachments := contentitemFields[25].Descriptor()
+	contentitemDescLockAttachments := contentitemFields[27].Descriptor()
 	// contentitem.DefaultLockAttachments holds the default value on creation for the lock_attachments field.
 	contentitem.DefaultLockAttachments = contentitemDescLockAttachments.Default.(bool)
 	// contentitemDescAttachmentIds is the schema descriptor for attachment_ids field.
-	contentitemDescAttachmentIds := contentitemFields[26].Descriptor()
+	contentitemDescAttachmentIds := contentitemFields[28].Descriptor()
 	// contentitem.DefaultAttachmentIds holds the default value on creation for the attachment_ids field.
 	contentitem.DefaultAttachmentIds = contentitemDescAttachmentIds.Default.(string)
 	// contentitemDescViewCount is the schema descriptor for view_count field.
-	contentitemDescViewCount := contentitemFields[27].Descriptor()
+	contentitemDescViewCount := contentitemFields[29].Descriptor()
 	// contentitem.DefaultViewCount holds the default value on creation for the view_count field.
 	contentitem.DefaultViewCount = contentitemDescViewCount.Default.(int)
 	// contentitem.ViewCountValidator is a validator for the "view_count" field. It is called by the builders before save.
 	contentitem.ViewCountValidator = contentitemDescViewCount.Validators[0].(func(int) error)
 	// contentitemDescCommentPolicy is the schema descriptor for comment_policy field.
-	contentitemDescCommentPolicy := contentitemFields[28].Descriptor()
+	contentitemDescCommentPolicy := contentitemFields[30].Descriptor()
 	// contentitem.DefaultCommentPolicy holds the default value on creation for the comment_policy field.
 	contentitem.DefaultCommentPolicy = contentitemDescCommentPolicy.Default.(string)
 	// contentitem.CommentPolicyValidator is a validator for the "comment_policy" field. It is called by the builders before save.
 	contentitem.CommentPolicyValidator = contentitemDescCommentPolicy.Validators[0].(func(string) error)
 	// contentitemDescSeoTitle is the schema descriptor for seo_title field.
-	contentitemDescSeoTitle := contentitemFields[30].Descriptor()
+	contentitemDescSeoTitle := contentitemFields[32].Descriptor()
 	// contentitem.DefaultSeoTitle holds the default value on creation for the seo_title field.
 	contentitem.DefaultSeoTitle = contentitemDescSeoTitle.Default.(string)
 	// contentitem.SeoTitleValidator is a validator for the "seo_title" field. It is called by the builders before save.
 	contentitem.SeoTitleValidator = contentitemDescSeoTitle.Validators[0].(func(string) error)
 	// contentitemDescSeoDescription is the schema descriptor for seo_description field.
-	contentitemDescSeoDescription := contentitemFields[31].Descriptor()
+	contentitemDescSeoDescription := contentitemFields[33].Descriptor()
 	// contentitem.DefaultSeoDescription holds the default value on creation for the seo_description field.
 	contentitem.DefaultSeoDescription = contentitemDescSeoDescription.Default.(string)
 	// contentitem.SeoDescriptionValidator is a validator for the "seo_description" field. It is called by the builders before save.
 	contentitem.SeoDescriptionValidator = contentitemDescSeoDescription.Validators[0].(func(string) error)
 	// contentitemDescSeoKeywords is the schema descriptor for seo_keywords field.
-	contentitemDescSeoKeywords := contentitemFields[32].Descriptor()
+	contentitemDescSeoKeywords := contentitemFields[34].Descriptor()
 	// contentitem.DefaultSeoKeywords holds the default value on creation for the seo_keywords field.
 	contentitem.DefaultSeoKeywords = contentitemDescSeoKeywords.Default.(string)
 	// contentitem.SeoKeywordsValidator is a validator for the "seo_keywords" field. It is called by the builders before save.
 	contentitem.SeoKeywordsValidator = contentitemDescSeoKeywords.Validators[0].(func(string) error)
 	// contentitemDescCanonicalURL is the schema descriptor for canonical_url field.
-	contentitemDescCanonicalURL := contentitemFields[33].Descriptor()
+	contentitemDescCanonicalURL := contentitemFields[35].Descriptor()
 	// contentitem.DefaultCanonicalURL holds the default value on creation for the canonical_url field.
 	contentitem.DefaultCanonicalURL = contentitemDescCanonicalURL.Default.(string)
 	// contentitem.CanonicalURLValidator is a validator for the "canonical_url" field. It is called by the builders before save.
 	contentitem.CanonicalURLValidator = contentitemDescCanonicalURL.Validators[0].(func(string) error)
 	// contentitemDescOgImage is the schema descriptor for og_image field.
-	contentitemDescOgImage := contentitemFields[34].Descriptor()
+	contentitemDescOgImage := contentitemFields[36].Descriptor()
 	// contentitem.DefaultOgImage holds the default value on creation for the og_image field.
 	contentitem.DefaultOgImage = contentitemDescOgImage.Default.(string)
 	// contentitemDescRobots is the schema descriptor for robots field.
-	contentitemDescRobots := contentitemFields[35].Descriptor()
+	contentitemDescRobots := contentitemFields[37].Descriptor()
 	// contentitem.DefaultRobots holds the default value on creation for the robots field.
 	contentitem.DefaultRobots = contentitemDescRobots.Default.(string)
 	// contentitem.RobotsValidator is a validator for the "robots" field. It is called by the builders before save.
 	contentitem.RobotsValidator = contentitemDescRobots.Validators[0].(func(string) error)
 	// contentitemDescCoverURL is the schema descriptor for cover_url field.
-	contentitemDescCoverURL := contentitemFields[36].Descriptor()
+	contentitemDescCoverURL := contentitemFields[38].Descriptor()
 	// contentitem.DefaultCoverURL holds the default value on creation for the cover_url field.
 	contentitem.DefaultCoverURL = contentitemDescCoverURL.Default.(string)
 	// contentitemDescCoverAlt is the schema descriptor for cover_alt field.
-	contentitemDescCoverAlt := contentitemFields[37].Descriptor()
+	contentitemDescCoverAlt := contentitemFields[39].Descriptor()
 	// contentitem.DefaultCoverAlt holds the default value on creation for the cover_alt field.
 	contentitem.DefaultCoverAlt = contentitemDescCoverAlt.Default.(string)
 	// contentitem.CoverAltValidator is a validator for the "cover_alt" field. It is called by the builders before save.
 	contentitem.CoverAltValidator = contentitemDescCoverAlt.Validators[0].(func(string) error)
 	// contentitemDescCoverPosition is the schema descriptor for cover_position field.
-	contentitemDescCoverPosition := contentitemFields[38].Descriptor()
+	contentitemDescCoverPosition := contentitemFields[40].Descriptor()
 	// contentitem.DefaultCoverPosition holds the default value on creation for the cover_position field.
 	contentitem.DefaultCoverPosition = contentitemDescCoverPosition.Default.(string)
 	// contentitem.CoverPositionValidator is a validator for the "cover_position" field. It is called by the builders before save.
 	contentitem.CoverPositionValidator = contentitemDescCoverPosition.Validators[0].(func(string) error)
 	// contentitemDescCoverHidden is the schema descriptor for cover_hidden field.
-	contentitemDescCoverHidden := contentitemFields[39].Descriptor()
+	contentitemDescCoverHidden := contentitemFields[41].Descriptor()
 	// contentitem.DefaultCoverHidden holds the default value on creation for the cover_hidden field.
 	contentitem.DefaultCoverHidden = contentitemDescCoverHidden.Default.(bool)
 	// contentitemDescCreatedAt is the schema descriptor for created_at field.
-	contentitemDescCreatedAt := contentitemFields[40].Descriptor()
+	contentitemDescCreatedAt := contentitemFields[42].Descriptor()
 	// contentitem.DefaultCreatedAt holds the default value on creation for the created_at field.
 	contentitem.DefaultCreatedAt = contentitemDescCreatedAt.Default.(func() time.Time)
 	// contentitemDescUpdatedAt is the schema descriptor for updated_at field.
-	contentitemDescUpdatedAt := contentitemFields[41].Descriptor()
+	contentitemDescUpdatedAt := contentitemFields[43].Descriptor()
 	// contentitem.DefaultUpdatedAt holds the default value on creation for the updated_at field.
 	contentitem.DefaultUpdatedAt = contentitemDescUpdatedAt.Default.(func() time.Time)
 	// contentitem.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.

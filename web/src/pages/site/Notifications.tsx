@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import type { Notification, NotificationChannelPreferences, NotificationPreferences } from '../../types';
+import type { ContentKind, Notification, NotificationChannelPreferences, NotificationPreferences } from '../../types';
 import { useBackend } from '../../lib/backend';
 import { useAsync, useTitle } from '../../lib/hooks';
 import { REALTIME_POLL, isInboxEvent, useRealtime } from '../../lib/realtime';
@@ -9,6 +9,8 @@ import { Button, EmptyState, Modal, PageLoading, Tabs, Toggle } from '../../comp
 import { Icon, type IconName } from '../../components/Icon';
 import { useToast } from '../../lib/toast';
 import { useT } from '../../lib/i18n';
+import { useCustomization } from '../../lib/customize';
+import { contentLinkFor } from '../../lib/permalinks';
 
 type Translator = ReturnType<typeof useT>;
 
@@ -121,6 +123,7 @@ export function NotificationsPage() {
   const t = useT();
   const backend = useBackend();
   const navigate = useNavigate();
+  const { customization } = useCustomization();
   const toast = useToast();
   const [tab, setTab] = useState<'all' | 'unread'>('all');
   const [busy, setBusy] = useState(false);
@@ -181,6 +184,15 @@ export function NotificationsPage() {
     const kind = item.payload.kind;
     const target = item.payload.target_id;
     if (kind && target) {
+      if (kind === 'article' || kind === 'post') {
+        try {
+          const content = await backend.getContent(kind as ContentKind, target);
+          navigate(contentLinkFor(content, customization.seo.permalinks));
+          return;
+        } catch {
+          /* 条目可能已被删除；仍按旧地址尝试，由详情页给出 404。 */
+        }
+      }
       navigate(`/${kind === 'article' ? 'a' : 'p'}/${target}`);
       return;
     }

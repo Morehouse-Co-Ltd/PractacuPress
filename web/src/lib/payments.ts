@@ -1,4 +1,5 @@
 import type {
+  AlipayScene,
   PaymentCurrency,
   PaymentOrderStatus,
   PaymentProviderId,
@@ -78,7 +79,6 @@ const PROVIDER_LABEL: Record<PaymentProviderId, string> = {
   wechat: '微信支付',
   alipay: '支付宝',
   epay: '易支付',
-  epay_card: '易支付银行卡',
 };
 
 export function providerLabel(id: PaymentProviderId): string {
@@ -88,7 +88,6 @@ export function providerLabel(id: PaymentProviderId): string {
 export function providerIcon(id: PaymentProviderId): string {
   switch (id) {
     case 'stripe':
-    case 'epay_card':
       return 'credit-card';
     case 'paypal':
       return 'wallet';
@@ -177,8 +176,28 @@ export function isFormPayload(payload: {
 
 export type WeChatScene = 'native' | 'h5' | 'jsapi';
 
-/** 根据浏览器环境选择微信支付场景：微信内 JSAPI，手机浏览器 H5，其余扫码。 */
-export function weChatScene(userAgent = typeof navigator === 'undefined' ? '' : navigator.userAgent): WeChatScene {
+/**
+ * 选择微信支付场景。支持同一微信支付下同时添加多个支付方式，也兼容
+ * 旧版单场景字段；未配置场景时仍按浏览器环境分流。
+ */
+export function weChatScene(
+  userAgent = typeof navigator === 'undefined' ? '' : navigator.userAgent,
+  configured?: WeChatScene | readonly WeChatScene[] | null,
+): WeChatScene {
+  if (Array.isArray(configured)) {
+    const scenes = configured as readonly WeChatScene[];
+    if (scenes.length > 0) {
+      if (/MicroMessenger/i.test(userAgent)) {
+        if (scenes.includes('jsapi')) return 'jsapi';
+        if (scenes.includes('native')) return 'native';
+        return scenes[0];
+      }
+      if (scenes.includes('h5') && /Android|iPhone|iPad|iPod|Mobile/i.test(userAgent)) return 'h5';
+      if (scenes.includes('native')) return 'native';
+      return scenes[0];
+    }
+  }
+  if (configured === 'jsapi' || configured === 'h5' || configured === 'native') return configured;
   if (/MicroMessenger/i.test(userAgent)) return 'jsapi';
   if (/Android|iPhone|iPad|iPod|Mobile/i.test(userAgent)) return 'h5';
   return 'native';
@@ -200,6 +219,70 @@ export async function startWeChatOAuth(
   next: string,
 ): Promise<boolean> {
   const result = await backend.wechatOAuthStart?.(next);
+  if (!result?.url) return false;
+  window.location.assign(result.url);
+  return true;
+}
+
+export type { AlipayScene };
+
+/** 是否在支付宝客户端内打开（生活号 H5 / 小程序 webview）。 */
+export function isAlipayClient(userAgent = typeof navigator === 'undefined' ? '' : navigator.userAgent): boolean {
+  return /AlipayClient|AlipaySDK/i.test(userAgent);
+}
+
+/**
+ * 选择支付宝产品。同一支付宝接口下可以同时启用四种支付方式，结账时按当前
+ * 运行环境挑一个可用的：
+ *
+ * - 支付宝客户端内：JSAPI 支付优先，调用 my.tradePay；
+ * - 手机浏览器：手机网站支付优先；
+ * - 电脑浏览器：电脑网站支付优先；
+ * - 当面付（付款码支付）仅在未匹配到上述环境产品时回退使用。
+ *
+ * 未配置任何产品时按同样的顺序回退到官方默认产品。
+ */
+export function alipayScene(
+  userAgent = typeof navigator === 'undefined' ? '' : navigator.userAgent,
+  configured?: AlipayScene | readonly AlipayScene[] | null,
+): AlipayScene {
+  const scenes: readonly AlipayScene[] = Array.isArray(configured)
+    ? (configured as readonly AlipayScene[])
+    : configured
+      ? [configured as AlipayScene]
+      : [];
+  const inAlipay = isAlipayClient(userAgent);
+  const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(userAgent);
+  const order: AlipayScene[] = inAlipay
+    ? ['jsapi', 'wap', 'page', 'face']
+    : mobile
+      ? ['wap', 'face', 'page', 'jsapi']
+      : ['page', 'face', 'wap', 'jsapi'];
+  if (scenes.length > 0) {
+    for (const candidate of order) {
+      if (scenes.includes(candidate)) return candidate;
+    }
+    return scenes[0];
+  }
+  return order[0];
+}
+
+/** 检测后端“需要先完成支付宝网页授权”的错误码（JSAPI 支付需要买家 user_id）。 */
+export function isAlipayOAuthRequired(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error as { code?: string }).code === 'alipay_oauth_required'
+  );
+}
+
+/** 取得支付宝授权地址并整页跳转；成功启动时返回 true。 */
+export async function startAlipayOAuth(
+  backend: { alipayOAuthStart?: (next: string) => Promise<{ url: string }> },
+  next: string,
+): Promise<boolean> {
+  const result = await backend.alipayOAuthStart?.(next);
   if (!result?.url) return false;
   window.location.assign(result.url);
   return true;

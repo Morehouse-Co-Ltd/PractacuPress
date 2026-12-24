@@ -4,8 +4,8 @@ import type { Dictionary } from '../../plural';
 const fragment: Dictionary = {
   '登录设置': 'Sign-in settings',
   '站点管理员': 'Site admin',
-  '点击上方登录方式切换配置；每种方式只显示自己的参数。开关自动保存到站点服务端，登录页对所有访客显示同一组方式。':
-    'Click a sign-in method above to switch configuration; each method only shows its own parameters. Switches save to the site server automatically and every visitor sees the same methods.',
+  '点击登录方式卡片，在弹窗中配置对应参数。开关自动保存到站点服务端，登录页对所有访客显示同一组方式。':
+    'Click a sign-in method card to configure its settings in a dialog. Switches save to the site server automatically and every visitor sees the same methods.',
   '点击上方五种登录方式切换配置；每种方式只显示自己的参数。':
     'Click one of the five sign-in methods above to switch configuration; each method only shows its own parameters.',
   '返回站点设置': 'Back to site settings',

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import type { NavChild, NavTab, SocialLink } from '../types';
 import { useAuth } from '../lib/session';
+import { useAdminTheme } from '../lib/adminTheme';
+import { isAdminLoginRoute } from '../lib/adminLogin';
 import { useBackend, isDemo } from '../lib/backend';
 import { useAsync } from '../lib/hooks';
 import { formatMoney, formatPoints, vipPlanName } from '../lib/payments';
@@ -73,6 +75,7 @@ export function SiteChrome() {
   const extensions = customization.extensions;
   const navigate = useNavigate();
   const location = useLocation();
+  const adminLogin = isAdminLoginRoute(location.pathname, location.search, config);
   const bare = AUTH_ROUTES.includes(location.pathname);
   const [userOpen, setUserOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -88,6 +91,9 @@ export function SiteChrome() {
   useClickOutside(userRef, () => setUserOpen(false), userOpen);
 
   useEffect(() => {
+    // 后台登录页由 AuthPage 落 data-surface="admin"：这里不能再用 site 覆盖，
+    // 否则会掉回站点主题令牌，后台暗色下登录页仍是亮色。
+    if (adminLogin) return;
     const root = document.documentElement;
     root.dataset.surface = 'site';
     return () => {
@@ -95,7 +101,7 @@ export function SiteChrome() {
       // 这个属性，无条件删除会把后台打回站点主题（深色站点上就是白底浅字）。
       if (root.dataset.surface === 'site') delete root.dataset.surface;
     };
-  }, []);
+  }, [adminLogin]);
 
   // 样式变体挂在 <html> 上，CSS 与子组件都能读到；离开站点外壳时清掉。
   useEffect(() => {
@@ -271,6 +277,11 @@ export function SiteChrome() {
   // 页脚品牌区：每一项都能被站长覆盖，留空时回退到站点信息。
   const footer = footerBrand(layout, siteName, site?.description ?? '');
   const { mode: themeMode, toggle: toggleThemeMode } = useThemeMode();
+  const adminTheme = useAdminTheme();
+  // 后台登录页的明暗切换按钮对应后台偏好，而不是改站点 Cookie：否则按钮图标
+  // 会变，但页面仍按后台设置显示，看起来像没生效。
+  const activeThemeMode = adminLogin ? adminTheme.mode : themeMode;
+  const toggleActiveTheme = adminLogin ? adminTheme.toggle : toggleThemeMode;
 
   const handleLogout = async () => {
     await logout();
@@ -433,11 +444,19 @@ export function SiteChrome() {
             <button
               type="button"
               className="icon-btn mode-toggle"
-              aria-label={themeMode === 'dark' ? t('切换到浅色模式') : t('切换到深色模式')}
-              title={themeMode === 'dark' ? t('浅色模式（Shift+D）') : t('深色模式（Shift+D）')}
-              onClick={toggleThemeMode}
+              aria-label={activeThemeMode === 'dark' ? t('切换到浅色模式') : t('切换到深色模式')}
+              title={
+                adminLogin
+                  ? activeThemeMode === 'dark'
+                    ? t('切换到浅色模式')
+                    : t('切换到深色模式')
+                  : activeThemeMode === 'dark'
+                    ? t('浅色模式（Shift+D）')
+                    : t('深色模式（Shift+D）')
+              }
+              onClick={toggleActiveTheme}
             >
-              <Icon name={themeMode === 'dark' ? 'sun' : 'moon'} size={17} />
+              <Icon name={activeThemeMode === 'dark' ? 'sun' : 'moon'} size={17} />
             </button>
 
             {bare ? null : (

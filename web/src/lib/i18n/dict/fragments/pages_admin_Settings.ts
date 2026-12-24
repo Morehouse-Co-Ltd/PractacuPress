@@ -4,6 +4,7 @@ import type { Dictionary } from '../../plural';
 const fragment: Dictionary = {
   '站点设置': 'Site settings',
   '站点名称不能为空。': 'The site name cannot be empty.',
+  '站点简介不能超过 50 个字。': 'The site description cannot exceed 50 characters.',
   '后台入口地址必须是以 / 开头且不含空格的路径。':
     'The admin path must start with / and contain no spaces.',
   '账户角色同步失败': 'Could not sync account roles',
@@ -15,10 +16,11 @@ const fragment: Dictionary = {
   '社区站点模式已生效：注册重新开放，权限组按角色生效。':
     'Community site mode is on: sign-up is open again, and groups apply by role.',
   '保存失败。': 'Save failed.',
-  '左侧切换基本信息、访问与域名、SEO 与性能优化；登录方式与日志有独立入口。':
-    'Use the left column to switch between basic info, access and domains, and SEO and performance; sign-in methods and logs have their own pages.',
-  '基本信息': 'Basic info',
+  '基础设置': 'Basic settings',
   '站点名称': 'Site name',
+  '站点语言': 'Site language',
+  '切换后前台和后台立即使用所选语言，并保存为站点默认语言。':
+    'Switch the front end and dashboard to the selected language immediately and save it as the site default.',
   '访问域名': 'Domain',
   '留空时生产环境只允许公网 IP 直接访问。SSL 证书与别名域名在「访问与域名」里配置。':
     'When empty, production only allows direct access by public IP. SSL certificates and alias domains are configured in Access & Domains.',

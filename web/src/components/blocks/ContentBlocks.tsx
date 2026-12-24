@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import type { CSSProperties, ReactElement } from 'react';
-import type { BlockInstance, Content } from '../../types';
+import type { BlockInstance } from '../../types';
 import { useFeed } from './FeedContext';
 import { useTaxonomy } from '../../lib/useTaxonomy';
 import { useRangeAnalytics } from '../../lib/useAnalytics';
@@ -9,6 +9,7 @@ import { readingTime, timeAgo } from '../../lib/format';
 import { EmptyState, Skeleton } from '../ui';
 import { Icon } from '../Icon';
 import { useT } from '../../lib/i18n';
+import { useContentUrl } from '../../lib/useContentUrl';
 
 /**
  * 可放入首页 / 自定义页面的内容组件：
@@ -18,10 +19,6 @@ import { useT } from '../../lib/i18n';
  * 两个组件都注册在页面编排的「添加组件」里，经典与夜航布局都能使用。
  */
 
-function contentUrl(item: Content): string {
-  return `/${item.kind === 'article' ? 'a' : 'p'}/${item.id}`;
-}
-
 function ContentModule({
   block,
   mode,
@@ -30,6 +27,7 @@ function ContentModule({
   mode: 'popular' | 'recent';
 }) {
   const t = useT();
+  const contentUrl = useContentUrl();
   const { all, loading } = useFeed();
   const { taxonomy } = useTaxonomy();
   const { stats } = useRangeAnalytics('30d', false);

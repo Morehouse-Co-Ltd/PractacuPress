@@ -68,9 +68,9 @@ func (s *stubThemeContent) LocateAddress(
 	_ context.Context,
 	_ string,
 	kind, key string,
-) (string, string, string, time.Time, time.Time, bool, error) {
+) (string, string, string, string, string, string, string, time.Time, time.Time, bool, error) {
 	if kind != string(content.KindArticle) && kind != string(content.KindPost) {
-		return "", "", "", time.Time{}, time.Time{}, false, nil
+		return "", "", "", "", "", "", "", time.Time{}, time.Time{}, false, nil
 	}
 	for id, item := range s.items {
 		if item.Slug == key || id == key {
@@ -78,10 +78,10 @@ func (s *stubThemeContent) LocateAddress(
 			if item.PublishedAt != nil {
 				published = *item.PublishedAt
 			}
-			return id, item.Slug, item.Title, published, item.CreatedAt, true, nil
+			return id, item.Slug, item.Title, item.CategoryID, item.AuthorID, item.PublicID, item.NumericID, published, item.CreatedAt, true, nil
 		}
 	}
-	return "", "", "", time.Time{}, time.Time{}, false, nil
+	return "", "", "", "", "", "", "", time.Time{}, time.Time{}, false, nil
 }
 
 func (s *stubThemeContent) Get(_ context.Context, _ content.Actor, contentID string) (content.Content, error) {

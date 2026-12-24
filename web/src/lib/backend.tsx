@@ -794,19 +794,23 @@ export interface Backend {
   createRecharge?(input: {
     amount_minor: number;
     provider: import('../types').PaymentProviderId;
-    scene?: 'native' | 'h5' | 'jsapi';
+    scene?: import('../types').PaymentScene;
   }): Promise<import('../types').PaymentOrder>;
   /** 余额购买文章 / VIP；余额关闭时返回待支付订单。 */
   purchasePayment?(input: {
     purpose: 'article' | 'vip';
     target_id?: string;
     provider?: import('../types').PaymentProviderId;
-    scene?: 'native' | 'h5' | 'jsapi';
+    scene?: import('../types').PaymentScene;
   }): Promise<import('../types').PaymentPurchaseResult>;
   /** 轮询订单。 */
   paymentOrder?(orderId: string): Promise<import('../types').PaymentOrder>;
   /** 主动向渠道确认订单。 */
   confirmPayment?(orderId: string): Promise<import('../types').PaymentOrder>;
+  /** 提交收银员采集的支付宝当面付付款码，随后由服务端查单确认。 */
+  submitAlipayFaceCode?(orderId: string, authCode: string): Promise<import('../types').PaymentOrder>;
+  /** 当面付付款码轮询超时后查单并撤销未支付交易。 */
+  cancelAlipayFacePayment?(orderId: string): Promise<import('../types').PaymentOrder>;
   /** 公开会员徽章。 */
   publicMembership?(userId: string): Promise<{
     active: boolean;
@@ -854,6 +858,8 @@ export interface Backend {
   ): Promise<import('../types').PaymentOrder>;
   /** 重新查询渠道。 */
   retryPaymentOrder?(siteId: string, orderId: string): Promise<import('../types').PaymentOrder>;
+  /** 取消未支付的订单。 */
+  cancelPaymentOrder?(siteId: string, orderId: string): Promise<import('../types').PaymentOrder>;
   /** 发起退款（先调用渠道，再回滚余额/积分/权益）。 */
   adminRefundPaymentOrder?(
     siteId: string,
@@ -884,6 +890,8 @@ export interface Backend {
   ): Promise<import('../types').PaymentDispute>;
   /** 取得微信 OAuth 授权地址（需要登录）。 */
   wechatOAuthStart?(next: string): Promise<{ url: string }>;
+  /** 取得支付宝网页授权地址（需要登录；JSAPI 支付用）。 */
+  alipayOAuthStart?(next: string): Promise<{ url: string }>;
   /** 批量读取会员资产。 */
   adminMemberWallets?(
     siteId: string,

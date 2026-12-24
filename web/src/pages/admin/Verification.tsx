@@ -249,18 +249,11 @@ export function VerificationPage() {
       <div className="admin-page-head">
         <div>
           <h1>{t('人机验证')}</h1>
-          <p>{t('用 CAPTCHA 保护登录、注册、找回密码与评论；密钥只保存在服务端环境变量。')}</p>
         </div>
         <div className="admin-page-actions">
           <AutoSaveStatus state={saveState} error={saveError} />
         </div>
       </div>
-
-      <Callout tone="info" icon="shield" title={t('校验发生在接口上')}>
-        {t(
-          '人机验证由登录、注册、找回密码与评论接口执行；验证 token 只能使用一次。开启后前台表单会显示对应服务商的组件；本地验证会先调用本站的出题与答题接口换一次性 token，再提交给受保护接口。服务端不具备校验能力时不会校验、也不会显示组件。',
-        )}
-      </Callout>
 
       {statusUnreadable ? (
         <Callout tone="warn" icon="alert" title={t('读不到服务端状态')}>

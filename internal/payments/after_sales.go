@@ -444,20 +444,18 @@ func (s *Service) WeChatOAuthStart(ctx context.Context, actor Actor, next, baseU
 		return "", err
 	}
 	provider := settings.Providers[ProviderWeChat]
-	if !provider.Enabled || !settings.IsConfiguredProvider(ProviderWeChat) || strings.TrimSpace(secrets[ProviderWeChat+".app_secret"]) == "" {
+	jsapiAllowed := false
+	for _, scene := range wechatCheckoutScenes(settings, secrets) {
+		if scene == WeChatSceneJSAPI {
+			jsapiAllowed = true
+			break
+		}
+	}
+	if !jsapiAllowed {
 		return "", ErrNotConfigured
 	}
 	next = normalizeLocalNext(next)
-	state := newID()
-	now := s.now()
-	s.oauthMu.Lock()
-	for key, value := range s.oauthStates {
-		if now.After(value.Expires) {
-			delete(s.oauthStates, key)
-		}
-	}
-	s.oauthStates[state] = wechatOAuthState{SiteID: actor.SiteID, UserID: actor.UserID, Next: next, Expires: now.Add(15 * time.Minute)}
-	s.oauthMu.Unlock()
+	state := s.rememberOAuthState(actor, next, ProviderWeChat)
 	base := s.publicBase(settings, baseURL)
 	callback := providerOrderURL(base, "/api/v1/payments/wechat/oauth/callback")
 	query := url.Values{}
@@ -478,25 +476,28 @@ func (s *Service) WeChatOAuthCallback(ctx context.Context, code, state, baseURL 
 	if code == "" || state == "" {
 		return "", fmt.Errorf("%w: missing OAuth code or state", ErrInvalidInput)
 	}
-	s.oauthMu.Lock()
-	pending, ok := s.oauthStates[state]
-	if ok {
-		delete(s.oauthStates, state)
-	}
-	s.oauthMu.Unlock()
-	if !ok || s.now().After(pending.Expires) {
+	pending, ok := s.consumeOAuthState(state)
+	if !ok || pending.Provider != ProviderWeChat {
 		return "", fmt.Errorf("%w: OAuth state is invalid or expired", ErrInvalidInput)
 	}
 	settings, secrets, err := s.loadSecrets(ctx, pending.SiteID)
 	if err != nil {
 		return "", err
 	}
-	secret := strings.TrimSpace(secrets[ProviderWeChat+".app_secret"])
-	if secret == "" {
+	provider := settings.Providers[ProviderWeChat]
+	jsapiAllowed := false
+	for _, scene := range wechatCheckoutScenes(settings, secrets) {
+		if scene == WeChatSceneJSAPI {
+			jsapiAllowed = true
+			break
+		}
+	}
+	if !jsapiAllowed {
 		return "", ErrNotConfigured
 	}
+	secret := strings.TrimSpace(secrets[ProviderWeChat+".app_secret"])
 	query := url.Values{}
-	query.Set("appid", settings.Providers[ProviderWeChat].AppID)
+	query.Set("appid", provider.AppID)
 	query.Set("secret", secret)
 	query.Set("code", code)
 	query.Set("grant_type", "authorization_code")
@@ -527,12 +528,121 @@ func (s *Service) WeChatOAuthCallback(ctx context.Context, code, state, baseURL 
 	}
 	if _, err := s.repo.SaveIdentity(ctx, PaymentIdentity{
 		SiteID: pending.SiteID, UserID: pending.UserID, Provider: ProviderWeChat,
-		OpenID: token.OpenID, UnionID: token.UnionID, CreatedAt: s.now(),
+		OpenID: wechatScopedOpenID(provider.AppID, token.OpenID), UnionID: token.UnionID, CreatedAt: s.now(),
 	}); err != nil {
 		return "", err
 	}
 	base := s.publicBase(settings, baseURL)
 	return base + normalizeLocalNext(pending.Next), nil
+}
+
+// alipayOAuthProvider is the part of the Alipay adapter the authorization flow
+// needs. Keeping it an interface lets the service work with any registry that
+// ships an adapter able to sign and verify gateway calls.
+type alipayOAuthProvider interface {
+	AuthorizeURL(cfg ProviderConfig, redirectURI, state string) string
+	OAuthToken(ctx context.Context, cfg ProviderConfig, authCode string) (PaymentIdentity, error)
+}
+
+// AlipayOAuthStart returns the 支付宝网页授权 address the SPA redirects the member
+// to. The state is kept in memory for a short time and is one-use, exactly like
+// the WeChat flow, because it only carries a local return path.
+func (s *Service) AlipayOAuthStart(ctx context.Context, actor Actor, next, baseURL string) (string, error) {
+	if actor.UserID == "" || actor.SiteID == "" {
+		return "", ErrPaymentRequired
+	}
+	settings, secrets, err := s.loadSecrets(ctx, actor.SiteID)
+	if err != nil {
+		return "", err
+	}
+	provider := settings.Providers[ProviderAlipay]
+	if !settings.Enabled || !provider.Enabled || !settings.IsConfiguredProvider(ProviderAlipay) ||
+		strings.TrimSpace(secrets[ProviderAlipay+".private_key"]) == "" ||
+		strings.TrimSpace(secrets[ProviderAlipay+".public_key"]) == "" {
+		return "", ErrNotConfigured
+	}
+	if !settings.alipaySceneAllowed(AlipaySceneJSAPI) {
+		return "", ErrNotConfigured
+	}
+	oauth, ok := s.providers[ProviderAlipay].(alipayOAuthProvider)
+	if !ok {
+		return "", ErrNotConfigured
+	}
+	state := s.rememberOAuthState(actor, next, ProviderAlipay)
+	base := s.publicBase(settings, baseURL)
+	callback := providerOrderURL(base, "/api/v1/payments/alipay/oauth/callback")
+	return oauth.AuthorizeURL(ProviderConfig{Settings: provider}, callback, state), nil
+}
+
+// AlipayOAuthCallback exchanges the auth_code for the buyer's user_id, stores it
+// for the member that started the flow and returns the local path to send the
+// browser back to.
+func (s *Service) AlipayOAuthCallback(ctx context.Context, authCode, state, baseURL string) (string, error) {
+	authCode = strings.TrimSpace(authCode)
+	state = strings.TrimSpace(state)
+	if authCode == "" || state == "" {
+		return "", fmt.Errorf("%w: missing OAuth code or state", ErrInvalidInput)
+	}
+	pending, ok := s.consumeOAuthState(state)
+	if !ok || pending.Provider != ProviderAlipay {
+		return "", fmt.Errorf("%w: OAuth state is invalid or expired", ErrInvalidInput)
+	}
+	settings, secrets, err := s.loadSecrets(ctx, pending.SiteID)
+	if err != nil {
+		return "", err
+	}
+	oauth, ok := s.providers[ProviderAlipay].(alipayOAuthProvider)
+	if !ok {
+		return "", ErrNotConfigured
+	}
+	identity, err := oauth.OAuthToken(ctx, ProviderConfig{
+		Settings: settings.Providers[ProviderAlipay],
+		Secrets:  providerSecretMap(secrets, ProviderAlipay),
+		Client:   &http.Client{Timeout: 15 * time.Second},
+	}, authCode)
+	if err != nil {
+		return "", err
+	}
+	if _, err := s.repo.SaveIdentity(ctx, PaymentIdentity{
+		SiteID: pending.SiteID, UserID: pending.UserID, Provider: ProviderAlipay,
+		OpenID: identity.OpenID, UnionID: identity.UnionID, CreatedAt: s.now(),
+	}); err != nil {
+		return "", err
+	}
+	base := s.publicBase(settings, baseURL)
+	return base + normalizeLocalNext(pending.Next), nil
+}
+
+// rememberOAuthState stores one short-lived, one-use state value.
+func (s *Service) rememberOAuthState(actor Actor, next, provider string) string {
+	state := newID()
+	now := s.now()
+	s.oauthMu.Lock()
+	for key, value := range s.oauthStates {
+		if now.After(value.Expires) {
+			delete(s.oauthStates, key)
+		}
+	}
+	s.oauthStates[state] = paymentOAuthState{
+		SiteID: actor.SiteID, UserID: actor.UserID, Next: normalizeLocalNext(next),
+		Provider: provider, Expires: now.Add(15 * time.Minute),
+	}
+	s.oauthMu.Unlock()
+	return state
+}
+
+// consumeOAuthState returns and invalidates one stored state value.
+func (s *Service) consumeOAuthState(state string) (paymentOAuthState, bool) {
+	s.oauthMu.Lock()
+	pending, ok := s.oauthStates[state]
+	if ok {
+		delete(s.oauthStates, state)
+	}
+	s.oauthMu.Unlock()
+	if !ok || s.now().After(pending.Expires) {
+		return paymentOAuthState{}, false
+	}
+	return pending, true
 }
 
 var wechatOAuthTokenEndpoint = "https://api.weixin.qq.com/sns/oauth2/access_token"
@@ -545,44 +655,190 @@ func normalizeLocalNext(next string) string {
 	return next
 }
 
-// resolvePayer validates the WeChat scene and returns the OpenID for JSAPI.
-// Other providers ignore the scene and stay on their existing redirect/QR flow.
+// resolvePayer validates the requested product and returns the buyer identity
+// the gateway needs. Only the two providers with several products and an
+// in-app cashier require it; every other provider keeps its own flow.
 func (s *Service) resolvePayer(
 	ctx context.Context,
 	actor Actor,
 	settings Settings,
 	secrets map[string]string,
-	providerID, scene string,
+	providerID, scene, userAgent string,
 ) (string, string, error) {
-	if providerID != ProviderWeChat {
+	switch providerID {
+	case ProviderWeChat:
+		return s.resolveWeChatPayer(ctx, actor, settings, secrets, scene, userAgent)
+	case ProviderAlipay:
+		return s.resolveAlipayPayer(ctx, actor, settings, scene)
+	default:
 		return "", "", nil
 	}
+}
+
+// resolveAlipayPayer validates the Alipay product and, for JSAPI 支付, returns the
+// authorized buyer's user_id. The three page/QR products need no identity.
+func (s *Service) resolveAlipayPayer(ctx context.Context, actor Actor, settings Settings, scene string) (string, string, error) {
 	scene = strings.ToLower(strings.TrimSpace(scene))
-	if scene == "" {
-		scene = "native"
+	allowedScenes := settings.effectiveAlipayScenes()
+	if len(allowedScenes) == 0 {
+		return "", scene, ErrNotConfigured
 	}
-	settingsForProvider := settings.Providers[ProviderWeChat]
-	switch scene {
-	case "native":
+	if scene == "" {
+		scene = defaultAlipayScene(allowedScenes)
+	}
+	if !settings.alipaySceneAllowed(scene) {
+		return "", scene, ErrNotConfigured
+	}
+	if scene != AlipaySceneJSAPI {
 		return "", scene, nil
-	case "h5":
-		if settingsForProvider.WeChatH5Disabled {
-			return "", scene, ErrNotConfigured
+	}
+	identity, err := s.repo.Identity(ctx, actor.SiteID, actor.UserID, ProviderAlipay)
+	if errors.Is(err, ErrNotFound) || (err == nil && strings.TrimSpace(identity.OpenID) == "") {
+		return "", scene, ErrAlipayUserIDRequired
+	}
+	if err != nil {
+		return "", scene, err
+	}
+	return strings.TrimSpace(identity.OpenID), scene, nil
+}
+
+func (s *Service) resolveWeChatPayer(
+	ctx context.Context,
+	actor Actor,
+	settings Settings,
+	secrets map[string]string,
+	scene string,
+	userAgent string,
+) (string, string, error) {
+	scene = strings.ToLower(strings.TrimSpace(scene))
+	allowedScenes := settings.effectiveWeChatScenes()
+	if len(allowedScenes) == 0 {
+		return "", scene, ErrNotConfigured
+	}
+	if scene == "" {
+		for _, candidate := range allowedScenes {
+			if candidate == WeChatSceneNative {
+				scene = candidate
+				break
+			}
 		}
+		if scene == "" {
+			scene = allowedScenes[0]
+		}
+	}
+	allowed := false
+	for _, candidate := range allowedScenes {
+		if candidate == scene {
+			allowed = true
+			break
+		}
+	}
+	if !allowed {
+		return "", scene, ErrNotConfigured
+	}
+	if err := validateWeChatSceneUserAgent(scene, userAgent); err != nil {
+		return "", scene, err
+	}
+	switch scene {
+	case WeChatSceneNative:
 		return "", scene, nil
-	case "jsapi":
-		if settingsForProvider.WeChatJSAPIDisabled || strings.TrimSpace(secrets[ProviderWeChat+".app_secret"]) == "" {
+	case WeChatSceneH5:
+		return "", scene, nil
+	case WeChatSceneJSAPI:
+		if strings.TrimSpace(secrets[ProviderWeChat+".app_secret"]) == "" {
 			return "", scene, ErrNotConfigured
 		}
 		identity, err := s.repo.Identity(ctx, actor.SiteID, actor.UserID, ProviderWeChat)
-		if errors.Is(err, ErrNotFound) || (err == nil && strings.TrimSpace(identity.OpenID) == "") {
+		if errors.Is(err, ErrNotFound) {
 			return "", scene, ErrOpenIDRequired
 		}
 		if err != nil {
 			return "", scene, err
 		}
-		return identity.OpenID, scene, nil
+		openID, ok := wechatOpenIDForAppID(settings.Providers[ProviderWeChat].AppID, identity.OpenID)
+		if !ok {
+			return "", scene, ErrOpenIDRequired
+		}
+		return openID, scene, nil
 	default:
 		return "", scene, fmt.Errorf("%w: unknown WeChat payment scene %q", ErrInvalidInput, scene)
 	}
+}
+
+// WeChat H5 only works in a mobile browser outside WeChat, JSAPI requires the
+// WeChat in-app browser, and Native is the PC web browser product. Refuse an
+// incompatible product before creating the external order so users get a
+// specific error instead of a failed checkout.
+// An empty User-Agent is left for non-browser API clients.
+func validateWeChatSceneUserAgent(scene, userAgent string) error {
+	ua := strings.ToLower(strings.TrimSpace(userAgent))
+	if ua == "" {
+		return nil
+	}
+	inWeChat := strings.Contains(ua, "micromessenger")
+	switch scene {
+	case WeChatSceneJSAPI:
+		if !inWeChat {
+			return fmt.Errorf("%w: WeChat JSAPI requires the WeChat browser", ErrWeChatSceneUnsupported)
+		}
+	case WeChatSceneH5:
+		if inWeChat {
+			return fmt.Errorf("%w: WeChat H5 cannot be used inside WeChat", ErrWeChatSceneUnsupported)
+		}
+		if strings.Contains(ua, "; wv)") || strings.Contains(ua, "webview") {
+			return fmt.Errorf("%w: WeChat H5 cannot be used in an in-app webview", ErrWeChatSceneUnsupported)
+		}
+		if !wechatMobileUserAgent(ua) {
+			return fmt.Errorf("%w: WeChat H5 requires a mobile browser", ErrWeChatSceneUnsupported)
+		}
+	case WeChatSceneNative:
+		// Native payment shows a QR code that the user scans with WeChat.
+		// The product documentation scopes it to PC web browsers; phones cannot
+		// scan a QR displayed on their own screen, and long-press or album
+		// recognition is explicitly unsupported by WeChat.
+		if inWeChat {
+			return fmt.Errorf("%w: WeChat Native cannot be used inside WeChat", ErrWeChatSceneUnsupported)
+		}
+		if wechatMobileUserAgent(ua) {
+			return fmt.Errorf("%w: WeChat Native requires a desktop browser", ErrWeChatSceneUnsupported)
+		}
+	}
+	return nil
+}
+
+func wechatMobileUserAgent(ua string) bool {
+	for _, marker := range []string{"android", "iphone", "ipad", "ipod", "mobile", "windows phone", "harmonyos"} {
+		if strings.Contains(ua, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+// WeChat OpenIDs are unique to each Official Account AppID. Keep the AppID
+// together with the OpenID in the existing identity row: changing the AppID in
+// the payment settings must force a fresh OAuth authorization instead of
+// reusing an OpenID issued for another account. Older unprefixed rows are
+// therefore treated as stale.
+func wechatScopedOpenID(appID, openID string) string {
+	appID = strings.TrimSpace(appID)
+	openID = strings.TrimSpace(openID)
+	if appID == "" || openID == "" {
+		return ""
+	}
+	return "wechat-v2:" + appID + ":" + openID
+}
+
+func wechatOpenIDForAppID(appID, stored string) (string, bool) {
+	appID = strings.TrimSpace(appID)
+	stored = strings.TrimSpace(stored)
+	if appID == "" || stored == "" {
+		return "", false
+	}
+	prefix := "wechat-v2:" + appID + ":"
+	if !strings.HasPrefix(stored, prefix) {
+		return "", false
+	}
+	openID := strings.TrimSpace(strings.TrimPrefix(stored, prefix))
+	return openID, openID != ""
 }

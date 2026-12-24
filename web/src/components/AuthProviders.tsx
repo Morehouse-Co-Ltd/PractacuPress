@@ -119,7 +119,9 @@ export function AuthProvidersEditor({
                   <Field
                     label={meta.secretLabel}
                     htmlFor={`${idPrefix}-${id}-secret`}
-                    hint={t('只用于生成服务端环境变量，不写入浏览器配置。')}
+                    hint={
+                      showEnv ? t('只用于生成服务端环境变量，不写入浏览器配置。') : undefined
+                    }
                     aside={secrets[id] ? <Badge tone="accent">{t('仅本次')}</Badge> : null}
                   >
                     <Input

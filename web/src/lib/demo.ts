@@ -2986,6 +2986,7 @@ export class DemoBackend {
       mime_type: file.type,
       size: file.size,
       scan_status: 'clean',
+      purpose,
       file_name: file.name,
       url,
     };

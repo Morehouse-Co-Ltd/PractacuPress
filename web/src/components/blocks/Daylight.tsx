@@ -5,6 +5,8 @@ import { useAuth } from '../../lib/session';
 import { useFeed } from './FeedContext';
 import { useTaxonomy } from '../../lib/useTaxonomy';
 import { useCustomization, heroLines } from '../../lib/customize';
+import { taxonomyPath } from '../../lib/permalinks';
+import { useContentUrl } from '../../lib/useContentUrl';
 import { blockProp } from '../../lib/blocks';
 import { formatDate, readingTime, timeAgo } from '../../lib/format';
 import { EmptyState, Skeleton } from '../ui';
@@ -19,10 +21,6 @@ import { useT } from '../../lib/i18n';
  * 文章页不使用这里的组件，文章页的差异由 daylightTheme.css 单独完成。
  */
 
-function contentUrl(item: Content): string {
-  return `/${item.kind === 'article' ? 'a' : 'p'}/${item.id}`;
-}
-
 /** 把内容流按 offset/limit 切一段，越界时返回空数组而不是报错。 */
 function sliceFeed(all: Content[], offset: number, limit: number): Content[] {
   const start = Math.max(0, offset);
@@ -31,6 +29,7 @@ function sliceFeed(all: Content[], offset: number, limit: number): Content[] {
 
 function DaylightFront({ block }: { block: BlockInstance }) {
   const t = useT();
+  const contentUrl = useContentUrl();
   const { site } = useAuth();
   const { all, loading } = useFeed();
   const { customization } = useCustomization();
@@ -117,6 +116,7 @@ function DaylightFront({ block }: { block: BlockInstance }) {
 
 function DaylightTopics({ block }: { block: BlockInstance }) {
   const t = useT();
+  const { customization } = useCustomization();
   const { taxonomy } = useTaxonomy();
   const { all } = useFeed();
   const heading = blockProp(block, 'heading', '栏目').trim() || t('栏目');
@@ -134,7 +134,11 @@ function DaylightTopics({ block }: { block: BlockInstance }) {
       <span className="dl-topics-label">{heading}</span>
       <div className="dl-topics-list">
         {items.map((term) => (
-          <Link key={term.id} to={`/category/${encodeURIComponent(term.slug)}`} className="dl-topic">
+          <Link
+            key={term.id}
+            to={taxonomyPath(customization.seo.permalinks, 'category', term.slug)}
+            className="dl-topic"
+          >
             <span className="dl-topic-name">{term.name}</span>
             <span className="dl-topic-count">{counts.get(term.id) ?? 0}</span>
           </Link>
@@ -149,6 +153,7 @@ function DaylightTopics({ block }: { block: BlockInstance }) {
 
 function DaylightStories({ block }: { block: BlockInstance }) {
   const t = useT();
+  const contentUrl = useContentUrl();
   const { all, loading } = useFeed();
   const heading = blockProp(block, 'heading', '最新文章').trim() || t('最新文章');
   const offsetValue = Number(blockProp(block, 'offset', 1));
@@ -213,6 +218,7 @@ function DaylightStories({ block }: { block: BlockInstance }) {
 
 function DaylightBriefs({ block }: { block: BlockInstance }) {
   const t = useT();
+  const contentUrl = useContentUrl();
   const { all, loading } = useFeed();
   const heading = blockProp(block, 'heading', '继续阅读').trim() || t('继续阅读');
   const offsetValue = Number(blockProp(block, 'offset', 7));

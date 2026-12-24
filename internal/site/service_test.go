@@ -540,6 +540,24 @@ func TestUpdateSettingsValidatesAndRecordsAudit(t *testing.T) {
 	require.ErrorIs(t, err, ErrInvalidInput)
 }
 
+func TestUpdateSettingsLimitsDescriptionTo50Characters(t *testing.T) {
+	repo := newFakeRepo()
+	repo.sites = []Site{{ID: "s1"}}
+	repo.members[memberKey("s1", "admin")] = activeMember("s1", "admin", RoleSiteAdmin)
+	service := newService(t, repo)
+	actor := repo.members[memberKey("s1", "admin")]
+
+	require.NoError(t, service.UpdateSettings(context.Background(), actor, "s1", SettingsInput{
+		Description: strings.Repeat("字", 50),
+	}, ""))
+	require.Equal(t, strings.Repeat("字", 50), repo.settings.Description)
+
+	err := service.UpdateSettings(context.Background(), actor, "s1", SettingsInput{
+		Description: strings.Repeat("字", 51),
+	}, "")
+	require.ErrorIs(t, err, ErrInvalidInput)
+}
+
 func TestUpdateSettingsRejectsEditor(t *testing.T) {
 	repo := newFakeRepo()
 	repo.sites = []Site{{ID: "s1"}}

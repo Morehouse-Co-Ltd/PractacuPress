@@ -16,6 +16,7 @@ import { useCustomization, heroLines } from '../../lib/customize';
 import { autoSpanForRank, normalizeTileSpan } from '../../lib/homeTiles';
 import type { RangeStats } from '../../lib/analytics';
 import { useT } from '../../lib/i18n';
+import { useContentUrl } from '../../lib/useContentUrl';
 
 /**
  * 夜航区块（深色杂志布局）：双卡首屏、分类胶囊、封面网格与粘性侧栏。
@@ -23,10 +24,6 @@ import { useT } from '../../lib/i18n';
  * 这些组件是夜航自己的视觉语言；白昼使用独立的 Daylight.tsx 与 dl- 样式，
  * 不共享这里的组件或类名。
  */
-
-function contentUrl(item: Content): string {
-  return `/${item.kind === 'article' ? 'a' : 'p'}/${item.id}`;
-}
 
 /** 把地址塞进 CSS url() 前先收紧：去掉引号、反斜杠与括号，避免破坏声明。 */
 function cssUrl(input: string): string {
@@ -99,6 +96,7 @@ function rankPopular(all: Content[], stats: RangeStats, limit: number) {
 /** 首屏右卡：紧凑的热门榜单（默认纯文字，可开缩略图）。 */
 function HeroPopular({ heading, limit, cover }: { heading: string; limit: number; cover: boolean }) {
   const t = useT();
+  const contentUrl = useContentUrl();
   const { all, loading } = useFeed();
   const { stats } = useRangeAnalytics('30d', false);
   const rows = rankPopular(all, stats, Math.min(10, Math.max(1, limit)));
@@ -162,6 +160,7 @@ function HeroPopular({ heading, limit, cover }: { heading: string; limit: number
 
 function HeroCards({ block }: { block: BlockInstance }) {
   const t = useT();
+  const contentUrl = useContentUrl();
   const { site } = useAuth();
   const { all } = useFeed();
   const { customization } = useCustomization();
@@ -321,6 +320,7 @@ function CategoryPills({ block }: { block: BlockInstance }) {
 
 function FeaturePost({ block }: { block: BlockInstance }) {
   const t = useT();
+  const contentUrl = useContentUrl();
   const { all, loading } = useFeed();
   const blur = useBlurCards();
   const showSummary = blockProp(block, 'show_summary', true);
@@ -393,6 +393,7 @@ function MoreLink({ label }: { label: string }) {
 
 function PostList({ block }: { block: BlockInstance }) {
   const t = useT();
+  const contentUrl = useContentUrl();
   const { all, loading } = useFeed();
   const blur = useBlurCards();
   const heading = blockProp(block, 'heading', '最新文章').trim();
@@ -464,6 +465,7 @@ function PostList({ block }: { block: BlockInstance }) {
 
 function PostGrid({ block }: { block: BlockInstance }) {
   const t = useT();
+  const contentUrl = useContentUrl();
   const { all, loading } = useFeed();
   const blur = useBlurCards();
   const [tab, setTab] = useState<'all' | 'article' | 'post'>('all');
@@ -581,6 +583,7 @@ function PostGrid({ block }: { block: BlockInstance }) {
  */
 function Spotlight({ block }: { block: BlockInstance }) {
   const t = useT();
+  const contentUrl = useContentUrl();
   const { all, loading } = useFeed();
   const { stats } = useRangeAnalytics('30d', false);
   const { customization } = useCustomization();

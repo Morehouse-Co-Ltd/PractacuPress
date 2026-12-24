@@ -132,6 +132,58 @@ async function waitForRows(): Promise<void> {
 }
 
 describe('用户管理中的最高管理员', () => {
+  it('does not show the removed group-boundary notice while keeping member management available', async () => {
+    await renderMembers(fakeBackend());
+    await waitForRows();
+
+    expect(container.textContent).not.toContain('用户组边界');
+    expect(container.textContent).not.toContain('平台管理员管理站点与全局策略');
+    expect(container.querySelector('h1')?.textContent).toBe('用户管理');
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(2);
+    expect(container.querySelector('select[aria-label="作者 的用户组"]')).toBeTruthy();
+  });
+
+  it('filters members by role dropdown and search text', async () => {
+    await renderMembers(fakeBackend());
+    await waitForRows();
+
+    const roleSelect = container.querySelector<HTMLSelectElement>('select[aria-label="筛选用户组"]');
+    expect(roleSelect).toBeTruthy();
+    expect(Array.from(roleSelect!.options).map((option) => option.textContent)).toEqual([
+      '全部用户',
+      '成员',
+      '审核员',
+      '管理员',
+      '最高管理员',
+    ]);
+
+    await act(async () => {
+      roleSelect!.value = 'member';
+      roleSelect!.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(container.querySelector('tbody tr')?.textContent).toContain('作者');
+
+    const search = container.querySelector<HTMLInputElement>('input[aria-label="搜索用户"]');
+    expect(search).toBeTruthy();
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    await act(async () => {
+      setValue?.call(search, 'root@example');
+      search!.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(0);
+    expect(container.textContent).toContain('没有匹配的用户');
+
+    await act(async () => {
+      setValue?.call(search, '');
+      search!.dispatchEvent(new Event('input', { bubbles: true }));
+      roleSelect!.value = 'owner';
+      roleSelect!.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(container.querySelector('tbody tr')?.textContent).toContain('站长');
+  });
+
   it('renders the registered super admin group as locked', async () => {
     await renderMembers(fakeBackend());
     await waitForRows();

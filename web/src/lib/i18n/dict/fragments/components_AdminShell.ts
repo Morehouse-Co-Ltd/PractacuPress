@@ -6,6 +6,7 @@ const fragment: Dictionary = {
   概览: 'Overview',
   内容: 'Content',
   用户: 'Users',
+  支付与订单: 'Payments & orders',
   站点: 'Site',
   系统: 'System',
 
@@ -26,9 +27,10 @@ const fragment: Dictionary = {
   登录设置: 'Sign-in settings',
   网站日志: 'Site log',
   调用接口: 'API access',
+  支付概览: 'Payments overview',
 
   // 站点设置二级导航
-  基本信息: 'Basic info',
+  基础设置: 'Basic settings',
   访问与域名: 'Access & domains',
   人机验证: 'Bot protection',
   性能优化: 'Performance',

@@ -204,7 +204,7 @@ const fragment: Dictionary = {
     'Shown to the right of the copyright line, for example a version number or filing note; leave empty to hide.',
   '前端 v0.1 · React': 'Frontend v0.1 · React',
   'ICP 与公安网备号在': 'ICP and public security filing numbers are set in',
-  '站点设置 → 基本信息': 'Site settings → Basic info',
+  '站点设置 → 基础设置': 'Site settings → Basic settings',
   '里填写与展示；这里只管品牌区、栏目、版权与底部说明。':
     '; this page only covers the brand area, columns, copyright and the bottom note.',
   '生效位置': 'Where it applies',

@@ -5,6 +5,7 @@ import { useBackend } from '../lib/backend';
 import { useClickOutside } from '../lib/hooks';
 import { KIND_LABEL, formatDate } from '../lib/format';
 import { useT } from '../lib/i18n';
+import { useContentUrl } from '../lib/useContentUrl';
 import { Icon } from './Icon';
 
 /**
@@ -18,6 +19,7 @@ export function SiteSearch({ placeholder }: { placeholder?: string }) {
   const hint = placeholder ?? t('搜索文章与帖子');
   const backend = useBackend();
   const navigate = useNavigate();
+  const contentUrl = useContentUrl();
   const [term, setTerm] = useState('');
   const [hits, setHits] = useState<Content[]>([]);
   const [open, setOpen] = useState(false);
@@ -82,7 +84,7 @@ export function SiteSearch({ placeholder }: { placeholder?: string }) {
   const openHit = (item: Content) => {
     setOpen(false);
     setTerm('');
-    navigate(`/${item.kind === 'article' ? 'a' : 'p'}/${item.id}`);
+    navigate(contentUrl(item));
   };
 
   const showPop = open && term.trim().length >= 2;

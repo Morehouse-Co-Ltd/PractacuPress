@@ -42,6 +42,20 @@ const fragment: Dictionary = {
   会员方案: 'Membership plan',
   支付订单: 'Payment orders',
   会员资产: 'Member balances',
+  支付与订单: 'Payments & orders',
+  支付概览: 'Payments overview',
+  全部方案: 'All plans',
+  '管理会员方案的价格、时长、名称与展示样式。':
+    'Manage membership plan pricing, duration, names and presentation.',
+  '会员价格使用站点收款币种（{currency}）；支付总开关、收款币种与支付渠道可在「支付与订单 → 支付设置」中配置。':
+    'Membership prices use the site currency ({currency}). The payment master switch, settlement currency and payment providers can be configured under Payments & orders → Payment settings.',
+  '查看支付收入、订单与会员资产的整体情况。':
+    'Review payment revenue, orders, and member balances at a glance.',
+  正在载入支付概览: 'Loading payments overview',
+  订单状态: 'Order status',
+  正在载入订单: 'Loading orders',
+  '查看退款记录与拒付处理进度。': 'Review refund records and dispute progress.',
+  正在载入退款与拒付记录: 'Loading refunds and disputes',
 
   // 附件选择与支付弹窗
   '无法读取附件素材。': 'Could not load attachment assets.',
@@ -54,8 +68,8 @@ const fragment: Dictionary = {
   我已完成支付: 'I have paid',
   余额支付: 'Paid from balance',
   扫码支付: 'Scan to pay',
-  '请使用手机扫码完成支付；本页会自动确认。':
-    'Scan with your phone to pay. This page confirms automatically.',
+  '请使用微信“扫一扫”扫码完成支付（不支持长按识别或从相册识别二维码）；本页会自动确认。':
+    'Scan with WeChat “Scan” to pay (long-press or recognizing the QR image from the album is not supported). This page confirms automatically.',
   '即将跳转到支付渠道完成付款。': 'You will be redirected to the payment provider.',
   前往支付: 'Continue to payment',
   '订单已创建，请刷新订单状态或重新发起支付。':
@@ -108,6 +122,8 @@ const fragment: Dictionary = {
   支付模块不可用: 'Payment module unavailable',
   '银行卡、PayPal、微信支付、支付宝与易支付；余额、积分、会员和付费文章都在这里配置。':
     'Card, PayPal, WeChat Pay, Alipay and Epay. Configure balance, points, membership and paid articles here.',
+  '在这里配置支付总开关、币种、余额、积分与付费文章；支付接口请前往“支付接口”页面管理。':
+    'Configure payment switches, currency, balance, points and paid articles here. Manage payment interfaces on the Payment interfaces page.',
   总开关与币种: 'Master switch and currency',
   '币种是站点级的；存在余额或历史订单时不能修改。':
     'The currency is site-wide. It cannot change while balances or orders exist.',
@@ -168,6 +184,13 @@ const fragment: Dictionary = {
     'Epay has no reliable query API; unconfirmed orders can be confirmed manually.',
   人工确认: 'Confirm manually',
   重查: 'Query again',
+  订单操作: 'Order action',
+  选择操作: 'Choose an action',
+  取消订单: 'Cancel order',
+  '你确定执行该操作吗？': 'Are you sure you want to perform this action?',
+  订单已取消: 'Order cancelled',
+  取消失败: 'Cancellation failed',
+  当前后端不支持取消订单: 'This backend does not support cancelling orders',
   还没有订单: 'No orders yet',
   '用户充值或购买后会出现在这里。': 'Top-ups and purchases appear here.',
   '余额与积分调整会写入流水和审计日志。':
@@ -286,6 +309,56 @@ const fragment: Dictionary = {
   '需公众号 AppSecret、网页授权域名与商户 JSAPI 权限。':
     'Requires the official account AppSecret, an authorized web domain and merchant JSAPI permission.',
   '启用 JSAPI 支付': 'Enable JSAPI payment',
+  支付方式: 'Payment method',
+  'JSAPI支付': 'JSAPI payment',
+  'H5支付': 'H5 payment',
+  'Native支付': 'Native payment',
+  '公众号 AppID': 'Official account AppID',
+  '微信支付公钥 ID': 'WeChat Pay public key ID',
+  '使用微信支付公钥验签时填写公钥详情页中的 PUB_KEY_ID_… 公钥 ID；平台证书模式验签时可留空。用于应答与回调验签。':
+    'With WeChat Pay public key verification, enter the PUB_KEY_ID_… public key ID from the public key page. Leave it empty for platform certificate verification. Used to verify responses and callbacks.',
+  '商户 API 证书私钥（apiclient_key.pem），支持 PKCS#8 / PKCS#1 PEM 或纯 Base64，用于 APIv3 请求签名。':
+    'Merchant API certificate private key (apiclient_key.pem), in PKCS#8 / PKCS#1 PEM or bare Base64, used to sign APIv3 requests.',
+  '商户平台设置的 32 位 APIv3 密钥，用于解密支付成功回调通知。':
+    'The 32-character APIv3 key set on the merchant platform, used to decrypt payment success notifications.',
+  '推荐粘贴微信支付公钥（BEGIN PUBLIC KEY）；平台证书模式可粘贴平台证书（BEGIN CERTIFICATE）。用于应答与回调验签。':
+    'Paste the WeChat Pay public key (BEGIN PUBLIC KEY) as recommended, or a platform certificate (BEGIN CERTIFICATE) for platform certificate mode. Used to verify responses and callbacks.',
+  '公众号 AppSecret，用于网页授权获取付款用户 OpenID，仅 JSAPI 支付需要。':
+    'The Official Account AppSecret used by OAuth to obtain the payer OpenID; required only for JSAPI payment.',
+  '32 位字母数字组合': '32 letters and digits',
+  'JSAPI 支付授权目录': 'JSAPI payment authorization directory',
+  '商户平台配置的支付授权目录；支付页面须位于该目录下，并以 / 结尾。':
+    'The payment authorization directory configured on the merchant platform; the payment page must be under it and the directory must end with /.',
+  'JSAPI 网页授权域名': 'JSAPI OAuth domain',
+  '公众平台配置的网页授权域名，用于 OAuth 获取付款用户的 OpenID。':
+    'The OAuth domain configured on the official accounts platform, used to obtain the paying user’s OpenID.',
+  'JSAPI 支付须使用已认证的服务号（或政府、媒体类型的公众号）的 AppID，并先在商户平台完成 AppID 绑定、开通 JSAPI 支付权限。':
+    'JSAPI payment must use the AppID of a verified service account (or a government/media-type official account). Bind that AppID and enable JSAPI payment permission on the merchant platform first.',
+  '须为已认证的服务号或政府/媒体类型公众号 AppID，并已与商户号绑定。':
+    'Use the AppID of a verified service account or government/media-type official account that is bound to the merchant ID.',
+  '须已开通 JSAPI 支付权限，并与上面的公众号 AppID 完成绑定。':
+    'Enable JSAPI payment permission and bind it to the Official Account AppID above.',
+  '商户平台“产品中心 → 开发配置 → 支付授权目录”中的配置，须以 / 结尾且与当前支付页面的协议、域名和目录一致；最多 5 个，不支持 IP。':
+    'Configure this on the merchant platform under Product Center → Development Configuration → Payment authorization directory. It must end with / and match the protocol, domain and directory of the actual payment page; at most five are allowed and IP addresses are not supported.',
+  '公众平台“设置与开发 → 公众号设置 → 功能设置 → 网页授权域名”中的配置，用于获取付款用户 OpenID；与支付授权目录分开配置。':
+    'Configure this on the Official Accounts Platform under Settings and Development → Official Account Settings → Function Settings → Web authorization domain. It is used to obtain the payer OpenID and is separate from the payment authorization directory.',
+  '支付结果待确认，请稍候或点击“我已完成支付”重新确认。':
+    'Payment confirmation is pending. Please wait or click “I have completed payment” to check again.',
+  'H5支付域名': 'H5 payment domain',
+  '商户平台配置的 H5 支付域名；填写不带协议和路径的完整域名。':
+    'The H5 payment domain configured on the merchant platform; enter the full hostname without protocol or path.',
+  'H5 支付仅支持在手机浏览器（非微信客户端）中使用，不支持在 App 内使用；微信内请使用 JSAPI 支付。请先在商户平台开通 H5 支付权限、完成 AppID 绑定并配置 H5 支付域名。':
+    'H5 payment works only in a mobile browser outside WeChat and is not supported inside apps. Use JSAPI payment inside WeChat. Enable H5 payment permission, bind the AppID and configure the H5 payment domain on the merchant platform first.',
+  '可使用已认证的服务号、政府/媒体类型公众号、小程序或移动应用的 AppID，并须与商户号完成绑定。':
+    'Use the AppID of a verified service account, government/media-type official account, mini program or mobile app, and bind it to the merchant ID.',
+  '须已开通 H5 支付权限，并与上面的 AppID 完成绑定。':
+    'Enable H5 payment permission and bind it to the AppID above.',
+  '商户平台“产品中心 → 开发配置 → H5支付”中的域名，不含 http://、https:// 或路径；须与支付发起页及 redirect_url 的域名完全一致（区分大小写，最多 5 个）。':
+    'Configure this on the merchant platform under Product Center → Development Configuration → H5 payment. Enter only the hostname without http://, https:// or a path. It must exactly match the domain of both the payment page and redirect_url (case-sensitive, at most five domains).',
+  'Native 支付为商户提供在 PC 端网页浏览器中使用微信支付收款的能力。支持的主体类型：个体工商户、企业、事业单位、政府机关、社会组织；应用须为已认证的服务号、政府或媒体类型的公众号、小程序或移动应用。请先在商户平台开通 Native 支付权限并完成 AppID 授权绑定。':
+    'Native payment lets merchants accept WeChat Pay in PC web browsers. Supported entity types: individual businesses, enterprises, public institutions, government agencies and social organizations. The app must be a verified service account, a verified government/media official account, a verified mini program or a verified mobile app. Enable Native payment permission and complete the AppID authorization binding on the merchant platform first.',
+  '须已开通 Native 支付权限，并与上面的 AppID 完成绑定。':
+    'Enable Native payment permission and bind it to the AppID above.',
   '已退 {amount}': 'Refunded {amount}',
   登记拒付: 'Record dispute',
   退款记录: 'Refund records',
@@ -354,25 +427,160 @@ const fragment: Dictionary = {
   '公众号 AppSecret': 'Official account AppSecret',
   支付宝公钥: 'Alipay public key',
   商户密钥: 'Merchant key',
+  商户公钥: 'Merchant public key',
+  平台公钥: 'Platform public key',
+  算法: 'Algorithm',
   'Stripe Checkout 银行卡支付，填写 Secret Key 与 Webhook Secret。':
     'Stripe Checkout card payments. Enter the Secret Key and Webhook Secret.',
+  '银行卡支付（Stripe）：支持中国银联、Visa、Mastercard、JCB、American Express 的借记卡与信用卡。':
+    'Card payment (Stripe): supports debit and credit cards from China UnionPay, Visa, Mastercard, JCB and American Express.',
+  '借记卡与信用卡已合并为同一接口，支持中国银联、Visa、Mastercard、JCB、American Express；Stripe 会根据卡号自动识别卡组织，无需另行选择。':
+    'Debit and credit cards are merged into one interface and support China UnionPay, Visa, Mastercard, JCB and American Express. Stripe detects the card network from the card number, so no separate selection is required.',
+  '银行卡支付已添加，无需重复添加。': 'Card payment has already been added; no duplicate is needed.',
   '易支付银行卡通道，填写网关地址、PID 和商户密钥。':
     'Epay card channel. Enter the gateway URL, PID and merchant key.',
   'PayPal Checkout，填写 Client ID 与 Client Secret。':
     'PayPal Checkout. Enter the Client ID and Client Secret.',
   '微信支付 Native / H5 / 公众号 JSAPI，填写商户号与证书。':
     'WeChat Pay Native, H5 and Official Account JSAPI. Enter the merchant ID and certificates.',
+  '微信支付：选择 JSAPI支付、H5支付或 Native支付，并填写对应的商户参数与密钥。':
+    'WeChat Pay: choose JSAPI, H5 or Native payment and enter the matching merchant parameters and credentials.',
   '支付宝电脑网站支付，填写应用 App ID 与 RSA2 密钥。':
     'Alipay web payment. Enter the App ID and RSA2 keys.',
   '彩虹易支付聚合收银台，填写网关地址、PID 和商户密钥。':
     'Epay aggregator checkout. Enter the gateway URL, PID and merchant key.',
+  '彩虹易支付 v1（MD5）或 v2（RSA）聚合收银台，填写网关、商户号及对应算法配置。':
+    'Rainbow Epay v1 (MD5) or v2 (RSA) checkout. Enter the gateway, merchant ID and credentials for the selected algorithm.',
   选择会员方案: 'Choose a membership plan',
   '不同方案对应不同价格和有效期，请选择适合你的方案。':
     'Each plan has its own price and duration. Choose the one that suits you.',
   已选择: 'Selected',
   '当前方案：{name}': 'Current plan: {name}',
-  '站长可以在后台「站点设置 → 支付设置」里配置多个会员方案。':
-    'The site owner can configure multiple membership plans under Site settings → Payment settings.',
+  '站长可以在后台「用户 → 会员方案」里配置多个会员方案。':
+    'The site owner can configure multiple membership plans under Users → Membership plans.',
+  支付接口: 'Payment interfaces',
+  '当前后端不支持保存支付设置。': 'This backend does not support saving payment settings.',
+  支付接口已添加: 'Payment interface added',
+  正在载入支付接口: 'Loading payment interfaces',
+  无法读取支付接口: 'Could not load payment interfaces',
+  '管理站点使用的支付接口；添加后可前往支付设置填写对应的商户参数与密钥。':
+    'Manage the payment interfaces used by this site. After adding one, open payment settings to enter its merchant parameters and credentials.',
+  '管理站点使用的支付接口；可以编辑接口图片、支付方式和对应的配置参数。':
+    'Manage the payment interfaces used by this site. Edit each interface image, payment method and related configuration here.',
+  添加支付接口: 'Add payment interface',
+  已添加的支付接口: 'Added payment interfaces',
+  '共 {count} 个': '{count} total',
+  接入方式: 'Access method',
+  配置完整: 'Fully configured',
+  '请前往支付设置完善该接口配置。': 'Open payment settings to finish configuring this interface.',
+  配置接口: 'Configure interface',
+  完善配置: 'Complete setup',
+  还没有添加支付接口: 'No payment interfaces added yet',
+  '点击“添加支付接口”选择并启用支付渠道，然后到支付设置填写必要的参数。':
+    'Click “Add payment interface” to choose and enable a payment channel, then fill in the required credentials in payment settings.',
+  确认添加: 'Add interface',
+  接口类型: 'Interface type',
+  '添加后请在“支付设置”中填写该接口的商户参数和密钥；配置完成后接口才会在结账时出现。':
+    'After adding it, fill in the merchant parameters and credentials under Payment settings. The interface will appear at checkout only after it is fully configured.',
+  '所有可用支付接口均已添加。': 'All available payment interfaces have been added.',
+  自动分流: 'Automatic routing',
+  已添加: 'Added',
+  '当前后端不支持图片上传。': 'This backend does not support image uploads.',
+  图片已上传: 'Image uploaded',
+  '支付宝 JSAPI 授权域名': 'Alipay JSAPI authorized domain',
+  手机网站支付域名: 'Mobile website payment domain',
+  电脑网站支付域名: 'Website payment domain',
+  当面付门店编号: 'Face-to-face payment store ID',
+  '请完善该接口的配置。': 'Complete the configuration for this interface.',
+  编辑配置: 'Edit configuration',
+  删除配置: 'Delete configuration',
+  '确认要删除这个支付配置吗': 'Delete this payment configuration?',
+  再想想: 'Keep it',
+  确认删除: 'Confirm delete',
+  支付配置已删除: 'Payment configuration deleted',
+  '删除后，该支付方式卡片将从页面移除，渠道下的其他支付方式不受影响。':
+    'This payment-method card will be removed from the page. Other payment methods for this provider are not affected.',
+  '删除后，该接口的卡片、已填写的配置和密钥将一并移除，且无法恢复。':
+    'This card, its saved settings and credentials will be removed permanently.',
+  '点击“添加支付接口”选择并启用支付渠道，然后填写必要的参数。':
+    'Click “Add payment interface” to choose and enable a payment channel, then fill in the required credentials.',
+  编辑支付接口: 'Edit payment interface',
+  保存配置: 'Save configuration',
+  接口图片: 'Interface image',
+  '支持 PNG、JPG、WebP、GIF；上传后显示在支付接口卡片上。':
+    'Supports PNG, JPG, WebP and GIF. The uploaded image is shown on the payment interface card.',
+  上传接口图片: 'Upload interface image',
+  移除图片: 'Remove image',
+  JSAPI: 'JSAPI',
+  手机网页支付: 'Mobile web payment',
+  电脑网页支付: 'Desktop web payment',
+  当面付: 'Face-to-face payment',
+  借记卡: 'Debit card',
+  信用卡: 'Credit card',
+  QQ钱包: 'QQ Wallet',
+  '微信支付的 JSAPI、H5支付、Native支付配置已迁移到支付接口页面。':
+    'The JSAPI, H5 and Native configuration for WeChat Pay has moved to Payment interfaces.',
+  '易支付的 v1/v2 配置已迁移到支付接口页面。':
+    'Epay v1/v2 configuration has moved to Payment interfaces.',
+  前往支付接口配置: 'Go to payment interface settings',
+  '该支付方式已添加，请选择其他支付方式。':
+    'This payment method has already been added. Choose another payment method.',
+  '该接口类型的全部支付方式均已添加。':
+    'All payment methods for this interface type have already been added.',
+  'v1、v2 算法均可同时选择多个支付方式；选择多个时进入易支付聚合收银台，只选一个时直接进入对应支付方式。':
+    'Both v1 and v2 allow selecting multiple payment methods. Multiple selections open the Epay aggregate cashier; a single selection goes directly to that payment method.',
+
+  // 支付宝四种支付方式与对应配置
+  '支付宝：选择 JSAPI支付、手机网站支付、电脑网站支付或当面付，并填写对应的应用参数与密钥。':
+    'Alipay: choose JSAPI, mobile web, desktop web or face-to-face payment and enter the matching app parameters and keys.',
+  手机网站支付: 'Mobile website payment',
+  电脑网站支付: 'Desktop website payment',
+  '卖家支付宝用户 ID': 'Seller Alipay user ID',
+  '选填；收款支付宝账号的 2088 开头用户 ID，留空则收款到签约账号。':
+    'Optional. The 2088… user ID of the receiving Alipay account; leave empty to use the account that signed the product.',
+  '小程序 AppID': 'Mini program AppID',
+  'JSAPI 支付使用的 op_app_id，填写实际唤起支付宝收银台的小程序 AppID；留空时使用应用 AppID。':
+    'The Alipay mini program AppID (op_app_id) that opens the cashier for JSAPI payment. Leave empty to use the application AppID.',
+  '支付宝开放平台配置的授权回调域名，用于网页授权获取买家 user_id。':
+    'The authorized redirect domain configured on the Alipay open platform, used to obtain the buyer user_id by web authorization.',
+  '支付宝开放平台配置的手机网站支付域名；填写不带协议和路径的完整域名。':
+    'The mobile website payment domain configured on the Alipay open platform; enter the full hostname without protocol or path.',
+  '支付宝开放平台配置的电脑网站支付域名；填写不带协议和路径的完整域名。':
+    'The desktop website payment domain configured on the Alipay open platform; enter the full hostname without protocol or path.',
+  '选填；当面付门店编号 store_id，会随付款码支付请求传给支付宝。':
+    'Optional. The face-to-face store ID (store_id) sent with the payment-code payment request.',
+  '当面付为付款码支付：顾客在手机上打开支付宝出示付款码，收银员用扫码枪扫描或输入付款码数字后提交。请先在支付宝开放平台签约当面付并配置线下门店、终端。':
+    'Face-to-face payment uses a payment code: the cashier scans the code shown by the customer in Alipay, or enters its digits, and submits it. Sign the face-to-face product on the Alipay Open Platform and configure the offline store and terminal first.',
+  当面付终端号: 'Face-to-face terminal ID',
+  '选填；机具终端编号 terminal_id。': 'Optional. The terminal ID (terminal_id) of the device.',
+  '支付宝授权启动失败': 'Could not start Alipay authorization',
+  '请在支付宝小程序中打开本页后再使用 JSAPI 支付。': 'Open this page inside the Alipay mini program to use JSAPI payment.',
+  '支付宝支付未完成，请重试。': 'Alipay payment did not complete. Please try again.',
+  '在支付宝小程序内调起支付后请回到本页确认结果。':
+    'Complete the payment in the Alipay mini program, then return to this page to confirm the result.',
+  重新调起支付宝支付: 'Invoke Alipay payment again',
+
+  // 支付宝签名固定为 RSA2，界面只保留多行密钥文本框。
+  '粘贴应用私钥，使用 RSA2（SHA256WithRSA）；支持 PKCS8（BEGIN PRIVATE KEY）与 PKCS1（BEGIN RSA PRIVATE KEY）格式。':
+    'Paste the application private key. RSA2 (SHA256WithRSA) is used; PKCS8 (BEGIN PRIVATE KEY) and PKCS1 (BEGIN RSA PRIVATE KEY) are both accepted.',
+  '粘贴支付宝公钥，支持 PEM 或纯 Base64（BEGIN PUBLIC KEY）。':
+    'Paste the Alipay public key as PEM or plain Base64 (BEGIN PUBLIC KEY).',
+  '请输入支付宝付款码。': 'Enter the Alipay payment code.',
+  '当前后端不支持支付宝当面付。': 'This backend does not support Alipay face-to-face payments.',
+  '请顾客打开支付宝出示付款码，由收银员使用扫码枪扫描，或手动输入付款码数字。':
+    'Ask the customer to open Alipay and show the payment code. Scan it with the cashier scanner or enter the digits manually.',
+  支付宝付款码: 'Alipay payment code',
+  '付款码仅限单次使用并会自动刷新，请让顾客在手机上完成密码确认。':
+    'The payment code is single-use and refreshes automatically. Ask the customer to confirm the payment password on the phone.',
+  '扫码或输入支付宝付款码': 'Scan or enter the Alipay payment code',
+  提交付款码: 'Submit payment code',
+  等待付款结果: 'Waiting for payment result',
+  '付款码已提交，请在手机上完成付款；系统正在查询支付结果。':
+    'The payment code was submitted. Please complete the payment on the phone; the system is checking the result.',
+  '支付结果暂时无法确认，请稍后点击“我已完成支付”重新查询。':
+    'The payment result is not confirmed yet. Click “I have completed payment” again shortly to recheck.',
+  '付款超时，本次付款已撤销，请重新发起支付。':
+    'The payment timed out and this payment was cancelled. Please start a new payment.',
 };
 
 export default fragment;

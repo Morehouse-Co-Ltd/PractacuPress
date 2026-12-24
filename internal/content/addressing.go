@@ -48,6 +48,8 @@ func ContentPathWithSettings(item Content, settings permalink.Settings) string {
 	}
 	return permalink.Path(settings, permalink.Item{
 		Kind: string(item.Kind), ID: item.ID, Slug: item.Slug, Date: date,
+		Category: item.CategoryID, Author: item.AuthorID,
+		PublicID: item.PublicID, NumericID: item.NumericID,
 	})
 }
 
@@ -107,6 +109,33 @@ func (s *Service) lookupByKey(
 		return Content{}, ErrNotFound
 	}
 	item, err = s.slugs.FindBySlug(ctx, siteID, kind, key)
+	if err == nil {
+		if item.SiteID != siteID {
+			return Content{}, ErrCrossSite
+		}
+		return item, nil
+	}
+	if !errors.Is(err, ErrNotFound) {
+		return Content{}, err
+	}
+
+	// The plain /?p=<key> permalink carries a short random public id rather than the
+	// storage id. Resolve that after the ordinary id and slug lookups so existing
+	// routes and old ?p=<storage id> links keep working while new links never show it.
+	item, err = s.slugs.FindByPublicID(ctx, siteID, kind, key)
+	if err == nil {
+		if item.SiteID != siteID {
+			return Content{}, ErrCrossSite
+		}
+		return item, nil
+	}
+	if !errors.Is(err, ErrNotFound) {
+		return Content{}, err
+	}
+
+	// The numeric /archives/<key> permalink likewise carries a random decimal id,
+	// not the storage id.
+	item, err = s.slugs.FindByNumericID(ctx, siteID, kind, key)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
 			return Content{}, ErrNotFound
@@ -167,35 +196,35 @@ func (s *Service) Locate(
 	ctx context.Context,
 	siteID, kind, key string,
 ) (contentID, slug, title string, ok bool, err error) {
-	contentID, slug, title, _, _, ok, err = s.LocateAddress(ctx, siteID, kind, key)
+	contentID, slug, title, _, _, _, _, _, _, ok, err = s.LocateAddress(ctx, siteID, kind, key)
 	return
 }
 
 func (s *Service) LocateAddress(
 	ctx context.Context,
 	siteID, kind, key string,
-) (contentID, slug, title string, publishedAt, createdAt time.Time, ok bool, err error) {
+) (contentID, slug, title, categoryID, authorID, publicID, numericID string, publishedAt, createdAt time.Time, ok bool, err error) {
 	siteID = strings.TrimSpace(siteID)
 	contentKind := Kind(strings.TrimSpace(kind))
 	if siteID == "" || strings.TrimSpace(key) == "" || !contentKind.Valid() {
-		return "", "", "", time.Time{}, time.Time{}, false, nil
+		return "", "", "", "", "", "", "", time.Time{}, time.Time{}, false, nil
 	}
 
 	item, err := s.lookupByKey(ctx, siteID, contentKind, key, false)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
-			return "", "", "", time.Time{}, time.Time{}, false, nil
+			return "", "", "", "", "", "", "", time.Time{}, time.Time{}, false, nil
 		}
-		return "", "", "", time.Time{}, time.Time{}, false, err
+		return "", "", "", "", "", "", "", time.Time{}, time.Time{}, false, err
 	}
 	if item.Kind != contentKind || item.Status != StatusPublished {
-		return "", "", "", time.Time{}, time.Time{}, false, nil
+		return "", "", "", "", "", "", "", time.Time{}, time.Time{}, false, nil
 	}
 	publishedAt = time.Time{}
 	if item.PublishedAt != nil {
 		publishedAt = *item.PublishedAt
 	}
-	return item.ID, item.Slug, item.Title, publishedAt, item.CreatedAt, true, nil
+	return item.ID, item.Slug, item.Title, item.CategoryID, item.AuthorID, item.PublicID, item.NumericID, publishedAt, item.CreatedAt, true, nil
 }
 
 // Digest renders the three fields a newsletter needs (contract N6).

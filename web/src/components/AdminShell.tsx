@@ -385,29 +385,30 @@ export function AdminShell() {
   ];
 
   // 站点设置内部的二级页：访问限制与域名绑定合并为一个界面。
+  // 支付设置已迁到一级分组「支付与订单」，不再属于站点设置。
   const siteSettingsRoutes = [
     '/admin/settings',
     '/admin/access',
+    '/admin/permalinks',
     '/admin/seo',
     '/admin/performance',
     '/admin/storage',
     '/admin/data',
     '/admin/verification',
-    '/admin/payments',
   ];
   const inSiteSettings = siteSettingsRoutes.some(
     (path) => location.pathname === path || location.pathname.startsWith(`${path}/`),
   );
   const siteSubItems: NavItem[] = can('manage_site')
     ? ([
-        { to: '/admin/settings', label: t('基本信息'), icon: 'settings', keyword: '基本信息' },
+        { to: '/admin/settings', label: t('基础设置'), icon: 'settings', keyword: '基础设置' },
         { to: '/admin/access', label: t('访问与域名'), icon: 'shield', keyword: '访问与域名' },
+        { to: '/admin/permalinks', label: t('文章固定链接'), icon: 'link', keyword: '文章固定链接' },
         { to: '/admin/verification', label: t('人机验证'), icon: 'lock', keyword: '人机验证' },
         { to: '/admin/seo', label: 'SEO', icon: 'search', keyword: 'SEO' },
         { to: '/admin/performance', label: t('性能优化'), icon: 'server', keyword: '性能优化' },
         { to: '/admin/storage', label: t('储存与媒体'), icon: 'database', keyword: '储存与媒体' },
         { to: '/admin/data', label: t('数据与备份'), icon: 'download', keyword: '数据与备份' },
-        { to: '/admin/payments', label: t('支付设置'), icon: 'credit-card', keyword: '支付 会员 余额 积分' },
       ] as NavItem[])
     : [];
 
@@ -450,10 +451,29 @@ export function AdminShell() {
     ...(can('manage_member')
       ? ([{ to: '/admin/users', label: t('用户管理'), icon: 'users', keyword: '用户管理' }] as NavItem[])
       : []),
+    // 会员方案原在「站点设置 → 支付设置」里，现在独立成「用户 → 会员方案」页面。
+    ...(can('manage_site')
+      ? ([{ to: '/admin/membership', label: t('会员方案'), icon: 'sparkle', keyword: '会员 会员方案 VIP 价格 时长' }] as NavItem[])
+      : []),
     ...(can('manage_permission')
       ? ([{ to: '/admin/permissions', label: t('用户组'), icon: 'shield', keyword: '用户组' }] as NavItem[])
       : []),
   ];
+
+  // 「支付与订单」是一级导航分组：原「站点设置 → 支付设置」里的概览、订单、
+  // 退款与拒付拆成独立页面，支付设置页也整体搬到这里；会员方案则移到「用户」
+  // 分组独立成页。会员资产仍是支付设置页里的页签。
+  // 和其他分组一样，分组标题可折叠（状态记在 pp.admin.nav.folded）。
+  const paymentItems: NavItem[] = can('manage_site')
+    ? ([
+        { to: '/admin/payments/overview', label: t('支付概览'), icon: 'chart', keyword: '支付 概览 收入' },
+        { to: '/admin/payments/orders', label: t('订单'), icon: 'list', keyword: '支付 订单 退款 拒付' },
+        { to: '/admin/payments/after-sales', label: t('退款与拒付'), icon: 'shield', keyword: '退款 拒付 售后' },
+        { to: '/admin/payments/interfaces', label: t('支付接口'), icon: 'code', keyword: '支付接口 支付通道 支付渠道 API' },
+        // end：否则 /admin/payments 会作为前缀把概览、订单等子页面也标成当前项。
+        { to: '/admin/payments', label: t('支付设置'), icon: 'credit-card', keyword: '支付设置 支付 会员 余额 积分 渠道 密钥', end: true },
+      ] as NavItem[])
+    : [];
 
   // 接口契约只对能改站点的人有用，也只该给他们看：调用接口页列出全部端点、
   // 鉴权方式与错误码结构，普通成员没有任何理由看到这份后台地图。
@@ -493,6 +513,7 @@ export function AdminShell() {
       : []),
     ...(contentItems.length ? [{ label: t('内容'), items: contentItems }] : []),
     ...(userItems.length ? [{ label: t('用户'), items: userItems }] : []),
+    ...(paymentItems.length ? [{ label: t('支付与订单'), items: paymentItems }] : []),
     ...(themeItems.length ? [{ label: t('主题设置'), items: themeItems }] : []),
     ...(siteItems.length ? [{ label: t('站点'), items: siteItems }] : []),
     ...(systemItems.length ? [{ label: t('系统'), items: systemItems }] : []),
@@ -580,10 +601,17 @@ export function AdminShell() {
     { match: /^\/admin\/extensions/, title: t('扩展') },
     { match: /^\/admin\/access/, title: t('访问与域名') },
     { match: /^\/admin\/domains/, title: t('访问与域名') },
+    { match: /^\/admin\/permalinks/, title: t('文章固定链接') },
     { match: /^\/admin\/verification/, title: t('人机验证') },
     { match: /^\/admin\/performance/, title: t('性能优化') },
     { match: /^\/admin\/storage/, title: t('储存与媒体') },
     { match: /^\/admin\/data/, title: t('数据与备份') },
+    { match: /^\/admin\/payments\/overview/, title: t('支付概览') },
+    { match: /^\/admin\/payments\/orders/, title: t('订单') },
+    { match: /^\/admin\/payments\/after-sales/, title: t('退款与拒付') },
+    { match: /^\/admin\/payments\/interfaces/, title: t('支付接口') },
+    { match: /^\/admin\/payments/, title: t('支付设置') },
+    { match: /^\/admin\/membership/, title: t('会员方案') },
     { match: /^\/admin\/(members|users)/, title: t('用户管理') },
     { match: /^\/admin\/permissions/, title: t('用户组') },
     { match: /^\/admin\/settings/, title: t('站点设置') },

@@ -56,23 +56,21 @@ func NewProviderRegistry(client *http.Client) map[string]Provider {
 		client = &http.Client{Timeout: 15 * time.Second}
 	}
 	return map[string]Provider{
-		ProviderStripe:   newStripeProvider(client),
-		ProviderPayPal:   newPayPalProvider(client),
-		ProviderWeChat:   newWeChatProvider(client),
-		ProviderAlipay:   newAlipayProvider(client),
-		ProviderEpay:     newEpayProvider(client, ProviderEpay),
-		ProviderEpayCard: newEpayProvider(client, ProviderEpayCard),
+		ProviderStripe: newStripeProvider(client),
+		ProviderPayPal: newPayPalProvider(client),
+		ProviderWeChat: newWeChatProvider(client),
+		ProviderAlipay: newAlipayProvider(client),
+		ProviderEpay:   newEpayProvider(client),
 	}
 }
 
 // providerSecretFields is the closed set of credentials each adapter needs.
 var providerSecretFields = map[string][]string{
-	ProviderStripe:   {"secret_key"},
-	ProviderPayPal:   {"client_secret"},
-	ProviderAlipay:   {"private_key", "public_key"},
-	ProviderWeChat:   {"private_key", "api_v3_key", "platform_public_key"},
-	ProviderEpay:     {"key"},
-	ProviderEpayCard: {"key"},
+	ProviderStripe: {"secret_key"},
+	ProviderPayPal: {"client_secret"},
+	ProviderAlipay: {"private_key", "public_key"},
+	ProviderWeChat: {"private_key", "api_v3_key", "platform_public_key"},
+	ProviderEpay:   {"key"},
 }
 
 // secretEnabled reports whether every required secret is present.
@@ -80,7 +78,11 @@ func providerConfigured(settings Settings, secrets map[string]string, provider s
 	if !settings.IsConfiguredProvider(provider) {
 		return false
 	}
-	for _, field := range providerSecretFields[provider] {
+	requiredFields := providerSecretFields[provider]
+	if provider == ProviderEpay && configuredEpayAlgorithm(settings.Providers[provider]) == EpayAlgorithmV2 {
+		requiredFields = []string{"merchant_private_key", "platform_public_key"}
+	}
+	for _, field := range requiredFields {
 		if strings.TrimSpace(secrets[provider+"."+field]) == "" {
 			return false
 		}

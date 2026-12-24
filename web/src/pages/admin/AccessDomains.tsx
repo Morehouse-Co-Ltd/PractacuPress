@@ -35,11 +35,6 @@ export function AccessDomainsPage() {
       <div className="admin-page-head">
         <div>
           <h1>{t('访问与域名')}</h1>
-          <p>
-            {t(
-              '限制页面切换、请求与同浏览器并发；同时设置站点主域名、别名、SSL 证书、CORS 与可信代理。没有主域名时，生产环境只允许公网 IP 直接访问。',
-            )}
-          </p>
         </div>
         <div className="admin-page-actions">
           <button

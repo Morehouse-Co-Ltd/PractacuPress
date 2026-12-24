@@ -18,7 +18,7 @@ import (
 )
 
 func TestEpayCreateSignsAndCallbackVerifies(t *testing.T) {
-	provider := newEpayProvider(http.DefaultClient, ProviderEpay)
+	provider := newEpayProvider(http.DefaultClient)
 	cfg := ProviderConfig{
 		Settings:  ProviderSettings{GatewayURL: "https://pay.example.com", PID: "1001"},
 		Secrets:   map[string]string{"key": "secret"},
@@ -34,6 +34,25 @@ func TestEpayCreateSignsAndCallbackVerifies(t *testing.T) {
 	if payload.Kind != PayloadForm || payload.Fields["sign"] == "" || payload.Fields["money"] != "12.34" {
 		t.Fatalf("payload = %#v", payload)
 	}
+	for _, kind := range []string{"wxpay", "alipay", "qqpay"} {
+		cfg.Settings.CardType = kind
+		channel, _, err := provider.Create(context.Background(), order, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if channel.Fields["type"] != kind {
+			t.Fatalf("epay channel type = %q, want %q", channel.Fields["type"], kind)
+		}
+	}
+	cfg.Settings.CardType = "bank"
+	legacy, _, err := provider.Create(context.Background(), order, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := legacy.Fields["type"]; ok {
+		t.Fatal("legacy epay bank config must keep the cashier default type empty")
+	}
+	cfg.Settings.CardType = ""
 
 	values := map[string]string{
 		"pid":          "1001",

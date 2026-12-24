@@ -1154,7 +1154,7 @@ export function ThemesPage() {
                 {t('ICP 与公安网备号在')}
                 <Link to="/admin/settings" className="text-link">
                   {' '}
-                  {t('站点设置 → 基本信息')}{' '}
+                  {t('站点设置 → 基础设置')}{' '}
                 </Link>
                 {t('里填写与展示；这里只管品牌区、栏目、版权与底部说明。')}
               </p>

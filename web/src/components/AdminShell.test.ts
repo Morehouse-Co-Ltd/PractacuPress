@@ -74,6 +74,12 @@ afterEach(async () => {
   state.role = 'platform_admin';
   state.permission = true;
   state.adminUi = 'classic';
+  try {
+    localStorage.removeItem('pp.admin.nav.folded');
+    localStorage.removeItem('pp.admin.side.collapsed');
+  } catch {
+    /* happy-dom 的存储不可用时不影响其它用例 */
+  }
 });
 
 async function renderAt(path: string): Promise<void> {
@@ -95,6 +101,10 @@ async function renderAt(path: string): Promise<void> {
             createElement(Route, {
               path: 'ext/:pageId',
               element: createElement('div', { id: 'ext-outlet' }, 'extension page'),
+            }),
+            createElement(Route, {
+              path: '*',
+              element: createElement('div', { id: 'admin-child' }, 'admin child page'),
             }),
           ),
         ),
@@ -293,5 +303,138 @@ describe('AdminShell 的扩展导航', () => {
     expect(document.querySelector('.admin-cmd-overlay')).toBeNull();
     // CPU 占用属于内置性能面板扩展页，测试路由里渲染 #ext-outlet。
     expect(container.querySelector('#ext-outlet')).not.toBeNull();
+  });
+
+  it('「支付与订单」分组提供概览、订单、退款与拒付、支付接口、支付设置五个入口', async () => {
+    await renderAt('/admin/payments/orders');
+
+    const groupButton = [...container.querySelectorAll<HTMLButtonElement>('.admin-nav-label')].find(
+      (node) => node.textContent?.trim() === '支付与订单',
+    );
+    expect(groupButton).toBeTruthy();
+    const group = groupButton?.closest('.admin-nav-group');
+    const links = [...(group?.querySelectorAll<HTMLAnchorElement>('.admin-nav-items a') ?? [])];
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/admin/payments/overview',
+      '/admin/payments/orders',
+      '/admin/payments/after-sales',
+      '/admin/payments/interfaces',
+      '/admin/payments',
+    ]);
+    expect(links.map((link) => link.textContent?.trim())).toEqual([
+      '支付概览',
+      '订单',
+      '退款与拒付',
+      '支付接口',
+      '支付设置',
+    ]);
+    expect(links[1].classList.contains('is-active')).toBe(true);
+    // 已迁移到新分组的子页面不再属于站点设置的横向二级导航。
+    expect(container.querySelector('.admin-subnav')).toBeNull();
+    expect(container.querySelector('.admin-topbar .crumb')?.textContent).toContain('订单');
+  });
+
+  it('「支付与订单」分组可折叠，折叠状态会持久化', async () => {
+    await renderAt('/admin/payments/overview');
+
+    const findGroup = () => {
+      const button = [...container.querySelectorAll<HTMLButtonElement>('.admin-nav-label')].find(
+        (node) => node.textContent?.trim() === '支付与订单',
+      );
+      return {
+        button: button as HTMLButtonElement,
+        group: button?.closest('.admin-nav-group') as HTMLElement,
+      };
+    };
+    const first = findGroup();
+    expect(first.button.getAttribute('aria-expanded')).toBe('true');
+    expect(first.group.querySelectorAll('.admin-nav-items a').length).toBe(5);
+
+    await act(async () => first.button.click());
+    const folded = findGroup();
+    expect(folded.button.getAttribute('aria-expanded')).toBe('false');
+    expect(folded.group.querySelectorAll('.admin-nav-items a').length).toBe(0);
+    expect(JSON.parse(localStorage.getItem('pp.admin.nav.folded') ?? '[]')).toContain('支付与订单');
+
+    // 重新挂载（等价于刷新页面）后仍然保持折叠。
+    await act(async () => root?.unmount());
+    root = null;
+    container.remove();
+    await renderAt('/admin/payments/overview');
+    const restored = findGroup();
+    expect(restored.button.getAttribute('aria-expanded')).toBe('false');
+    expect(restored.group.querySelectorAll('.admin-nav-items a').length).toBe(0);
+
+    await act(async () => restored.button.click());
+    expect(findGroup().button.getAttribute('aria-expanded')).toBe('true');
+    expect(findGroup().group.querySelectorAll('.admin-nav-items a').length).toBe(5);
+  });
+
+  it('整个后台侧边栏仍可收起为图标栏并重新展开', async () => {
+    await renderAt('/admin/payments/after-sales');
+
+    const shell = container.querySelector('.admin-shell') as HTMLElement;
+    expect(shell.classList.contains('is-side-collapsed')).toBe(false);
+    await act(async () => {
+      (container.querySelector('.admin-side-collapse') as HTMLButtonElement).click();
+    });
+    expect(shell.classList.contains('is-side-collapsed')).toBe(true);
+    const toggle = container.querySelector('.admin-side-collapse') as HTMLButtonElement;
+    expect(toggle.getAttribute('aria-label')).toBe('展开侧边栏');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    await act(async () => toggle.click());
+    expect(shell.classList.contains('is-side-collapsed')).toBe(false);
+    expect((container.querySelector('.admin-side-collapse') as HTMLButtonElement).getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('「支付设置」已迁到「支付与订单」分组，不再是站点设置的二级页', async () => {
+    await renderAt('/admin/payments');
+
+    // 站点设置自己的二级导航与高亮都不应再接管支付设置页。
+    expect(container.querySelector('.admin-subnav')).toBeNull();
+    const paymentSettings = container.querySelector<HTMLAnchorElement>('.admin-nav a[href="/admin/payments"]');
+    expect(paymentSettings?.textContent?.trim()).toBe('支付设置');
+    expect(paymentSettings?.classList.contains('is-active')).toBe(true);
+    const group = paymentSettings?.closest('.admin-nav-group');
+    expect(group?.querySelector('.admin-nav-label')?.textContent?.trim()).toBe('支付与订单');
+    expect(container.querySelector('.admin-nav a.is-active')?.textContent?.trim()).toBe('支付设置');
+    expect(container.querySelector('.admin-topbar .crumb')?.textContent).toContain('支付设置');
+  });
+
+  it('在支付设置页上支付设置入口高亮，切到概览时不再误亮', async () => {
+    await renderAt('/admin/payments/overview');
+
+    const settingsLink = container.querySelector<HTMLAnchorElement>('.admin-nav a[href="/admin/payments"]');
+    expect(settingsLink?.classList.contains('is-active')).toBe(false);
+    // 概览页上只有概览高亮；支付设置入口必须用 end 精确匹配，不能被前缀匹配带亮。
+    const activeLinks = [...container.querySelectorAll<HTMLAnchorElement>('.admin-nav a.is-active')];
+    expect(activeLinks.map((link) => link.getAttribute('href'))).toEqual(['/admin/payments/overview']);
+  });
+
+  it('支付接口页面在「支付与订单」分组下正确高亮', async () => {
+    await renderAt('/admin/payments/interfaces');
+
+    const interfaceLink = container.querySelector<HTMLAnchorElement>('.admin-nav a[href="/admin/payments/interfaces"]');
+    expect(interfaceLink?.textContent?.trim()).toBe('支付接口');
+    expect(interfaceLink?.classList.contains('is-active')).toBe(true);
+    const activeLinks = [...container.querySelectorAll<HTMLAnchorElement>('.admin-nav a.is-active')];
+    expect(activeLinks.map((link) => link.getAttribute('href'))).toEqual(['/admin/payments/interfaces']);
+    expect(container.querySelector('.admin-topbar .crumb')?.textContent).toContain('支付接口');
+  });
+
+  it('「用户」分组下新增「会员方案」页面入口并正确高亮', async () => {
+    await renderAt('/admin/membership');
+
+    const link = container.querySelector<HTMLAnchorElement>('.admin-nav a[href="/admin/membership"]');
+    expect(link).not.toBeNull();
+    expect(link?.textContent?.trim()).toBe('会员方案');
+    expect(link?.classList.contains('is-active')).toBe(true);
+    const group = link?.closest('.admin-nav-group');
+    expect(group?.querySelector('.admin-nav-label')?.textContent?.trim()).toBe('用户');
+    expect(group?.querySelector('a[href="/admin/users"]')).not.toBeNull();
+    expect(container.querySelector('.admin-topbar .crumb')?.textContent).toContain('会员方案');
+    expect(container.querySelector('.admin-topbar h1')?.textContent).toBe('会员方案');
+    // 会员页是「用户」分组的独立页面，不应再被站点设置的二级导航接管。
+    expect(container.querySelector('.admin-subnav')).toBeNull();
   });
 });

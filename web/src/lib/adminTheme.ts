@@ -1,5 +1,6 @@
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useLayoutEffect, useSyncExternalStore } from 'react';
 import type { ThemeMode } from '../types';
+import { readAdminUi } from './adminUi';
 
 /**
  * 管理后台自己的明暗偏好。
@@ -74,4 +75,34 @@ export function useAdminTheme(): AdminTheme {
     [],
   );
   return { mode, setMode, toggle };
+}
+
+/**
+ * 后台登录页复用站点登录外壳，需要临时接管 `html[data-surface]` 等后台属性。
+ *
+ * 与 AdminShell 使用同一套 DOM 契约（data-surface="admin"、data-admin-theme、
+ * data-admin-ui），所以后台令牌、深色补丁与后台设置完全一致。仅在 `active` 时
+ * 落属性，卸载或离开后台登录页时只撤销自己写入的那一份。
+ */
+export function useAdminSurface(active: boolean, adminUiValue: unknown): ThemeMode {
+  const { mode } = useAdminTheme();
+  const adminUi = readAdminUi(adminUiValue);
+
+  useLayoutEffect(() => {
+    if (!active) return;
+    const root = document.documentElement;
+    const previousColorScheme = root.style.colorScheme;
+    root.dataset.surface = 'admin';
+    root.dataset.adminTheme = mode;
+    root.dataset.adminUi = adminUi;
+    root.style.colorScheme = mode;
+    return () => {
+      if (root.dataset.surface === 'admin') delete root.dataset.surface;
+      if (root.dataset.adminTheme === mode) delete root.dataset.adminTheme;
+      if (root.dataset.adminUi === adminUi) delete root.dataset.adminUi;
+      root.style.colorScheme = previousColorScheme;
+    };
+  }, [active, mode, adminUi]);
+
+  return mode;
 }

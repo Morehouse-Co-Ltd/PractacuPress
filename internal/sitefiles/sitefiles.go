@@ -41,6 +41,10 @@ type Item struct {
 	PublishedAt  time.Time
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+	CategoryID   string
+	AuthorID     string
+	PublicID     string
+	NumericID    string
 }
 
 // Page is one custom page from the site's design document.
@@ -163,6 +167,10 @@ func Published(ctx context.Context, lister ContentLister, siteID string) ([]Item
 				PublishedAt:  publishedAt(item),
 				CreatedAt:    item.CreatedAt,
 				UpdatedAt:    item.UpdatedAt,
+				CategoryID:   item.CategoryID,
+				AuthorID:     item.AuthorID,
+				PublicID:     item.PublicID,
+				NumericID:    item.NumericID,
 			})
 		}
 		if next == "" {
@@ -245,6 +253,8 @@ func itemLoc(origin string, item Item, settings permalink.Settings) string {
 	}
 	path := permalink.Path(settings, permalink.Item{
 		Kind: string(item.Kind), ID: item.ID, Slug: item.Slug, Date: date,
+		Category: item.CategoryID, Author: item.AuthorID,
+		PublicID: item.PublicID, NumericID: item.NumericID,
 	})
 	if path == "" {
 		return ""

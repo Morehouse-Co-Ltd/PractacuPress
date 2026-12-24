@@ -60,6 +60,72 @@ func (s *Store) FindBySlug(
 	return toContent(row), nil
 }
 
+// FindByPublicID loads the live item whose short random key backs the plain
+// /?p=<key> permalink. The key is site scoped; an unknown key is ErrNotFound.
+func (s *Store) FindByPublicID(
+	ctx context.Context,
+	siteID string,
+	kind content.Kind,
+	publicID string,
+) (content.Content, error) {
+	siteID = strings.TrimSpace(siteID)
+	publicID = strings.TrimSpace(publicID)
+	if siteID == "" || publicID == "" {
+		return content.Content{}, content.ErrNotFound
+	}
+	query := s.client.ContentItem.Query().Where(
+		contentitem.SiteIDEQ(siteID),
+		contentitem.PublicIDEQ(publicID),
+		contentitem.DeletedAtIsNil(),
+	)
+	if kind != "" {
+		query = query.Where(contentitem.KindEQ(string(kind)))
+	}
+	row, err := query.
+		Order(entgen.Asc(contentitem.FieldCreatedAt), entgen.Asc(contentitem.FieldID)).
+		First(ctx)
+	if err != nil {
+		if entgen.IsNotFound(err) {
+			return content.Content{}, content.ErrNotFound
+		}
+		return content.Content{}, err
+	}
+	return toContent(row), nil
+}
+
+// FindByNumericID loads the live item whose random decimal key backs the
+// /archives/<id> permalink. The key is site scoped; an unknown key is ErrNotFound.
+func (s *Store) FindByNumericID(
+	ctx context.Context,
+	siteID string,
+	kind content.Kind,
+	numericID string,
+) (content.Content, error) {
+	siteID = strings.TrimSpace(siteID)
+	numericID = strings.TrimSpace(numericID)
+	if siteID == "" || numericID == "" {
+		return content.Content{}, content.ErrNotFound
+	}
+	query := s.client.ContentItem.Query().Where(
+		contentitem.SiteIDEQ(siteID),
+		contentitem.NumericIDEQ(numericID),
+		contentitem.DeletedAtIsNil(),
+	)
+	if kind != "" {
+		query = query.Where(contentitem.KindEQ(string(kind)))
+	}
+	row, err := query.
+		Order(entgen.Asc(contentitem.FieldCreatedAt), entgen.Asc(contentitem.FieldID)).
+		First(ctx)
+	if err != nil {
+		if entgen.IsNotFound(err) {
+			return content.Content{}, content.ErrNotFound
+		}
+		return content.Content{}, err
+	}
+	return toContent(row), nil
+}
+
 // FindRevisionByVersion loads one history snapshot by version number.
 //
 // The (content_id, version) pair is what the diff endpoint addresses, so the lookup is

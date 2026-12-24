@@ -29,6 +29,10 @@ type ContentItem struct {
 	Title string `json:"title,omitempty"`
 	// Slug holds the value of the "slug" field.
 	Slug string `json:"slug,omitempty"`
+	// PublicID holds the value of the "public_id" field.
+	PublicID string `json:"public_id,omitempty"`
+	// NumericID holds the value of the "numeric_id" field.
+	NumericID string `json:"numeric_id,omitempty"`
 	// Summary holds the value of the "summary" field.
 	Summary string `json:"summary,omitempty"`
 	// SourceFormat holds the value of the "source_format" field.
@@ -111,7 +115,7 @@ func (*ContentItem) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullBool)
 		case contentitem.FieldRevision, contentitem.FieldPublishAttempts, contentitem.FieldPriceMinor, contentitem.FieldPreviewPercent, contentitem.FieldViewCount:
 			values[i] = new(sql.NullInt64)
-		case contentitem.FieldID, contentitem.FieldSiteID, contentitem.FieldAuthorID, contentitem.FieldKind, contentitem.FieldStatus, contentitem.FieldTitle, contentitem.FieldSlug, contentitem.FieldSummary, contentitem.FieldSourceFormat, contentitem.FieldSourceBody, contentitem.FieldRenderedHTML, contentitem.FieldPolicyVersion, contentitem.FieldCategoryID, contentitem.FieldTags, contentitem.FieldAccessMode, contentitem.FieldAccessPasswordHash, contentitem.FieldPreviewHTML, contentitem.FieldAttachmentIds, contentitem.FieldCommentPolicy, contentitem.FieldSeoTitle, contentitem.FieldSeoDescription, contentitem.FieldSeoKeywords, contentitem.FieldCanonicalURL, contentitem.FieldOgImage, contentitem.FieldRobots, contentitem.FieldCoverURL, contentitem.FieldCoverAlt, contentitem.FieldCoverPosition:
+		case contentitem.FieldID, contentitem.FieldSiteID, contentitem.FieldAuthorID, contentitem.FieldKind, contentitem.FieldStatus, contentitem.FieldTitle, contentitem.FieldSlug, contentitem.FieldPublicID, contentitem.FieldNumericID, contentitem.FieldSummary, contentitem.FieldSourceFormat, contentitem.FieldSourceBody, contentitem.FieldRenderedHTML, contentitem.FieldPolicyVersion, contentitem.FieldCategoryID, contentitem.FieldTags, contentitem.FieldAccessMode, contentitem.FieldAccessPasswordHash, contentitem.FieldPreviewHTML, contentitem.FieldAttachmentIds, contentitem.FieldCommentPolicy, contentitem.FieldSeoTitle, contentitem.FieldSeoDescription, contentitem.FieldSeoKeywords, contentitem.FieldCanonicalURL, contentitem.FieldOgImage, contentitem.FieldRobots, contentitem.FieldCoverURL, contentitem.FieldCoverAlt, contentitem.FieldCoverPosition:
 			values[i] = new(sql.NullString)
 		case contentitem.FieldPublishedAt, contentitem.FieldArchivedAt, contentitem.FieldPublishAt, contentitem.FieldDeletedAt, contentitem.FieldCreatedAt, contentitem.FieldUpdatedAt:
 			values[i] = new(sql.NullTime)
@@ -171,6 +175,18 @@ func (_m *ContentItem) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field slug", values[i])
 			} else if value.Valid {
 				_m.Slug = value.String
+			}
+		case contentitem.FieldPublicID:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field public_id", values[i])
+			} else if value.Valid {
+				_m.PublicID = value.String
+			}
+		case contentitem.FieldNumericID:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field numeric_id", values[i])
+			} else if value.Valid {
+				_m.NumericID = value.String
 			}
 		case contentitem.FieldSummary:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -441,6 +457,12 @@ func (_m *ContentItem) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("slug=")
 	builder.WriteString(_m.Slug)
+	builder.WriteString(", ")
+	builder.WriteString("public_id=")
+	builder.WriteString(_m.PublicID)
+	builder.WriteString(", ")
+	builder.WriteString("numeric_id=")
+	builder.WriteString(_m.NumericID)
 	builder.WriteString(", ")
 	builder.WriteString("summary=")
 	builder.WriteString(_m.Summary)

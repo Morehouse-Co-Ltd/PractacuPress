@@ -68,6 +68,10 @@ var addedColumns = map[string][]string{
 		// explicit attachment list. access_mode stays public on purpose.
 		"paywall_enabled", "price_minor", "preview_percent", "preview_html",
 		"lock_attachments", "attachment_ids",
+		// Plain /?p= public permalink key; distinct from the storage ULID.
+		"public_id",
+		// Numeric /archives/<id> public permalink key; distinct from the ULID.
+		"numeric_id",
 	},
 	"payment_orders": {
 		// Refunds write the cumulative refunded amount on the order row.
@@ -125,6 +129,10 @@ var addedIndexes = []string{
 	"sitesafetysetting_site_id",
 	"siteconfig_site_id",
 	"contentitem_publish_at",
+	// Plain /?p=<public_id> lookup.
+	"contentitem_site_id_public_id",
+	// Numeric /archives/<numeric_id> lookup.
+	"contentitem_site_id_numeric_id",
 	"content_search_site",
 	// The popular leaderboard reads one site's published rows by view count.
 	"contentitem_site_id_status_view_count",

@@ -70,6 +70,34 @@ func (_u *ContentItemUpdate) SetNillableSlug(v *string) *ContentItemUpdate {
 	return _u
 }
 
+// SetPublicID sets the "public_id" field.
+func (_u *ContentItemUpdate) SetPublicID(v string) *ContentItemUpdate {
+	_u.mutation.SetPublicID(v)
+	return _u
+}
+
+// SetNillablePublicID sets the "public_id" field if the given value is not nil.
+func (_u *ContentItemUpdate) SetNillablePublicID(v *string) *ContentItemUpdate {
+	if v != nil {
+		_u.SetPublicID(*v)
+	}
+	return _u
+}
+
+// SetNumericID sets the "numeric_id" field.
+func (_u *ContentItemUpdate) SetNumericID(v string) *ContentItemUpdate {
+	_u.mutation.SetNumericID(v)
+	return _u
+}
+
+// SetNillableNumericID sets the "numeric_id" field if the given value is not nil.
+func (_u *ContentItemUpdate) SetNillableNumericID(v *string) *ContentItemUpdate {
+	if v != nil {
+		_u.SetNumericID(*v)
+	}
+	return _u
+}
+
 // SetSummary sets the "summary" field.
 func (_u *ContentItemUpdate) SetSummary(v string) *ContentItemUpdate {
 	_u.mutation.SetSummary(v)
@@ -667,6 +695,16 @@ func (_u *ContentItemUpdate) check() error {
 			return &ValidationError{Name: "slug", err: fmt.Errorf(`ent: validator failed for field "ContentItem.slug": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.PublicID(); ok {
+		if err := contentitem.PublicIDValidator(v); err != nil {
+			return &ValidationError{Name: "public_id", err: fmt.Errorf(`ent: validator failed for field "ContentItem.public_id": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.NumericID(); ok {
+		if err := contentitem.NumericIDValidator(v); err != nil {
+			return &ValidationError{Name: "numeric_id", err: fmt.Errorf(`ent: validator failed for field "ContentItem.numeric_id": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.Summary(); ok {
 		if err := contentitem.SummaryValidator(v); err != nil {
 			return &ValidationError{Name: "summary", err: fmt.Errorf(`ent: validator failed for field "ContentItem.summary": %w`, err)}
@@ -785,6 +823,12 @@ func (_u *ContentItemUpdate) sqlSave(ctx context.Context) (_node int, err error)
 	}
 	if value, ok := _u.mutation.Slug(); ok {
 		_spec.SetField(contentitem.FieldSlug, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.PublicID(); ok {
+		_spec.SetField(contentitem.FieldPublicID, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.NumericID(); ok {
+		_spec.SetField(contentitem.FieldNumericID, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.Summary(); ok {
 		_spec.SetField(contentitem.FieldSummary, field.TypeString, value)
@@ -979,6 +1023,34 @@ func (_u *ContentItemUpdateOne) SetSlug(v string) *ContentItemUpdateOne {
 func (_u *ContentItemUpdateOne) SetNillableSlug(v *string) *ContentItemUpdateOne {
 	if v != nil {
 		_u.SetSlug(*v)
+	}
+	return _u
+}
+
+// SetPublicID sets the "public_id" field.
+func (_u *ContentItemUpdateOne) SetPublicID(v string) *ContentItemUpdateOne {
+	_u.mutation.SetPublicID(v)
+	return _u
+}
+
+// SetNillablePublicID sets the "public_id" field if the given value is not nil.
+func (_u *ContentItemUpdateOne) SetNillablePublicID(v *string) *ContentItemUpdateOne {
+	if v != nil {
+		_u.SetPublicID(*v)
+	}
+	return _u
+}
+
+// SetNumericID sets the "numeric_id" field.
+func (_u *ContentItemUpdateOne) SetNumericID(v string) *ContentItemUpdateOne {
+	_u.mutation.SetNumericID(v)
+	return _u
+}
+
+// SetNillableNumericID sets the "numeric_id" field if the given value is not nil.
+func (_u *ContentItemUpdateOne) SetNillableNumericID(v *string) *ContentItemUpdateOne {
+	if v != nil {
+		_u.SetNumericID(*v)
 	}
 	return _u
 }
@@ -1593,6 +1665,16 @@ func (_u *ContentItemUpdateOne) check() error {
 			return &ValidationError{Name: "slug", err: fmt.Errorf(`ent: validator failed for field "ContentItem.slug": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.PublicID(); ok {
+		if err := contentitem.PublicIDValidator(v); err != nil {
+			return &ValidationError{Name: "public_id", err: fmt.Errorf(`ent: validator failed for field "ContentItem.public_id": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.NumericID(); ok {
+		if err := contentitem.NumericIDValidator(v); err != nil {
+			return &ValidationError{Name: "numeric_id", err: fmt.Errorf(`ent: validator failed for field "ContentItem.numeric_id": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.Summary(); ok {
 		if err := contentitem.SummaryValidator(v); err != nil {
 			return &ValidationError{Name: "summary", err: fmt.Errorf(`ent: validator failed for field "ContentItem.summary": %w`, err)}
@@ -1728,6 +1810,12 @@ func (_u *ContentItemUpdateOne) sqlSave(ctx context.Context) (_node *ContentItem
 	}
 	if value, ok := _u.mutation.Slug(); ok {
 		_spec.SetField(contentitem.FieldSlug, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.PublicID(); ok {
+		_spec.SetField(contentitem.FieldPublicID, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.NumericID(); ok {
+		_spec.SetField(contentitem.FieldNumericID, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.Summary(); ok {
 		_spec.SetField(contentitem.FieldSummary, field.TypeString, value)

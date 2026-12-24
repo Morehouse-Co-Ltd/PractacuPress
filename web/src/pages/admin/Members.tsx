@@ -68,6 +68,7 @@ export function MembersPage() {
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [formError, setFormError] = useState('');
   const [groupFilter, setGroupFilter] = useState<string>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [editTarget, setEditTarget] = useState<Member | null>(null);
   const [editDraft, setEditDraft] = useState({ display_name: '', email: '' });
   const [editError, setEditError] = useState('');
@@ -133,17 +134,15 @@ export function MembersPage() {
     return builtin ? groupConfigLabel(builtin) : ROLE_LABEL[role];
   };
 
-  const filteredMembers =
-    groupFilter === 'all'
-      ? members
-      : members.filter((member) => memberGroupKey(member) === groupFilter);
-  const groupCounts = assignableGroups.reduce(
-    (acc, item) => ({
-      ...acc,
-      [item.key]: members.filter((member) => memberGroupKey(member) === item.key).length,
-    }),
-    {} as Record<string, number>,
-  );
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+  const hasMemberFilter = groupFilter !== 'all' || normalizedSearch !== '';
+  const filteredMembers = members.filter((member) => {
+    if (groupFilter !== 'all' && memberGroupKey(member) !== groupFilter) return false;
+    if (!normalizedSearch) return true;
+    return [member.display_name, member.email, member.user_id].some((value) =>
+      (value ?? '').toLowerCase().includes(normalizedSearch),
+    );
+  });
 
   /** 用户组的一句话说明：在渲染时取当前语言，避免模块加载时就固定下来。 */
   const groupNote = (role: Role): string =>
@@ -431,11 +430,9 @@ export function MembersPage() {
       <div className="admin-page-head">
         <div>
           <h1>{t('用户管理')}</h1>
-          <p>
-            {personal
-              ? t('个人博客下所有用户都能登录后台并拥有最高权限；用户组原样保留，切回社区站点后恢复。')
-              : t('按用户组管理成员。最高管理员的用户组固定，其余变更会写入操作日志，并立即影响服务端授权。')}
-          </p>
+          {personal ? (
+            <p>{t('个人博客下所有用户都能登录后台并拥有最高权限；用户组原样保留，切回社区站点后恢复。')}</p>
+          ) : null}
         </div>
         <div className="admin-page-actions">
           {canCreate ? (
@@ -467,57 +464,35 @@ export function MembersPage() {
             </Link>
           </span>
         </Callout>
-      ) : (
-        <Callout tone="info" icon="shield" title={t('用户组边界')}>
-          {t('平台管理员管理站点与全局策略；站点管理员管理本站用户与规则；编辑 / 审核员处理内容审核；')}{' '}
-          {t('成员可以发布与互动。最高管理员固定为注册该站的账号，其他账户不能被提升为该用户组。逐项能力见')}
-          <Link to="/admin/permissions" className="text-link">
-            {' '}
-            {t('用户组')}{' '}
-          </Link>
-          {t('。')}
-        </Callout>
-      )}
+      ) : null}
 
-      <div className="group-strip">
-        <button
-          type="button"
-          className={`group-stat${groupFilter === 'all' ? ' is-on' : ''}`}
-          onClick={() => setGroupFilter('all')}
+      <div className="toolbar">
+        <div className="inline-search" style={{ width: 300 }}>
+          <Icon name="search" size={14} />
+          <Input
+            type="search"
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            placeholder={t('搜索姓名、邮箱或用户 ID')}
+            aria-label={t('搜索用户')}
+          />
+        </div>
+        <Select
+          aria-label={t('筛选用户组')}
+          value={groupFilter}
+          onChange={(event) => setGroupFilter(event.target.value)}
+          style={{ width: 180 }}
         >
-          <span className="group-stat-icon">
-            <Icon name="users" size={17} />
-          </span>
-          <span>
-            <strong>{members.length}</strong>
-            <em>{t('全部用户')}</em>
-          </span>
-        </button>
-        {assignableGroups.map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            className={`group-stat${groupFilter === item.key ? ' is-on' : ''}`}
-            onClick={() => setGroupFilter(item.key)}
-          >
-            <span className="group-stat-icon">
-              <Icon
-                name={GROUP_META[(item.base_role ?? 'member') as Role].icon}
-                size={17}
-              />
-            </span>
-            <span>
-              <strong>{groupCounts[item.key] ?? 0}</strong>
-              <em>{groupConfigLabel(item)}</em>
-            </span>
-          </button>
-        ))}
+          <option value="all">{t('全部用户')}</option>
+          {ROLES.map((role) => (
+            <option key={role} value={groupIdForRole(role)}>
+              {labelForRole(role)}
+            </option>
+          ))}
+        </Select>
       </div>
 
       <div className="panel mt-20">
-        <p className="small muted" style={{ padding: '12px 16px 0' }}>
-          {t('媒体额度单位为 MB（1 MB = 1024 × 1024 字节）；留空继承部署默认，0 表示无限。')}
-        </p>
         {data.loading ? (
           <div className="panel-body">
             <PageLoading label={t('正在载入用户')} />
@@ -526,11 +501,11 @@ export function MembersPage() {
           <div className="panel-body">
             <EmptyState
               icon="users"
-              title={t('没有用户')}
+              title={hasMemberFilter ? t('没有匹配的用户') : t('没有用户')}
               body={
-                groupFilter === 'all'
-                  ? t('创建用户或开放注册后，用户会出现在这里。')
-                  : t('这个用户组里还没有用户。')
+                hasMemberFilter
+                  ? t('调整搜索关键词或用户组筛选后重试。')
+                  : t('创建用户或开放注册后，用户会出现在这里。')
               }
             />
           </div>

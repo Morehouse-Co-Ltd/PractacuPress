@@ -161,6 +161,8 @@ type contentResponse struct {
 	Status       string `json:"status"`
 	Title        string `json:"title"`
 	Slug         string `json:"slug"`
+	PublicID     string `json:"public_id"`
+	NumericID    string `json:"numeric_id"`
 	Summary      string `json:"summary"`
 	SourceFormat string `json:"source_format"`
 	// AuthorID is the account that wrote the item. Reader surfaces such as the article
@@ -945,6 +947,8 @@ func (h *Handler) view(item Content, actor Actor) contentResponse {
 		Status:            string(item.Status),
 		Title:             item.Title,
 		Slug:              item.Slug,
+		PublicID:          item.PublicID,
+		NumericID:         item.NumericID,
 		Summary:           item.Summary,
 		SourceFormat:      string(item.SourceFormat),
 		AuthorID:          item.AuthorID,

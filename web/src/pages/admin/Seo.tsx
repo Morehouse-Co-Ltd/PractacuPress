@@ -35,17 +35,23 @@ function previewPermalink(
   custom: string,
   kind: 'article' | 'post',
 ): string {
+  if (structure === 'plain') return '/?p=a1b2c3d4e5f6g7h8i9';
   if (structure === 'legacy') return kind === 'article' ? '/a/example-article' : '/p/example-post';
   if (structure === 'date_name') return '/2026/11/19/example-post';
   if (structure === 'month_name') return '/2026/11/example-post';
-  if (structure === 'numeric') return '/archives/123';
+  if (structure === 'numeric') return '/archives/87654321';
   if (structure === 'post_name') return '/example-post';
   return custom
     .replaceAll('%year%', '2026')
     .replaceAll('%monthnum%', '11')
     .replaceAll('%day%', '19')
+    .replaceAll('%hour%', '08')
+    .replaceAll('%minute%', '30')
+    .replaceAll('%second%', '15')
     .replaceAll('%postname%', kind === 'article' ? 'example-article' : 'example-post')
-    .replaceAll('%post_id%', '123');
+    .replaceAll('%post_id%', '123')
+    .replaceAll('%category%', 'sample-category')
+    .replaceAll('%author%', 'sample-author');
 }
 
 function appendPermalinkAlias(
@@ -147,6 +153,7 @@ function SeoWorkspace() {
   };
 
   const structureOptions = [
+    ['plain', t('朴素')],
     ['date_name', t('日期和名称型')],
     ['month_name', t('月份和名称型')],
     ['numeric', t('数字型')],
@@ -310,7 +317,9 @@ function SeoWorkspace() {
                       <Field
                         label={t('文章自定义结构')}
                         htmlFor="article-permalink-custom"
-                        hint={t('可用占位符 %year%、%monthnum%、%day%、%postname% 和 %post_id%。')}
+                        hint={t(
+                          '可用占位符 %year%、%monthnum%、%day%、%hour%、%minute%、%second%、%postname%、%post_id%、%category% 和 %author%。',
+                        )}
                         error={!isValidPermalinkTemplate(articleCustom) ? t('结构必须以 / 开头，并包含 %postname% 或 %post_id%。') : undefined}
                       >
                         <Input
@@ -352,7 +361,9 @@ function SeoWorkspace() {
                           <Field
                             label={t('帖子自定义结构')}
                             htmlFor="post-permalink-custom"
-                            hint={t('可用占位符 %year%、%monthnum%、%day%、%postname% 和 %post_id%。')}
+                            hint={t(
+                              '可用占位符 %year%、%monthnum%、%day%、%hour%、%minute%、%second%、%postname%、%post_id%、%category% 和 %author%。',
+                            )}
                             error={!isValidPermalinkTemplate(postCustom) ? t('结构必须以 / 开头，并包含 %postname% 或 %post_id%。') : undefined}
                           >
                             <Input

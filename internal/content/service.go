@@ -170,6 +170,12 @@ type SlugLookupStore interface {
 	// FindBySlug loads the live item of one kind carrying slug on the site. An
 	// unknown slug answers ErrNotFound; a trashed row is never returned.
 	FindBySlug(ctx context.Context, siteID string, kind Kind, slug string) (Content, error)
+	// FindByPublicID loads the live item carrying the short random key used by the
+	// plain /?p= permalink. The storage id is intentionally not used as that key.
+	FindByPublicID(ctx context.Context, siteID string, kind Kind, publicID string) (Content, error)
+	// FindByNumericID loads the live item carrying the random decimal key used by
+	// the /archives/<id> permalink. It is not the storage id.
+	FindByNumericID(ctx context.Context, siteID string, kind Kind, numericID string) (Content, error)
 }
 
 // PreviewSigner mints and verifies the draft preview tokens of contract H.
@@ -426,6 +432,14 @@ func (s *Service) CreateDraft(ctx context.Context, actor Actor, kind Kind, in Dr
 	if err := s.checkArticleMediaQuota(ctx, actor, validated.SourceBody); err != nil {
 		return Content{}, err
 	}
+	publicID, err := newPublicID()
+	if err != nil {
+		return Content{}, err
+	}
+	numericID, err := newNumericID()
+	if err != nil {
+		return Content{}, err
+	}
 
 	now := s.now()
 	item := Content{
@@ -435,6 +449,8 @@ func (s *Service) CreateDraft(ctx context.Context, actor Actor, kind Kind, in Dr
 		Status:       StatusDraft,
 		Title:        validated.Title,
 		Slug:         validated.Slug,
+		PublicID:     publicID,
+		NumericID:    numericID,
 		Summary:      validated.Summary,
 		SourceFormat: validated.SourceFormat,
 		SourceBody:   validated.SourceBody,

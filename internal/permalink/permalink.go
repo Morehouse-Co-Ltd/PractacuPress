@@ -14,6 +14,7 @@ import (
 type Structure string
 
 const (
+	StructurePlain     Structure = "plain"
 	StructureLegacy    Structure = "legacy"
 	StructureDateName  Structure = "date_name"
 	StructureMonthName Structure = "month_name"
@@ -30,6 +31,8 @@ type Settings struct {
 	PostStructure    Structure `json:"post_structure"`
 	PostCustom       string    `json:"post_custom"`
 	PostAliases      []Pattern `json:"post_aliases,omitempty"`
+	CategoryBase     string    `json:"category_base,omitempty"`
+	TagBase          string    `json:"tag_base,omitempty"`
 }
 
 type Pattern struct {
@@ -38,10 +41,14 @@ type Pattern struct {
 }
 
 type Item struct {
-	Kind string
-	ID   string
-	Slug string
-	Date time.Time
+	Kind      string
+	ID        string
+	Slug      string
+	PublicID  string
+	NumericID string
+	Date      time.Time
+	Category  string
+	Author    string
 }
 
 type Candidate struct {
@@ -51,7 +58,7 @@ type Candidate struct {
 
 var (
 	ErrInvalidSettings = errors.New("permalink: invalid settings")
-	placeholderPattern = regexp.MustCompile(`%(year|monthnum|day|postname|post_id)%`)
+	placeholderPattern = regexp.MustCompile(`%(year|monthnum|day|hour|minute|second|postname|post_id|category|author)%`)
 )
 
 // Defaults is the address structure for a site that has not saved an explicit
@@ -89,6 +96,8 @@ func ParseCustomization(document []byte) Settings {
 	}
 	candidate.ArticleAliases = validAliases(candidate.ArticleAliases)
 	candidate.PostAliases = validAliases(candidate.PostAliases)
+	candidate.CategoryBase = validTaxonomyBase(candidate.CategoryBase)
+	candidate.TagBase = validTaxonomyBase(candidate.TagBase)
 	return candidate
 }
 
@@ -123,16 +132,49 @@ func ValidateCustomization(document []byte) error {
 			return fmt.Errorf("%w: invalid previous permalink structure", ErrInvalidSettings)
 		}
 	}
+	if !ValidTaxonomyBase(settings.CategoryBase) || !ValidTaxonomyBase(settings.TagBase) {
+		return fmt.Errorf("%w: invalid taxonomy base", ErrInvalidSettings)
+	}
 	return nil
 }
 
 func ValidStructure(value Structure) bool {
 	switch value {
-	case StructureLegacy, StructureDateName, StructureMonthName, StructureNumeric, StructurePostName, StructureCustom:
+	case StructurePlain, StructureLegacy, StructureDateName, StructureMonthName, StructureNumeric, StructurePostName, StructureCustom:
 		return true
 	default:
 		return false
 	}
+}
+
+// ValidTaxonomyBase reports whether value is a safe empty or single-segment base.
+// Stored bases keep their original spelling; an empty base means the built-in
+// /category/ or /tag/ prefix.
+func ValidTaxonomyBase(value string) bool {
+	value = strings.Trim(strings.TrimSpace(value), "/")
+	if value == "" {
+		return true
+	}
+	if len(value) > 40 {
+		return false
+	}
+	for index, runeValue := range value {
+		allowed := runeValue >= 'a' && runeValue <= 'z' ||
+			runeValue >= 'A' && runeValue <= 'Z' ||
+			runeValue >= '0' && runeValue <= '9' ||
+			runeValue == '-' || runeValue == '_'
+		if !allowed || (index == 0 && (runeValue == '-' || runeValue == '_')) {
+			return false
+		}
+	}
+	return true
+}
+
+func validTaxonomyBase(value string) string {
+	if !ValidTaxonomyBase(value) {
+		return ""
+	}
+	return strings.Trim(strings.TrimSpace(value), "/")
 }
 
 func ValidateCustom(template string) error {
@@ -183,10 +225,32 @@ func Path(settings Settings, item Item) string {
 		"%year%":     date.UTC().Format("2006"),
 		"%monthnum%": date.UTC().Format("01"),
 		"%day%":      date.UTC().Format("02"),
+		"%hour%":     date.UTC().Format("15"),
+		"%minute%":   date.UTC().Format("04"),
+		"%second%":   date.UTC().Format("05"),
 		"%postname%": slug,
 		"%post_id%":  item.ID,
+		"%category%": strings.TrimSpace(item.Category),
+		"%author%":   strings.TrimSpace(item.Author),
+	}
+	if values["%category%"] == "" {
+		values["%category%"] = "uncategorized"
+	}
+	if values["%author%"] == "" {
+		values["%author%"] = "author"
 	}
 	switch structure {
+	case StructurePlain:
+		key := strings.TrimSpace(item.PublicID)
+		if key == "" {
+			// Older import paths may not have stamped the random key yet. A slug is
+			// still a stable public identifier and keeps the storage id out of URLs.
+			key = strings.TrimSpace(item.Slug)
+		}
+		if key == "" {
+			return ""
+		}
+		return "/?p=" + url.QueryEscape(key)
 	case StructureLegacy:
 		prefix := "/a/"
 		if item.Kind == "post" {
@@ -198,7 +262,11 @@ func Path(settings Settings, item Item) string {
 	case StructureMonthName:
 		return "/" + values["%year%"] + "/" + values["%monthnum%"] + "/" + url.PathEscape(slug)
 	case StructureNumeric:
-		return "/archives/" + url.PathEscape(item.ID)
+		key := strings.TrimSpace(item.NumericID)
+		if key == "" {
+			return ""
+		}
+		return "/archives/" + url.PathEscape(key)
 	case StructurePostName:
 		return "/" + url.PathEscape(slug)
 	case StructureCustom:

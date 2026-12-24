@@ -5,6 +5,7 @@ import { useBackend } from '../../lib/backend';
 import { useAsync } from '../../lib/hooks';
 import { useTaxonomy } from '../../lib/useTaxonomy';
 import { useCustomization } from '../../lib/customize';
+import { taxonomyPath } from '../../lib/permalinks';
 import { KIND_LABEL, formatDate, readingTime } from '../../lib/format';
 import { useSeo } from '../../lib/seo';
 import { useT } from '../../lib/i18n';
@@ -75,6 +76,7 @@ function TaxonomyTabs() {
 
 export function CategoriesPage() {
   const t = useT();
+  const { customization } = useCustomization();
   const { taxonomy } = useTaxonomy();
   const pool = useContentPool();
   const counts = useMemo(() => categoryCounts(pool.data ?? []), [pool.data]);
@@ -126,7 +128,11 @@ export function CategoriesPage() {
           {terms.map((term) => {
             const count = counts[term.id] ?? 0;
             return (
-              <Link className="taxonomy-card" to={`/category/${encodeURIComponent(term.slug)}`} key={term.id}>
+              <Link
+                className="taxonomy-card"
+                to={taxonomyPath(customization.seo.permalinks, 'category', term.slug)}
+                key={term.id}
+              >
                 <div className="taxonomy-card-cover">
                   <Cover seed={term.id} label={term.name} ratio="16 / 9" />
                 </div>
@@ -166,6 +172,7 @@ function mergedTagTerms(taxonomyTags: TaxonomyTerm[], counts: Record<string, num
 
 export function TagsPage() {
   const t = useT();
+  const { customization } = useCustomization();
   const { taxonomy } = useTaxonomy();
   const pool = useContentPool();
   const [params, setParams] = useSearchParams();
@@ -242,7 +249,7 @@ export function TagsPage() {
             return (
               <Link
                 key={term.id}
-                to={`/tag/${encodeURIComponent(term.slug)}`}
+                to={taxonomyPath(customization.seo.permalinks, 'tag', term.slug)}
                 className="tag-cloud-item"
                 style={{ fontSize: tagCloudSize(count, min, max) }}
               >
@@ -298,9 +305,17 @@ function ArchiveRows({ items }: { items: Content[] }) {
   );
 }
 
-function TermArchivePage({ mode }: { mode: 'category' | 'tag' }) {
+function TermArchivePage({
+  mode,
+  slugOverride,
+}: {
+  mode: 'category' | 'tag';
+  slugOverride?: string;
+}) {
   const t = useT();
-  const { slug = '' } = useParams();
+  const { slug: routeSlug = '' } = useParams();
+  const { customization } = useCustomization();
+  const slug = slugOverride ?? routeSlug;
   const decoded = safeDecode(slug);
   const { taxonomy } = useTaxonomy();
   const pool = useContentPool();
@@ -334,7 +349,7 @@ function TermArchivePage({ mode }: { mode: 'category' | 'tag' }) {
       mode === 'category'
         ? t('{name} 分类下的全部已发布内容。', { name })
         : t('带有「{name}」标签的全部已发布内容。', { name }),
-    path: `/${mode}/${encodeURIComponent(slug)}`,
+    path: taxonomyPath(customization.seo.permalinks, mode, decoded),
     jsonLd: [
       {
         '@type': 'CollectionPage',
@@ -445,10 +460,10 @@ function TermArchivePage({ mode }: { mode: 'category' | 'tag' }) {
   );
 }
 
-export function CategoryPage() {
-  return <TermArchivePage mode="category" />;
+export function CategoryPage({ slugOverride }: { slugOverride?: string } = {}) {
+  return <TermArchivePage mode="category" slugOverride={slugOverride} />;
 }
 
-export function TagPage() {
-  return <TermArchivePage mode="tag" />;
+export function TagPage({ slugOverride }: { slugOverride?: string } = {}) {
+  return <TermArchivePage mode="tag" slugOverride={slugOverride} />;
 }

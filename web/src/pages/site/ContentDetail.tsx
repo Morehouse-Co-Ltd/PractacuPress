@@ -41,7 +41,7 @@ import { ArticleProvider } from '../../components/blocks/ArticleContext';
 import { ScreenRenderer } from '../../components/blocks';
 import { hasArticleContent, screenHasBlocks } from '../../lib/blocks';
 import { useCustomization } from '../../lib/customize';
-import { contentPermalink } from '../../lib/permalinks';
+import { contentLinkFor, contentPermalink, taxonomyPath } from '../../lib/permalinks';
 import { coverImageStyle, useCoverHidden, visibleCoverFor } from '../../lib/covers';
 import { useTaxonomy } from '../../lib/useTaxonomy';
 import { usePermissions } from '../../lib/usePermissions';
@@ -54,9 +54,12 @@ import { useArticleMath } from '../../components/ArticleMath';
 import { useToast } from '../../lib/toast';
 import { errorText, useT } from '../../lib/i18n';
 import {
+  alipayScene,
   formatMoney,
+  isAlipayOAuthRequired,
   isWeChatOAuthRequired,
   previewPercentLabel,
+  startAlipayOAuth,
   startWeChatOAuth,
   weChatScene,
 } from '../../lib/payments';
@@ -312,11 +315,18 @@ export function ContentDetailPage({
     ? contentPermalink(item, customization.seo.permalinks)
     : `/${kind === 'article' ? 'a' : 'p'}/${id}`;
   useEffect(() => {
-    if (!item || location.pathname === publicPath) return;
-    navigate(
-      { pathname: publicPath, search: location.search, hash: location.hash },
-      { replace: true },
-    );
+    if (!item) return;
+    // 朴素固定链接是 `/?p={id}`：必须拆掉 pathname 里的查询串再交给 router。
+    const canonical = new URL(publicPath, window.location.origin);
+    const canonicalSearch = canonical.search;
+    const search =
+      canonicalSearch &&
+      !location.search.startsWith(`${canonicalSearch}&`) &&
+      location.search !== canonicalSearch
+        ? canonicalSearch
+        : location.search || canonicalSearch;
+    if (location.pathname === canonical.pathname && location.search === search) return;
+    navigate({ pathname: canonical.pathname, search, hash: location.hash }, { replace: true });
   }, [item, location.hash, location.pathname, location.search, navigate, publicPath]);
   // 内容响应只带 author_id，不带作者名。作者名缺失时补一次公开资料请求；
   // author_name 已经在响应里（或内容没有作者）时完全不发请求。依赖里带 author_id，
@@ -517,7 +527,10 @@ export function ContentDetailPage({
         : commentSettings.require_review;
 
   const requireLogin = () => {
-    navigate(`/login?next=${encodeURIComponent(`/${kind === 'article' ? 'a' : 'p'}/${id}`)}`);
+    const target = item
+      ? contentLinkFor(item, customization.seo.permalinks)
+      : `/${kind === 'article' ? 'a' : 'p'}/${id}`;
+    navigate(`/login?next=${encodeURIComponent(target)}`);
   };
 
   /** 提交访问密码；成功后重新读取正文，失败时保留表单并显示原因。 */
@@ -551,7 +564,11 @@ export function ContentDetailPage({
         purpose: 'article',
         target_id: item.id,
         provider,
-        scene: provider === 'wechat' ? weChatScene() : undefined,
+        scene: provider === 'wechat'
+          ? weChatScene(undefined, paymentOptions.data?.wechat_scenes ?? paymentOptions.data?.wechat_scene)
+          : provider === 'alipay'
+            ? alipayScene(undefined, paymentOptions.data?.alipay_scenes)
+            : undefined,
       });
       if (result.settled) {
         content.reload();
@@ -562,6 +579,14 @@ export function ContentDetailPage({
       if (isWeChatOAuthRequired(err)) {
         try {
           if (await startWeChatOAuth(backend, window.location.pathname + window.location.search)) return;
+        } catch (oauthErr) {
+          setPayError(errorText(oauthErr));
+          return;
+        }
+      }
+      if (isAlipayOAuthRequired(err)) {
+        try {
+          if (await startAlipayOAuth(backend, window.location.pathname + window.location.search)) return;
         } catch (oauthErr) {
           setPayError(errorText(oauthErr));
           return;
@@ -925,7 +950,11 @@ export function ContentDetailPage({
       <div className={`article-taxonomy${extraClass ? ` ${extraClass}` : ''}`}>
         {articleCategory || item.category_id ? (
           <Link
-            to={`/category/${encodeURIComponent(articleCategory?.slug ?? item.category_id ?? '')}`}
+            to={taxonomyPath(
+              customization.seo.permalinks,
+              'category',
+              articleCategory?.slug ?? item.category_id ?? '',
+            )}
             className="article-cat"
             style={{ '--pp-cat-color': articleCategory?.color ?? 'var(--accent)' } as CSSProperties}
           >
@@ -935,7 +964,11 @@ export function ContentDetailPage({
         {(item.tags ?? []).map((tag) => {
           const term = taxonomy.tags.find((entry) => entry.name === tag);
           return (
-            <Link key={tag} to={`/tag/${encodeURIComponent(term?.slug ?? tag)}`} className="article-tag">
+            <Link
+              key={tag}
+              to={taxonomyPath(customization.seo.permalinks, 'tag', term?.slug ?? tag)}
+              className="article-tag"
+            >
               #{tag}
             </Link>
           );
@@ -950,9 +983,19 @@ export function ContentDetailPage({
   const breadcrumb = [
     { label: t('首页'), href: '/' },
     articleCategory
-      ? { label: articleCategory.name, href: `/category/${encodeURIComponent(articleCategory.slug)}` }
+      ? {
+          label: articleCategory.name,
+          href: taxonomyPath(customization.seo.permalinks, 'category', articleCategory.slug),
+        }
       : firstTag
-        ? { label: firstTag, href: `/tag/${encodeURIComponent(firstTagTerm?.slug ?? firstTag)}` }
+        ? {
+            label: firstTag,
+            href: taxonomyPath(
+              customization.seo.permalinks,
+              'tag',
+              firstTagTerm?.slug ?? firstTag,
+            ),
+          }
         : {
             label: KIND_LABEL[kind],
             href: kind === 'article' ? '/articles' : '/posts',

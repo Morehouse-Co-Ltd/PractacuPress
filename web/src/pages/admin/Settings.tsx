@@ -19,7 +19,7 @@ import { useSaveSiteConfig } from '../../lib/siteConfigSave';
 import { noteActivity } from '../../lib/activity';
 import { ADMIN_UI_OPTIONS, readAdminUi } from '../../lib/adminUi';
 import { useCustomization } from '../../lib/customize';
-import { errorText, useT } from '../../lib/i18n';
+import { errorText, LOCALES, normalizeLocale, useT, type Locale } from '../../lib/i18n';
 import {
   PUBLISH_LABEL,
   VISIBILITY_LABEL,
@@ -42,6 +42,7 @@ import { useToast } from '../../lib/toast';
 
 /** 停止编辑后多久自动保存：足够跨越连续输入，又不至于让站长等太久。 */
 const AUTO_SAVE_DEBOUNCE_MS = 700;
+const SITE_DESCRIPTION_MAX_CHARS = 50;
 
 /**
  * 自动保存用来判断「要不要发请求」的归一化快照。
@@ -360,6 +361,9 @@ export function SettingsPage() {
   /** 表单校验：返回可直接展示的错误；空串表示可以保存。 */
   const validationIssue = (): string => {
     if (!name.trim()) return t('站点名称不能为空。');
+    if (Array.from(description.trim()).length > SITE_DESCRIPTION_MAX_CHARS) {
+      return t('站点简介不能超过 50 个字。');
+    }
     // 与服务端同一套规则：提前拦住只会被拒绝的保存（占用站点路径、带查询参数等）。
     return adminPathError(normalizedAdminPathValue(adminPath));
   };
@@ -541,12 +545,19 @@ export function SettingsPage() {
     updateConfig({ admin_ui: next });
   };
 
+  // 站点语言跟着站点设计（customization.language）走：更新后 App 会把新的语言值
+  // 写进全局 i18n 并防抖同步到服务端，前台、后台与下次访问都使用同一语言。
+  const siteLanguage = normalizeLocale(customization.language);
+  const switchSiteLanguage = (next: Locale) => {
+    if (next === siteLanguage) return;
+    updateCustomization({ language: next });
+  };
+
   return (
     <RoleGate capability="manage_site" need={t('站点管理员')}>
       <div className="admin-page-head">
         <div>
           <h1>{t('站点设置')}</h1>
-          <p>{t('左侧切换基本信息、访问与域名、SEO 与性能优化；登录方式与日志有独立入口。')}</p>
         </div>
         <div className="admin-page-actions">
           <AutoSaveStatus state={autoSaveState} error={autoSaveError} />
@@ -569,7 +580,7 @@ export function SettingsPage() {
           <section className="panel">
             <div className="panel-head">
               <div>
-                <h3>{t('基本信息')}</h3>
+                <h3>{t('基础设置')}</h3>
               </div>
             </div>
             <div className="panel-body">
@@ -596,11 +607,10 @@ export function SettingsPage() {
                       onChange={(e) => setDomain(e.target.value)}
                     />
                   </Field>
-                </div>
                 <Field
                   label={t('站点简介')}
                   htmlFor="setting-description"
-                  aside={`${description.length}/2000`}
+                  aside={`${Array.from(description).length}/${SITE_DESCRIPTION_MAX_CHARS}`}
                   hint={
                     site?.description === undefined
                       ? t('当前后端未返回简介；不修改时不会覆盖服务端已有的值。')
@@ -614,7 +624,7 @@ export function SettingsPage() {
                       setDescription(e.target.value);
                       setDescriptionTouched(true);
                     }}
-                    maxLength={2000}
+                    maxLength={SITE_DESCRIPTION_MAX_CHARS}
                     style={{ minHeight: 96 }}
                   />
                 </Field>
@@ -661,6 +671,28 @@ export function SettingsPage() {
                     maxLength={80}
                   />
                 </Field>
+                <div className="setting-language-row">
+                  <div className="setting-language-copy">
+                    <strong>{t('站点语言')}</strong>
+                    <p>{t('切换后前台和后台立即使用所选语言，并保存为站点默认语言。')}</p>
+                  </div>
+                  <div className="setting-language-switch" role="group" aria-label={t('站点语言')}>
+                    {LOCALES.map((option) => {
+                      const active = siteLanguage === option.id;
+                      return (
+                        <button
+                          key={option.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => switchSiteLanguage(option.id)}
+                        >
+                          {option.native}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                </div>
                 <Toggle
                   checked={customization.layout.show_filing}
                   onChange={(next) =>
@@ -778,150 +810,146 @@ export function SettingsPage() {
               </div>
             </div>
             <div className="panel-body">
-              <div className="option-grid two">
-                {(['personal', 'community'] as const).map((option) => (
-                  <label key={option} className={`option${kind === option ? ' is-selected' : ''}`}>
-                    <span className="option-icon">
-                      <Icon name={option === 'personal' ? 'user' : 'users'} size={16} />
-                    </span>
-                    <span className="option-body">
-                      <strong>{SITE_KIND_LABEL[option]}</strong>
-                      <p>
-                        {option === 'personal'
-                          ? t('关闭自助注册。站长可以创建账户，所有账户都能登录后台并拥有最高权限。')
-                          : t('访客可以自助注册，登录后评论、收藏与投稿；权限按权限组划分。')}
-                      </p>
-                    </span>
-                    <input
-                      type="radio"
-                      name="site-kind"
-                      checked={kind === option}
-                      onChange={() => {
-                        setKind(option);
-                        if (option === 'personal') {
-                          setVisibility('public');
-                          setPublishMode('open');
-                        }
-                      }}
-                    />
-                  </label>
-                ))}
-              </div>
-              {kind === 'personal' ? (
-                <Callout tone="info" icon="user" title={t('个人博客：注册关闭，账户由站长创建')}>
-                  {t('保存后前台不再显示注册入口，注册页关闭；已有账户、文章与评论全部保留，可以继续登录。')}{' '}
-                  {t('个人博客下所有账户都能进入后台并拥有最高权限，可以在「用户管理」里创建账户。')}{' '}
-                  {t('注册接口会直接拒绝新的自助注册（403 registration_closed），不需要再改网关配置。')}
-                </Callout>
-              ) : (
-                <Callout tone="info" icon="users" title={t('社区站点：自助注册与用户组')}>
-                  {t('访客可以自助注册成为成员；成员、审核员、管理员与最高管理员的能力可以在「用户组」里逐项调整。')}{' '}
-                  {t('从个人博客切回社区站点时，之前创建的账户会恢复各自用户组，文章与评论不受影响。')}
-                </Callout>
-              )}
-            </div>
-          </section>
-
-          <section className="panel">
-            <div className="panel-head">
-              <div>
-                <h3>{t('注册与账户')}</h3>
-              </div>
-            </div>
-            <div className="panel-body">
-              <Toggle
-                checked={kind === 'community' && registrationOpen}
-                disabled={kind === 'personal'}
-                onChange={setRegistrationOpen}
-                label={t('开放注册')}
-                description={t(
-                  '关闭后前台与注册页都不再显示注册入口；已注册账户的登录与使用不受影响。',
+              <div className="form-stack">
+                <div className="option-grid two">
+                  {(['personal', 'community'] as const).map((option) => (
+                    <label key={option} className={`option${kind === option ? ' is-selected' : ''}`}>
+                      <span className="option-icon">
+                        <Icon name={option === 'personal' ? 'user' : 'users'} size={16} />
+                      </span>
+                      <span className="option-body">
+                        <strong>{SITE_KIND_LABEL[option]}</strong>
+                        <p>
+                          {option === 'personal'
+                            ? t('关闭自助注册。站长可以创建账户，所有账户都能登录后台并拥有最高权限。')
+                            : t('访客可以自助注册，登录后评论、收藏与投稿；权限按权限组划分。')}
+                        </p>
+                      </span>
+                      <input
+                        type="radio"
+                        name="site-kind"
+                        checked={kind === option}
+                        onChange={() => {
+                          setKind(option);
+                          if (option === 'personal') {
+                            setVisibility('public');
+                            setPublishMode('open');
+                          }
+                        }}
+                      />
+                    </label>
+                  ))}
+                </div>
+                {kind === 'personal' ? (
+                  <Callout tone="info" icon="user" title={t('个人博客：注册关闭，账户由站长创建')}>
+                    {t('保存后前台不再显示注册入口，注册页关闭；已有账户、文章与评论全部保留，可以继续登录。')}{' '}
+                    {t('个人博客下所有账户都能进入后台并拥有最高权限，可以在「用户管理」里创建账户。')}{' '}
+                    {t('注册接口会直接拒绝新的自助注册（403 registration_closed），不需要再改网关配置。')}
+                  </Callout>
+                ) : (
+                  <Callout tone="info" icon="users" title={t('社区站点：自助注册与用户组')}>
+                    {t('访客可以自助注册成为成员；成员、审核员、管理员与最高管理员的能力可以在「用户组」里逐项调整。')}{' '}
+                    {t('从个人博客切回社区站点时，之前创建的账户会恢复各自用户组，文章与评论不受影响。')}
+                  </Callout>
                 )}
-              />
-              {kind === 'personal' ? (
-                <Callout tone="info" icon="user" title={t('个人博客固定关闭注册')}>
-                  {t('个人博客没有自助注册；需要账户时请到「用户管理」创建。切回社区站点后可以重新打开。')}
-                </Callout>
-              ) : !registrationOpen ? (
-                <Callout tone="warn" icon="lock" title={t('注册已关闭')}>
-                  {t('访客在注册页会看到「本站暂未开放注册」；新成员只能由管理员在「用户管理」里创建或邀请。')}
-                </Callout>
-              ) : null}
-            </div>
-          </section>
 
-          {kind === 'community' ? (
-          <section className="panel">
-            <div className="panel-head">
-              <div>
-                <h3>{t('访客模式')}</h3>
-              </div>
-            </div>
-            <div className="panel-body">
-              <div className="option-grid two">
-                {(['public', 'members_only'] as const).map((mode) => (
-                  <label key={mode} className={`option${visibility === mode ? ' is-selected' : ''}`}>
-                    <span className="option-icon">
-                      <Icon name={mode === 'public' ? 'globe' : 'lock'} size={16} />
-                    </span>
-                    <span className="option-body">
-                      <strong>{VISIBILITY_LABEL[mode]}</strong>
-                      <p>
-                        {mode === 'public'
-                          ? t('未登录访客可以读已发布内容，匿名请求按站点解析。')
-                          : t('所有内容都要求登录；匿名请求返回 401。')}
-                      </p>
-                    </span>
-                    <input
-                      type="radio"
-                      name="visibility"
-                      checked={visibility === mode}
-                      onChange={() => setVisibility(mode)}
-                    />
-                  </label>
-                ))}
-              </div>
-            </div>
-          </section>
-          ) : null}
+                <div
+                  className="site-kind-subsection"
+                  role="group"
+                  aria-labelledby="settings-site-kind-registration"
+                >
+                  <h4 id="settings-site-kind-registration">{t('注册与账户')}</h4>
+                  <Toggle
+                    checked={kind === 'community' && registrationOpen}
+                    disabled={kind === 'personal'}
+                    onChange={setRegistrationOpen}
+                    label={t('开放注册')}
+                    description={t(
+                      '关闭后前台与注册页都不再显示注册入口；已注册账户的登录与使用不受影响。',
+                    )}
+                  />
+                  {kind === 'personal' ? (
+                    <Callout tone="info" icon="user" title={t('个人博客固定关闭注册')}>
+                      {t('个人博客没有自助注册；需要账户时请到「用户管理」创建。切回社区站点后可以重新打开。')}
+                    </Callout>
+                  ) : !registrationOpen ? (
+                    <Callout tone="warn" icon="lock" title={t('注册已关闭')}>
+                      {t('访客在注册页会看到「本站暂未开放注册」；新成员只能由管理员在「用户管理」里创建或邀请。')}
+                    </Callout>
+                  ) : null}
+                </div>
 
-          {kind === 'community' ? (
-          <section className="panel">
-            <div className="panel-head">
-              <div>
-                <h3>{t('发布模式')}</h3>
-              </div>
-            </div>
-            <div className="panel-body">
-              <div className="option-grid three">
-                {(['open', 'review', 'role_based'] as const).map((mode) => (
-                  <label key={mode} className={`setting-option${publishMode === mode ? ' is-selected' : ''}`}>
-                    <input
-                      type="radio"
-                      name="publish-mode-setting"
-                      checked={publishMode === mode}
-                      onChange={() => setPublishMode(mode)}
-                    />
-                    <span>
-                      <strong>{PUBLISH_LABEL[mode]}</strong>
-                      <p>
-                        {mode === 'open'
-                          ? t('成员可以从草稿直接发布，不再进入审核队列。')
-                          : mode === 'review'
-                            ? t('所有成员（包括编辑）的稿件都需要另一位编辑审核。')
-                            : t('普通成员需要审核；编辑与管理员可以直接发布。')}
-                      </p>
-                    </span>
-                  </label>
-                ))}
+                {kind === 'community' ? (
+                  <>
+                    <div
+                      className="site-kind-subsection"
+                      role="group"
+                      aria-labelledby="settings-site-kind-visibility"
+                    >
+                      <h4 id="settings-site-kind-visibility">{t('访客模式')}</h4>
+                      <div className="option-grid two">
+                        {(['public', 'members_only'] as const).map((mode) => (
+                          <label key={mode} className={`option${visibility === mode ? ' is-selected' : ''}`}>
+                            <span className="option-icon">
+                              <Icon name={mode === 'public' ? 'globe' : 'lock'} size={16} />
+                            </span>
+                            <span className="option-body">
+                              <strong>{VISIBILITY_LABEL[mode]}</strong>
+                              <p>
+                                {mode === 'public'
+                                  ? t('未登录访客可以读已发布内容，匿名请求按站点解析。')
+                                  : t('所有内容都要求登录；匿名请求返回 401。')}
+                              </p>
+                            </span>
+                            <input
+                              type="radio"
+                              name="visibility"
+                              checked={visibility === mode}
+                              onChange={() => setVisibility(mode)}
+                            />
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div
+                      className="site-kind-subsection"
+                      role="group"
+                      aria-labelledby="settings-site-kind-publishing"
+                    >
+                      <h4 id="settings-site-kind-publishing">{t('发布模式')}</h4>
+                      <div className="option-grid three">
+                        {(['open', 'review', 'role_based'] as const).map((mode) => (
+                          <label key={mode} className={`setting-option${publishMode === mode ? ' is-selected' : ''}`}>
+                            <input
+                              type="radio"
+                              name="publish-mode-setting"
+                              checked={publishMode === mode}
+                              onChange={() => setPublishMode(mode)}
+                            />
+                            <span>
+                              <strong>{PUBLISH_LABEL[mode]}</strong>
+                              <p>
+                                {mode === 'open'
+                                  ? t('成员可以从草稿直接发布，不再进入审核队列。')
+                                  : mode === 'review'
+                                    ? t('所有成员（包括编辑）的稿件都需要另一位编辑审核。')
+                                    : t('普通成员需要审核；编辑与管理员可以直接发布。')}
+                              </p>
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <Callout tone="info" icon="user" title={t('固定的阅读与发布规则')}>
+                    {t('个人博客固定为公开阅读与直接发布：没有其他成员，也没有需要审核的稿件。')}
+                  </Callout>
+                )}
               </div>
             </div>
           </section>
-          ) : (
-            <Callout tone="info" icon="user" title={t('固定的阅读与发布规则')}>
-              {t('个人博客固定为公开阅读与直接发布：没有其他成员，也没有需要审核的稿件。')}
-            </Callout>
-          )}
 
           <section className="panel">
             <div className="panel-head">

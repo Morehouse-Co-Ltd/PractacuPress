@@ -7,10 +7,13 @@ import { useAsync, useTitle } from '../../lib/hooks';
 import { errorText, useT } from '../../lib/i18n';
 import { formatDate } from '../../lib/format';
 import {
+  alipayScene,
   formatMoney,
+  isAlipayOAuthRequired,
   isWeChatOAuthRequired,
   safeVipColor,
   safeVipIcon,
+  startAlipayOAuth,
   startWeChatOAuth,
   vipPlanName,
   vipPlansOf,
@@ -68,7 +71,7 @@ export function VipPage() {
         <EmptyState
           icon="wallet"
           title={t('本站还没有开放会员')}
-          body={t('站长可以在后台「站点设置 → 支付设置」里配置多个会员方案。')}
+          body={t('站长可以在后台「用户 → 会员方案」里配置多个会员方案。')}
           action={
             <Link to="/articles" className="btn btn-secondary btn-sm">
               {t('去看看文章')}
@@ -90,7 +93,11 @@ export function VipPage() {
         purpose: 'vip',
         target_id: selectedPlan.id,
         provider,
-        scene: provider === 'wechat' ? weChatScene() : undefined,
+        scene: provider === 'wechat'
+          ? weChatScene(undefined, options.data?.wechat_scenes ?? options.data?.wechat_scene)
+          : provider === 'alipay'
+            ? alipayScene(undefined, options.data?.alipay_scenes)
+            : undefined,
       });
       if (result.settled) {
         wallet.reload();
@@ -101,6 +108,14 @@ export function VipPage() {
       if (isWeChatOAuthRequired(err)) {
         try {
           if (await startWeChatOAuth(backend, window.location.pathname + window.location.search)) return;
+        } catch (oauthErr) {
+          setError(errorText(oauthErr));
+          return;
+        }
+      }
+      if (isAlipayOAuthRequired(err)) {
+        try {
+          if (await startAlipayOAuth(backend, window.location.pathname + window.location.search)) return;
         } catch (oauthErr) {
           setError(errorText(oauthErr));
           return;

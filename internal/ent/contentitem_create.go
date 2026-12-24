@@ -75,6 +75,34 @@ func (_c *ContentItemCreate) SetNillableSlug(v *string) *ContentItemCreate {
 	return _c
 }
 
+// SetPublicID sets the "public_id" field.
+func (_c *ContentItemCreate) SetPublicID(v string) *ContentItemCreate {
+	_c.mutation.SetPublicID(v)
+	return _c
+}
+
+// SetNillablePublicID sets the "public_id" field if the given value is not nil.
+func (_c *ContentItemCreate) SetNillablePublicID(v *string) *ContentItemCreate {
+	if v != nil {
+		_c.SetPublicID(*v)
+	}
+	return _c
+}
+
+// SetNumericID sets the "numeric_id" field.
+func (_c *ContentItemCreate) SetNumericID(v string) *ContentItemCreate {
+	_c.mutation.SetNumericID(v)
+	return _c
+}
+
+// SetNillableNumericID sets the "numeric_id" field if the given value is not nil.
+func (_c *ContentItemCreate) SetNillableNumericID(v *string) *ContentItemCreate {
+	if v != nil {
+		_c.SetNumericID(*v)
+	}
+	return _c
+}
+
 // SetSummary sets the "summary" field.
 func (_c *ContentItemCreate) SetSummary(v string) *ContentItemCreate {
 	_c.mutation.SetSummary(v)
@@ -614,6 +642,14 @@ func (_c *ContentItemCreate) defaults() {
 		v := contentitem.DefaultSlug
 		_c.mutation.SetSlug(v)
 	}
+	if _, ok := _c.mutation.PublicID(); !ok {
+		v := contentitem.DefaultPublicID
+		_c.mutation.SetPublicID(v)
+	}
+	if _, ok := _c.mutation.NumericID(); !ok {
+		v := contentitem.DefaultNumericID
+		_c.mutation.SetNumericID(v)
+	}
 	if _, ok := _c.mutation.Summary(); !ok {
 		v := contentitem.DefaultSummary
 		_c.mutation.SetSummary(v)
@@ -780,6 +816,22 @@ func (_c *ContentItemCreate) check() error {
 	if v, ok := _c.mutation.Slug(); ok {
 		if err := contentitem.SlugValidator(v); err != nil {
 			return &ValidationError{Name: "slug", err: fmt.Errorf(`ent: validator failed for field "ContentItem.slug": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.PublicID(); !ok {
+		return &ValidationError{Name: "public_id", err: errors.New(`ent: missing required field "ContentItem.public_id"`)}
+	}
+	if v, ok := _c.mutation.PublicID(); ok {
+		if err := contentitem.PublicIDValidator(v); err != nil {
+			return &ValidationError{Name: "public_id", err: fmt.Errorf(`ent: validator failed for field "ContentItem.public_id": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.NumericID(); !ok {
+		return &ValidationError{Name: "numeric_id", err: errors.New(`ent: missing required field "ContentItem.numeric_id"`)}
+	}
+	if v, ok := _c.mutation.NumericID(); ok {
+		if err := contentitem.NumericIDValidator(v); err != nil {
+			return &ValidationError{Name: "numeric_id", err: fmt.Errorf(`ent: validator failed for field "ContentItem.numeric_id": %w`, err)}
 		}
 	}
 	if _, ok := _c.mutation.Summary(); !ok {
@@ -1029,6 +1081,14 @@ func (_c *ContentItemCreate) createSpec() (*ContentItem, *sqlgraph.CreateSpec) {
 		_spec.SetField(contentitem.FieldSlug, field.TypeString, value)
 		_node.Slug = value
 	}
+	if value, ok := _c.mutation.PublicID(); ok {
+		_spec.SetField(contentitem.FieldPublicID, field.TypeString, value)
+		_node.PublicID = value
+	}
+	if value, ok := _c.mutation.NumericID(); ok {
+		_spec.SetField(contentitem.FieldNumericID, field.TypeString, value)
+		_node.NumericID = value
+	}
 	if value, ok := _c.mutation.Summary(); ok {
 		_spec.SetField(contentitem.FieldSummary, field.TypeString, value)
 		_node.Summary = value
@@ -1254,6 +1314,30 @@ func (u *ContentItemUpsert) SetSlug(v string) *ContentItemUpsert {
 // UpdateSlug sets the "slug" field to the value that was provided on create.
 func (u *ContentItemUpsert) UpdateSlug() *ContentItemUpsert {
 	u.SetExcluded(contentitem.FieldSlug)
+	return u
+}
+
+// SetPublicID sets the "public_id" field.
+func (u *ContentItemUpsert) SetPublicID(v string) *ContentItemUpsert {
+	u.Set(contentitem.FieldPublicID, v)
+	return u
+}
+
+// UpdatePublicID sets the "public_id" field to the value that was provided on create.
+func (u *ContentItemUpsert) UpdatePublicID() *ContentItemUpsert {
+	u.SetExcluded(contentitem.FieldPublicID)
+	return u
+}
+
+// SetNumericID sets the "numeric_id" field.
+func (u *ContentItemUpsert) SetNumericID(v string) *ContentItemUpsert {
+	u.Set(contentitem.FieldNumericID, v)
+	return u
+}
+
+// UpdateNumericID sets the "numeric_id" field to the value that was provided on create.
+func (u *ContentItemUpsert) UpdateNumericID() *ContentItemUpsert {
+	u.SetExcluded(contentitem.FieldNumericID)
 	return u
 }
 
@@ -1830,6 +1914,34 @@ func (u *ContentItemUpsertOne) SetSlug(v string) *ContentItemUpsertOne {
 func (u *ContentItemUpsertOne) UpdateSlug() *ContentItemUpsertOne {
 	return u.Update(func(s *ContentItemUpsert) {
 		s.UpdateSlug()
+	})
+}
+
+// SetPublicID sets the "public_id" field.
+func (u *ContentItemUpsertOne) SetPublicID(v string) *ContentItemUpsertOne {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.SetPublicID(v)
+	})
+}
+
+// UpdatePublicID sets the "public_id" field to the value that was provided on create.
+func (u *ContentItemUpsertOne) UpdatePublicID() *ContentItemUpsertOne {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.UpdatePublicID()
+	})
+}
+
+// SetNumericID sets the "numeric_id" field.
+func (u *ContentItemUpsertOne) SetNumericID(v string) *ContentItemUpsertOne {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.SetNumericID(v)
+	})
+}
+
+// UpdateNumericID sets the "numeric_id" field to the value that was provided on create.
+func (u *ContentItemUpsertOne) UpdateNumericID() *ContentItemUpsertOne {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.UpdateNumericID()
 	})
 }
 
@@ -2652,6 +2764,34 @@ func (u *ContentItemUpsertBulk) SetSlug(v string) *ContentItemUpsertBulk {
 func (u *ContentItemUpsertBulk) UpdateSlug() *ContentItemUpsertBulk {
 	return u.Update(func(s *ContentItemUpsert) {
 		s.UpdateSlug()
+	})
+}
+
+// SetPublicID sets the "public_id" field.
+func (u *ContentItemUpsertBulk) SetPublicID(v string) *ContentItemUpsertBulk {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.SetPublicID(v)
+	})
+}
+
+// UpdatePublicID sets the "public_id" field to the value that was provided on create.
+func (u *ContentItemUpsertBulk) UpdatePublicID() *ContentItemUpsertBulk {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.UpdatePublicID()
+	})
+}
+
+// SetNumericID sets the "numeric_id" field.
+func (u *ContentItemUpsertBulk) SetNumericID(v string) *ContentItemUpsertBulk {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.SetNumericID(v)
+	})
+}
+
+// UpdateNumericID sets the "numeric_id" field to the value that was provided on create.
+func (u *ContentItemUpsertBulk) UpdateNumericID() *ContentItemUpsertBulk {
+	return u.Update(func(s *ContentItemUpsert) {
+		s.UpdateNumericID()
 	})
 }
 

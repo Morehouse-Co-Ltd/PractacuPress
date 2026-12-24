@@ -25,6 +25,10 @@ const (
 	FieldTitle = "title"
 	// FieldSlug holds the string denoting the slug field in the database.
 	FieldSlug = "slug"
+	// FieldPublicID holds the string denoting the public_id field in the database.
+	FieldPublicID = "public_id"
+	// FieldNumericID holds the string denoting the numeric_id field in the database.
+	FieldNumericID = "numeric_id"
 	// FieldSummary holds the string denoting the summary field in the database.
 	FieldSummary = "summary"
 	// FieldSourceFormat holds the string denoting the source_format field in the database.
@@ -108,6 +112,8 @@ var Columns = []string{
 	FieldStatus,
 	FieldTitle,
 	FieldSlug,
+	FieldPublicID,
+	FieldNumericID,
 	FieldSummary,
 	FieldSourceFormat,
 	FieldSourceBody,
@@ -172,6 +178,14 @@ var (
 	DefaultSlug string
 	// SlugValidator is a validator for the "slug" field. It is called by the builders before save.
 	SlugValidator func(string) error
+	// DefaultPublicID holds the default value on creation for the "public_id" field.
+	DefaultPublicID string
+	// PublicIDValidator is a validator for the "public_id" field. It is called by the builders before save.
+	PublicIDValidator func(string) error
+	// DefaultNumericID holds the default value on creation for the "numeric_id" field.
+	DefaultNumericID string
+	// NumericIDValidator is a validator for the "numeric_id" field. It is called by the builders before save.
+	NumericIDValidator func(string) error
 	// DefaultSummary holds the default value on creation for the "summary" field.
 	DefaultSummary string
 	// SummaryValidator is a validator for the "summary" field. It is called by the builders before save.
@@ -310,6 +324,16 @@ func ByTitle(opts ...sql.OrderTermOption) OrderOption {
 // BySlug orders the results by the slug field.
 func BySlug(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldSlug, opts...).ToFunc()
+}
+
+// ByPublicID orders the results by the public_id field.
+func ByPublicID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldPublicID, opts...).ToFunc()
+}
+
+// ByNumericID orders the results by the numeric_id field.
+func ByNumericID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldNumericID, opts...).ToFunc()
 }
 
 // BySummary orders the results by the summary field.

@@ -3151,6 +3151,8 @@ type ContentItemMutation struct {
 	status               *string
 	title                *string
 	slug                 *string
+	public_id            *string
+	numeric_id           *string
 	summary              *string
 	source_format        *string
 	source_body          *string
@@ -3515,6 +3517,78 @@ func (m *ContentItemMutation) OldSlug(ctx context.Context) (v string, err error)
 // ResetSlug resets all changes to the "slug" field.
 func (m *ContentItemMutation) ResetSlug() {
 	m.slug = nil
+}
+
+// SetPublicID sets the "public_id" field.
+func (m *ContentItemMutation) SetPublicID(s string) {
+	m.public_id = &s
+}
+
+// PublicID returns the value of the "public_id" field in the mutation.
+func (m *ContentItemMutation) PublicID() (r string, exists bool) {
+	v := m.public_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPublicID returns the old "public_id" field's value of the ContentItem entity.
+// If the ContentItem object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ContentItemMutation) OldPublicID(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPublicID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPublicID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPublicID: %w", err)
+	}
+	return oldValue.PublicID, nil
+}
+
+// ResetPublicID resets all changes to the "public_id" field.
+func (m *ContentItemMutation) ResetPublicID() {
+	m.public_id = nil
+}
+
+// SetNumericID sets the "numeric_id" field.
+func (m *ContentItemMutation) SetNumericID(s string) {
+	m.numeric_id = &s
+}
+
+// NumericID returns the value of the "numeric_id" field in the mutation.
+func (m *ContentItemMutation) NumericID() (r string, exists bool) {
+	v := m.numeric_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldNumericID returns the old "numeric_id" field's value of the ContentItem entity.
+// If the ContentItem object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *ContentItemMutation) OldNumericID(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldNumericID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldNumericID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldNumericID: %w", err)
+	}
+	return oldValue.NumericID, nil
+}
+
+// ResetNumericID resets all changes to the "numeric_id" field.
+func (m *ContentItemMutation) ResetNumericID() {
+	m.numeric_id = nil
 }
 
 // SetSummary sets the "summary" field.
@@ -4989,7 +5063,7 @@ func (m *ContentItemMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *ContentItemMutation) Fields() []string {
-	fields := make([]string, 0, 41)
+	fields := make([]string, 0, 43)
 	if m.site_id != nil {
 		fields = append(fields, contentitem.FieldSiteID)
 	}
@@ -5007,6 +5081,12 @@ func (m *ContentItemMutation) Fields() []string {
 	}
 	if m.slug != nil {
 		fields = append(fields, contentitem.FieldSlug)
+	}
+	if m.public_id != nil {
+		fields = append(fields, contentitem.FieldPublicID)
+	}
+	if m.numeric_id != nil {
+		fields = append(fields, contentitem.FieldNumericID)
 	}
 	if m.summary != nil {
 		fields = append(fields, contentitem.FieldSummary)
@@ -5133,6 +5213,10 @@ func (m *ContentItemMutation) Field(name string) (ent.Value, bool) {
 		return m.Title()
 	case contentitem.FieldSlug:
 		return m.Slug()
+	case contentitem.FieldPublicID:
+		return m.PublicID()
+	case contentitem.FieldNumericID:
+		return m.NumericID()
 	case contentitem.FieldSummary:
 		return m.Summary()
 	case contentitem.FieldSourceFormat:
@@ -5224,6 +5308,10 @@ func (m *ContentItemMutation) OldField(ctx context.Context, name string) (ent.Va
 		return m.OldTitle(ctx)
 	case contentitem.FieldSlug:
 		return m.OldSlug(ctx)
+	case contentitem.FieldPublicID:
+		return m.OldPublicID(ctx)
+	case contentitem.FieldNumericID:
+		return m.OldNumericID(ctx)
 	case contentitem.FieldSummary:
 		return m.OldSummary(ctx)
 	case contentitem.FieldSourceFormat:
@@ -5344,6 +5432,20 @@ func (m *ContentItemMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetSlug(v)
+		return nil
+	case contentitem.FieldPublicID:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPublicID(v)
+		return nil
+	case contentitem.FieldNumericID:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetNumericID(v)
 		return nil
 	case contentitem.FieldSummary:
 		v, ok := value.(string)
@@ -5758,6 +5860,12 @@ func (m *ContentItemMutation) ResetField(name string) error {
 		return nil
 	case contentitem.FieldSlug:
 		m.ResetSlug()
+		return nil
+	case contentitem.FieldPublicID:
+		m.ResetPublicID()
+		return nil
+	case contentitem.FieldNumericID:
+		m.ResetNumericID()
 		return nil
 	case contentitem.FieldSummary:
 		m.ResetSummary()

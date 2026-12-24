@@ -43,10 +43,9 @@ import { LoadingLayer } from './components/LoadingLayer';
 import { PjaxBridge } from './components/PjaxBridge';
 import { AnalyticsTracker } from './components/AnalyticsTracker';
 import { RequireAuth } from './components/Guards';
-import { HomePage } from './pages/site/Home';
 import { ArchivePage } from './pages/site/Archive';
 import { CategoriesPage, CategoryPage, TagsPage, TagPage } from './pages/site/Taxonomy';
-import { PublicPathRoute } from './pages/site/PublicPathRoute';
+import { HomeEntry, PublicPathRoute } from './pages/site/PublicPathRoute';
 import { SearchPage } from './pages/site/SearchPage';
 import { ProfilePage } from './pages/site/Profile';
 import { MePage } from './pages/site/Me';
@@ -67,6 +66,7 @@ import { SettingsPage } from './pages/admin/Settings';
 import { SiteUpdatePage } from './pages/admin/SiteUpdate';
 import { LoginSettingsPage } from './pages/admin/LoginSettings';
 import { AccessDomainsPage } from './pages/admin/AccessDomains';
+import { PermalinksPage } from './pages/admin/Permalinks';
 import { PerformancePage } from './pages/admin/Performance';
 import { StoragePage } from './pages/admin/Storage';
 import { DataPage } from './pages/admin/Data';
@@ -91,6 +91,11 @@ import { ChooseThemePage } from './pages/admin/ChooseTheme';
 import { ExtensionsPage } from './pages/admin/Extensions';
 import { SeoPage } from './pages/admin/Seo';
 import { PaymentsPage } from './pages/admin/Payments';
+import { MembershipPage } from './pages/admin/Membership';
+import { PaymentsOverviewPage } from './pages/admin/PaymentOverview';
+import { PaymentsOrdersPage } from './pages/admin/PaymentOrders';
+import { PaymentsAfterSalesPage } from './pages/admin/PaymentAfterSales';
+import { PaymentsInterfacesPage } from './pages/admin/PaymentInterfaces';
 import { VipPage } from './pages/site/Vip';
 import { PayResultPage } from './pages/site/PayResult';
 import { PageLoading } from './components/ui';
@@ -569,7 +574,7 @@ export default function App() {
               <Route path="/setup" element={<SetupPage forceLive={forceLive} />} />
 
               <Route element={<SiteChrome />}>
-                <Route index element={<HomePage />} />
+                <Route index element={<HomeEntry />} />
                 <Route path="articles" element={<ArchivePage kind="article" />} />
                 <Route path="posts" element={<ArchivePage kind="post" />} />
                 <Route path="categories" element={<CategoriesPage />} />
@@ -677,6 +682,10 @@ export default function App() {
                 */}
                 <Route path="ext/:pageId" element={<AdminExtensionPage />} />
                 <Route path="payments" element={<PaymentsPage />} />
+                <Route path="payments/overview" element={<PaymentsOverviewPage />} />
+                <Route path="payments/orders" element={<PaymentsOrdersPage />} />
+                <Route path="payments/after-sales" element={<PaymentsAfterSalesPage />} />
+                <Route path="payments/interfaces" element={<PaymentsInterfacesPage />} />
                 <Route path="system" element={<Navigate to="/admin/ext/system" replace />} />
                 <Route path="content" element={<ContentListPage />} />
                 <Route path="content/new/:kind" element={<EditorPage />} />
@@ -713,6 +722,7 @@ export default function App() {
                 <Route path="platform/users" element={<PlatformAccountsPage />} />
                 <Route path="platform/new" element={<PlatformSiteNewPage />} />
                 <Route path="platform/:siteId" element={<PlatformSiteDetailPage />} />
+                <Route path="membership" element={<MembershipPage />} />
                 <Route path="members" element={<MembersPage />} />
                 <Route path="users" element={<MembersPage />} />
                 <Route path="permissions" element={<PermissionsPage />} />
@@ -720,6 +730,7 @@ export default function App() {
                 <Route path="update" element={<SiteUpdatePage />} />
                 <Route path="login-settings" element={<LoginSettingsPage />} />
                 <Route path="access" element={<AccessDomainsPage />} />
+                <Route path="permalinks" element={<PermalinksPage />} />
                 <Route path="domains" element={<Navigate to="/admin/access" replace />} />
                 <Route path="performance" element={<PerformancePage />} />
                 <Route path="storage" element={<StoragePage />} />

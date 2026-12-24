@@ -132,6 +132,8 @@ const ERROR_MESSAGE_EN: Record<string, string> = {
   invalid_payment_settings: 'The payment settings are invalid.',
   currency_locked: 'The currency cannot change while balances or orders exist.',
   wechat_oauth_required: 'Authorize with WeChat before paying.',
+  alipay_oauth_required: 'Authorize with Alipay before paying.',
+  wechat_scene_unsupported: 'This WeChat payment method is not available in the current browser.',
   refund_not_allowed: 'This order cannot be refunded or disputed in its current state.',
   dispute_exists: 'A dispute already exists for this order.',
 };

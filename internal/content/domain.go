@@ -362,13 +362,19 @@ type Actor struct {
 
 // Content is one article or post.
 type Content struct {
-	ID            string
-	SiteID        string
-	AuthorID      string
-	Kind          Kind
-	Status        Status
-	Title         string
-	Slug          string
+	ID       string
+	SiteID   string
+	AuthorID string
+	Kind     Kind
+	Status   Status
+	Title    string
+	Slug     string
+	// PublicID is the short random key used by the plain ?p= permalink.
+	// It is not the storage id and never appears in any other permalink structure.
+	PublicID string
+	// NumericID is the short random decimal key used by /archives/<id>.
+	// It is a separate value from the storage id as well.
+	NumericID     string
 	Summary       string
 	SourceFormat  SourceFormat
 	SourceBody    string

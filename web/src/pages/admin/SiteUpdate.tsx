@@ -254,12 +254,6 @@ export function SiteUpdatePage() {
         </div>
       </div>
 
-      <Callout tone="info" icon="info" title={t('版本清单写在仓库里')}>
-        {t(
-          '仓库里的 web/public/version.json 记录四个核心字段：标题、说明、版本号与发布渠道（稳定版 / 测试版 / 本地构建）。检查更新时由服务端读取这份清单，和本机版本比较。',
-        )}
-      </Callout>
-
       <div className="settings-grid mt-20">
         <div className="editor-main">
           <section className="panel" data-site-update="identity">
@@ -320,7 +314,7 @@ export function SiteUpdatePage() {
               </dl>
 
               <p className="field-hint mt-12">
-                {t('站点显示名称可在「站点设置 → 基本信息」里修改。')}
+                {t('站点显示名称可在「站点设置 → 基础设置」里修改。')}
               </p>
             </div>
           </section>

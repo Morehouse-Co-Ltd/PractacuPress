@@ -51,14 +51,17 @@ type Service struct {
 	now         func() time.Time
 	logger      *slog.Logger
 	oauthMu     sync.Mutex
-	oauthStates map[string]wechatOAuthState
+	oauthStates map[string]paymentOAuthState
 }
 
-type wechatOAuthState struct {
-	SiteID  string
-	UserID  string
-	Next    string
-	Expires time.Time
+// paymentOAuthState is one short-lived in-app authorization handshake. It is
+// shared by the WeChat and Alipay flows that need a payer identity.
+type paymentOAuthState struct {
+	SiteID   string
+	UserID   string
+	Next     string
+	Provider string
+	Expires  time.Time
 }
 
 // NewService validates the required dependencies.
@@ -75,6 +78,9 @@ func NewService(cfg ServiceConfig) (*Service, error) {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
+	if wechat, ok := cfg.Providers[ProviderWeChat].(interface{ setLogger(*slog.Logger) }); ok {
+		wechat.setLogger(cfg.Logger)
+	}
 	return &Service{
 		repo:        cfg.Repository,
 		providers:   cfg.Providers,
@@ -82,26 +88,31 @@ func NewService(cfg ServiceConfig) (*Service, error) {
 		cipher:      cfg.Cipher,
 		now:         cfg.Now,
 		logger:      cfg.Logger,
-		oauthStates: map[string]wechatOAuthState{},
+		oauthStates: map[string]paymentOAuthState{},
 	}, nil
 }
 
 // Options is the visitor-facing catalogue. It never contains a credential.
 type Options struct {
-	Enabled               bool             `json:"enabled"`
-	Currency              string           `json:"currency"`
-	WalletEnabled         bool             `json:"wallet_enabled"`
-	PointsEnabled         bool             `json:"points_enabled"`
-	PointsPerUnit         int64            `json:"points_per_unit"`
-	RechargeMinMinor      int64            `json:"recharge_min_minor"`
-	RechargeMaxMinor      int64            `json:"recharge_max_minor"`
-	DefaultPreviewPercent int              `json:"default_preview_percent"`
-	AttachmentsLocked     bool             `json:"attachments_locked"`
-	WeChatH5Enabled       bool             `json:"wechat_h5_enabled"`
-	WeChatJSAPIEnabled    bool             `json:"wechat_jsapi_enabled"`
-	Providers             []ProviderOption `json:"providers"`
-	VIP                   PublicVIPPlan    `json:"vip"`
-	VIPPlans              []PublicVIPPlan  `json:"vip_plans"`
+	Enabled               bool     `json:"enabled"`
+	Currency              string   `json:"currency"`
+	WalletEnabled         bool     `json:"wallet_enabled"`
+	PointsEnabled         bool     `json:"points_enabled"`
+	PointsPerUnit         int64    `json:"points_per_unit"`
+	RechargeMinMinor      int64    `json:"recharge_min_minor"`
+	RechargeMaxMinor      int64    `json:"recharge_max_minor"`
+	DefaultPreviewPercent int      `json:"default_preview_percent"`
+	AttachmentsLocked     bool     `json:"attachments_locked"`
+	WeChatH5Enabled       bool     `json:"wechat_h5_enabled"`
+	WeChatJSAPIEnabled    bool     `json:"wechat_jsapi_enabled"`
+	WeChatScene           string   `json:"wechat_scene,omitempty"`
+	WeChatScenes          []string `json:"wechat_scenes,omitempty"`
+	// AlipayScenes lists the Alipay products the site enabled, so the checkout
+	// can pick 电脑网站支付 / 手机网站支付 / 当面付 / JSAPI for the current device.
+	AlipayScenes []string         `json:"alipay_scenes,omitempty"`
+	Providers    []ProviderOption `json:"providers"`
+	VIP          PublicVIPPlan    `json:"vip"`
+	VIPPlans     []PublicVIPPlan  `json:"vip_plans"`
 }
 
 // ProviderOption is one enabled checkout option.
@@ -183,6 +194,7 @@ type RechargeInput struct {
 	Provider       string `json:"provider"`
 	Scene          string `json:"scene"`
 	PayerIP        string `json:"-"`
+	UserAgent      string `json:"-"`
 	IdempotencyKey string `json:"-"`
 	RequestHash    string `json:"-"`
 	BaseURL        string `json:"-"`
@@ -195,6 +207,7 @@ type PurchaseInput struct {
 	Provider       string
 	Scene          string
 	PayerIP        string
+	UserAgent      string
 	IdempotencyKey string
 	RequestHash    string
 	BaseURL        string
@@ -277,6 +290,12 @@ func (s *Service) Options(ctx context.Context, siteID string) (Options, error) {
 	if err != nil {
 		return Options{}, err
 	}
+	weChatScenes := wechatCheckoutScenes(settings, secrets)
+	alipay := settings.Providers[ProviderAlipay]
+	alipayScenes := settings.effectiveAlipayScenes()
+	if !alipay.Enabled || !settings.IsConfiguredProvider(ProviderAlipay) {
+		alipayScenes = nil
+	}
 	out := Options{
 		Enabled:               settings.Enabled,
 		Currency:              settings.Currency,
@@ -287,11 +306,22 @@ func (s *Service) Options(ctx context.Context, siteID string) (Options, error) {
 		RechargeMaxMinor:      settings.RechargeMaxMinor,
 		DefaultPreviewPercent: settings.DefaultPreviewPercent,
 		AttachmentsLocked:     settings.AttachmentsLocked,
-		WeChatH5Enabled:       settings.Providers[ProviderWeChat].Enabled && !settings.Providers[ProviderWeChat].WeChatH5Disabled,
-		WeChatJSAPIEnabled: settings.Providers[ProviderWeChat].Enabled && !settings.Providers[ProviderWeChat].WeChatJSAPIDisabled &&
-			strings.TrimSpace(secrets[ProviderWeChat+".app_secret"]) != "",
-		Providers: []ProviderOption{},
-		VIPPlans:  []PublicVIPPlan{},
+		WeChatScenes:          weChatScenes,
+		AlipayScenes:          alipayScenes,
+		Providers:             []ProviderOption{},
+		VIPPlans:              []PublicVIPPlan{},
+	}
+	if len(weChatScenes) == 1 {
+		// Kept for older clients that still read the single-scene field.
+		out.WeChatScene = weChatScenes[0]
+	}
+	for _, scene := range weChatScenes {
+		switch scene {
+		case WeChatSceneH5:
+			out.WeChatH5Enabled = true
+		case WeChatSceneJSAPI:
+			out.WeChatJSAPIEnabled = true
+		}
 	}
 	if plan, ok := settings.FirstVIPPlan(); ok {
 		out.VIP = publicVIPPlan(plan)
@@ -302,18 +332,44 @@ func (s *Service) Options(ctx context.Context, siteID string) (Options, error) {
 	if !settings.Enabled {
 		out.VIP.Enabled = false
 		out.VIPPlans = []PublicVIPPlan{}
+		out.AlipayScenes = nil
 		return out, nil
 	}
-	for _, id := range []string{ProviderStripe, ProviderEpayCard, ProviderPayPal, ProviderWeChat, ProviderAlipay, ProviderEpay} {
+	for _, id := range []string{ProviderStripe, ProviderPayPal, ProviderWeChat, ProviderAlipay, ProviderEpay} {
 		if !ProviderSupportsCurrency(id, settings.Currency) {
 			continue
 		}
 		if !providerConfigured(settings, secrets, id) {
 			continue
 		}
+		if id == ProviderWeChat && len(weChatScenes) == 0 {
+			continue
+		}
 		out.Providers = append(out.Providers, ProviderOption{ID: id, Kind: ProviderKind(id)})
 	}
 	return out, nil
+}
+
+// wechatCheckoutScenes returns only the WeChat products that the site can
+// actually launch. JSAPI requires the public account AppSecret in addition to
+// the APIv3 merchant credentials because the payer OpenID must be obtained by
+// OAuth2 under the same verified Official Account AppID.
+func wechatCheckoutScenes(settings Settings, secrets map[string]string) []string {
+	if !settings.Enabled || !providerConfigured(settings, secrets, ProviderWeChat) {
+		return nil
+	}
+	provider := settings.Providers[ProviderWeChat]
+	out := make([]string, 0, 3)
+	for _, scene := range settings.effectiveWeChatScenes() {
+		if scene == WeChatSceneJSAPI && strings.TrimSpace(secrets[ProviderWeChat+".app_secret"]) == "" {
+			continue
+		}
+		if scene == WeChatSceneH5 && strings.TrimSpace(provider.WeChatH5Domain) == "" {
+			continue
+		}
+		out = append(out, scene)
+	}
+	return out
 }
 
 // AdminSettings returns the masked settings view.
@@ -545,7 +601,7 @@ func (s *Service) CreateRecharge(ctx context.Context, actor Actor, in RechargeIn
 	if in.AmountMinor <= 0 || in.AmountMinor > maxPurchaseMinor {
 		return Order{}, PaymentPayload{}, fmt.Errorf("%w: recharge amount is out of range", ErrInvalidInput)
 	}
-	return s.startExternalOrder(ctx, actor, settings, record, in.Provider, PurposeRecharge, "", in.AmountMinor, in.IdempotencyKey, in.RequestHash, in.BaseURL, in.Scene, in.PayerIP)
+	return s.startExternalOrder(ctx, actor, settings, record, in.Provider, PurposeRecharge, "", in.AmountMinor, in.IdempotencyKey, in.RequestHash, in.BaseURL, in.Scene, in.PayerIP, in.UserAgent)
 }
 
 // ProviderID is a small alias that keeps call sites readable.
@@ -565,6 +621,7 @@ func (s *Service) startExternalOrder(
 	baseURL string,
 	scene string,
 	payerIP string,
+	userAgent string,
 ) (Order, PaymentPayload, error) {
 	if !ProviderSupportsCurrency(providerID, settings.Currency) {
 		return Order{}, PaymentPayload{}, ErrCurrencyUnsupported
@@ -576,7 +633,7 @@ func (s *Service) startExternalOrder(
 	if !providerConfigured(settings, secrets, providerID) {
 		return Order{}, PaymentPayload{}, ErrNotConfigured
 	}
-	payerOpenID, scene, err := s.resolvePayer(ctx, actor, settings, secrets, providerID, scene)
+	payerOpenID, scene, err := s.resolvePayer(ctx, actor, settings, secrets, providerID, scene, userAgent)
 	if err != nil {
 		return Order{}, PaymentPayload{}, err
 	}
@@ -633,6 +690,20 @@ func (s *Service) startExternalOrder(
 		PayerOpenID: payerOpenID,
 		Scene:       scene,
 		Client:      &http.Client{Timeout: 15 * time.Second},
+	}
+	if providerID == ProviderWeChat && scene != "" {
+		// Multiple WeChat interface records may coexist. The provider's legacy
+		// single-scene guard is given the scene selected by resolvePayer.
+		weChatSettings := cfg.Settings
+		weChatSettings.WeChatScene = scene
+		cfg.Settings = weChatSettings
+	}
+	if providerID == ProviderAlipay && scene != "" {
+		// The same applies to Alipay: the resolved product wins over the single
+		// scene stored on the provider settings.
+		alipaySettings := cfg.Settings
+		alipaySettings.AlipayScene = scene
+		cfg.Settings = alipaySettings
 	}
 	payload, providerOrderID, err := provider.Create(ctx, order, cfg)
 	if err != nil {
@@ -760,7 +831,7 @@ func (s *Service) Purchase(ctx context.Context, actor Actor, in PurchaseInput) (
 	if strings.TrimSpace(in.Provider) == "" {
 		return PurchaseResult{}, fmt.Errorf("%w: a payment provider is required when the wallet is disabled", ErrInvalidInput)
 	}
-	order, payload, err := s.startExternalOrder(ctx, actor, settings, record, in.Provider, in.Purpose, targetID, amount, in.IdempotencyKey, in.RequestHash, in.BaseURL, in.Scene, in.PayerIP)
+	order, payload, err := s.startExternalOrder(ctx, actor, settings, record, in.Provider, in.Purpose, targetID, amount, in.IdempotencyKey, in.RequestHash, in.BaseURL, in.Scene, in.PayerIP, in.UserAgent)
 	if err != nil {
 		return PurchaseResult{}, err
 	}
@@ -872,6 +943,7 @@ func (s *Service) Confirm(ctx context.Context, actor Actor, orderID string) (Ord
 		return Order{}, err
 	}
 	if !result.Paid {
+		s.expireGatewayOrder(ctx, provider, order, cfg, result)
 		return s.repo.Order(ctx, actor.SiteID, orderID)
 	}
 	if result.AmountMinor != order.AmountMinor || strings.ToUpper(result.Currency) != strings.ToUpper(order.Currency) {
@@ -911,6 +983,9 @@ func (s *Service) HandleCallback(ctx context.Context, providerID, siteID string,
 	if err != nil {
 		return err
 	}
+	if result.Ignored {
+		return nil
+	}
 	if result.Dispute != nil {
 		var disputed Order
 		if strings.TrimSpace(result.ProviderTradeNo) != "" {
@@ -940,15 +1015,17 @@ func (s *Service) HandleCallback(ctx context.Context, providerID, siteID string,
 		order.Status == StatusPartiallyRefunded || order.Status == StatusDisputed {
 		return nil
 	}
+	if !result.Paid {
+		// TRADE_CLOSED and other unpaid notifications may omit total_amount.
+		// They must not move a pending order into amount review.
+		return nil
+	}
 	if strings.ToUpper(result.Currency) != "" && strings.ToUpper(result.Currency) != strings.ToUpper(order.Currency) {
 		_, _ = s.repo.SetOrderStatus(ctx, order.ID, []string{StatusPending, StatusReview, StatusExpired}, StatusReview, "currency_mismatch")
 		return nil
 	}
 	if result.AmountMinor != order.AmountMinor {
 		_, _ = s.repo.SetOrderStatus(ctx, order.ID, []string{StatusPending, StatusReview, StatusExpired}, StatusReview, "amount_mismatch")
-		return nil
-	}
-	if !result.Paid {
 		return nil
 	}
 	_, err = s.settle(ctx, order, result, settings, "payments.callback")
@@ -1116,7 +1193,7 @@ func (s *Service) RecheckOrder(ctx context.Context, actor Actor, siteID, orderID
 	if err != nil {
 		return err
 	}
-	if order.Status == StatusPaid || order.Provider == ProviderBalance || order.Provider == ProviderEpay || order.Provider == ProviderEpayCard {
+	if order.Status == StatusPaid || order.Provider == ProviderBalance || order.Provider == ProviderEpay {
 		return nil
 	}
 	settings, record, err := s.loadSettings(ctx, siteID)
@@ -1131,16 +1208,18 @@ func (s *Service) RecheckOrder(ctx context.Context, actor Actor, siteID, orderID
 	if !ok || !providerConfigured(settings, secrets, order.Provider) {
 		return ErrNotConfigured
 	}
-	result, err := provider.Query(ctx, order, ProviderConfig{
+	cfg := ProviderConfig{
 		Settings: settings.Providers[order.Provider],
 		Secrets:  providerSecretMap(secrets, order.Provider),
 		Currency: order.Currency,
 		Client:   &http.Client{Timeout: 15 * time.Second},
-	})
+	}
+	result, err := provider.Query(ctx, order, cfg)
 	if err != nil {
 		return err
 	}
 	if !result.Paid {
+		s.expireGatewayOrder(ctx, provider, order, cfg, result)
 		return nil
 	}
 	if result.AmountMinor != order.AmountMinor {
@@ -1191,6 +1270,145 @@ func (s *Service) MarkPaid(ctx context.Context, actor Actor, siteID, orderID, no
 		s.logger.Warn("payments: mark manual paid", "order", order.ID, "error", err)
 	}
 	return s.repo.Order(ctx, siteID, order.ID)
+}
+
+// CancelOrder marks an unpaid order cancelled from the admin console. Only
+// orders that can still be settled may be cancelled, so a paid or refunded
+// order can never be cancelled by accident. Repeating the call on an already
+// cancelled order is a no-op.
+//
+// For gateways with an explicit close API (WeChat Pay and Alipay) the order is
+// first queried and, while still unpaid, closed at the gateway. A paid order is
+// settled and reported as a conflict; a rejected close leaves the order pending
+// so a paid order is never discarded locally.
+func (s *Service) CancelOrder(ctx context.Context, actor Actor, siteID, orderID, note, requestID string) (Order, error) {
+	if err := s.authorizeManage(actor, siteID); err != nil {
+		return Order{}, err
+	}
+	order, err := s.repo.Order(ctx, siteID, orderID)
+	if err != nil {
+		return Order{}, err
+	}
+	if order.Status == StatusCancelled {
+		return order, nil
+	}
+	if order.Status != StatusPending && order.Status != StatusReview && order.Status != StatusExpired {
+		return Order{}, fmt.Errorf("%w: an order in status %s cannot be cancelled", ErrConflict, order.Status)
+	}
+	note = strings.TrimSpace(note)
+	if note == "" {
+		note = "admin_cancelled"
+	}
+	if len([]rune(note)) > 500 {
+		return Order{}, fmt.Errorf("%w: note is too long", ErrInvalidInput)
+	}
+	if order.Status == StatusPending || order.Status == StatusReview {
+		if err := s.cancelGatewayOrder(ctx, order); err != nil {
+			return Order{}, err
+		}
+	}
+	changed, err := s.repo.SetOrderStatus(ctx, order.ID, []string{StatusPending, StatusReview, StatusExpired}, StatusCancelled, note)
+	if err != nil {
+		return Order{}, err
+	}
+	if !changed {
+		latest, getErr := s.repo.Order(ctx, siteID, order.ID)
+		if getErr != nil {
+			return Order{}, getErr
+		}
+		if latest.Status == StatusCancelled {
+			return latest, nil
+		}
+		return Order{}, fmt.Errorf("%w: the order status changed before it could be cancelled", ErrConflict)
+	}
+	if err := s.repo.Audit(ctx, Audit{
+		SiteID:    siteID,
+		ActorID:   actor.UserID,
+		Action:    "payments.order.cancelled",
+		Target:    order.ID,
+		RequestID: requestID,
+		Detail:    map[string]any{"note": note, "previous_status": order.Status},
+		At:        s.now(),
+	}); err != nil {
+		s.logger.Warn("payments: audit cancelled order", "order", order.ID, "error", err)
+	}
+	return s.repo.Order(ctx, siteID, order.ID)
+}
+
+// cancelGatewayOrder asks the gateway whether an order is still unpaid and
+// closes it before the admin cancellation is recorded. Providers without a
+// close API (Stripe, PayPal, Epay) keep the previous local-only behaviour.
+func (s *Service) cancelGatewayOrder(ctx context.Context, order Order) error {
+	provider, ok := s.providers[order.Provider]
+	if !ok {
+		return ErrNotConfigured
+	}
+	closer, ok := provider.(interface {
+		Close(context.Context, Order, ProviderConfig) error
+	})
+	if !ok {
+		return nil
+	}
+	settings, record, err := s.loadSettings(ctx, order.SiteID)
+	if err != nil {
+		return err
+	}
+	secrets, err := s.openSecrets(record)
+	if err != nil {
+		return err
+	}
+	if !providerConfigured(settings, secrets, order.Provider) {
+		return ErrNotConfigured
+	}
+	cfg := ProviderConfig{
+		Settings:  settings.Providers[order.Provider],
+		Secrets:   providerSecretMap(secrets, order.Provider),
+		Currency:  order.Currency,
+		NotifyURL: providerOrderURL(s.publicBase(settings, ""), "/api/v1/payments/callbacks/"+order.Provider+"/"+order.SiteID),
+		ReturnURL: providerOrderURL(s.publicBase(settings, ""), "/pay/return?order="+order.ID+"&provider="+order.Provider),
+		Client:    &http.Client{Timeout: 15 * time.Second},
+	}
+	result, err := provider.Query(ctx, order, cfg)
+	if err != nil {
+		return err
+	}
+	if result.Paid {
+		return s.settlePaidBeforeCancel(ctx, order, result, settings)
+	}
+	if state := strings.ToUpper(strings.TrimSpace(result.State)); state == "CLOSED" || state == "TRADE_CLOSED" {
+		// The gateway already closed the order; recording the local cancel is safe.
+		return nil
+	}
+	if err := closer.Close(ctx, order, cfg); err != nil {
+		// A payment may have raced with the close call. Query once more and
+		// settle the order if the payer completed it; otherwise keep the local
+		// order pending and surface the gateway error.
+		if again, queryErr := provider.Query(ctx, order, cfg); queryErr == nil {
+			if again.Paid {
+				return s.settlePaidBeforeCancel(ctx, order, again, settings)
+			}
+			if state := strings.ToUpper(strings.TrimSpace(again.State)); state == "CLOSED" || state == "TRADE_CLOSED" {
+				return nil
+			}
+		}
+		return err
+	}
+	return nil
+}
+
+// settlePaidBeforeCancel settles an order the gateway reports as paid while an
+// administrator tried to cancel it, then reports the conflict so the local
+// order is never stored as cancelled after the payer has paid.
+func (s *Service) settlePaidBeforeCancel(ctx context.Context, order Order, result QueryResult, settings Settings) error {
+	if result.AmountMinor != order.AmountMinor ||
+		(result.Currency != "" && !strings.EqualFold(result.Currency, order.Currency)) {
+		_, _ = s.repo.SetOrderStatus(ctx, order.ID, []string{StatusPending, StatusReview}, StatusReview, "amount_mismatch")
+		return fmt.Errorf("%w: the order has already been paid at the payment gateway", ErrConflict)
+	}
+	if _, err := s.settle(ctx, order, result, settings, "payments.cancel"); err != nil {
+		return err
+	}
+	return fmt.Errorf("%w: the order has already been paid at the payment gateway", ErrConflict)
 }
 
 func pointsForOrder(settings Settings, order Order) int64 {
@@ -1273,7 +1491,7 @@ func (s *Service) Reconcile(ctx context.Context, limit int) (int, error) {
 	}
 	settled := 0
 	for _, order := range orders {
-		if order.Provider == ProviderBalance || order.Provider == ProviderEpay || order.Provider == ProviderEpayCard {
+		if order.Provider == ProviderBalance || order.Provider == ProviderEpay {
 			continue
 		}
 		settings, record, err := s.loadSettings(ctx, order.SiteID)
@@ -1296,6 +1514,9 @@ func (s *Service) Reconcile(ctx context.Context, limit int) (int, error) {
 		}
 		result, err := provider.Query(ctx, order, cfg)
 		if err != nil || !result.Paid {
+			if err == nil {
+				s.expireGatewayOrder(ctx, provider, order, cfg, result)
+			}
 			continue
 		}
 		if result.AmountMinor != order.AmountMinor {
@@ -1308,6 +1529,65 @@ func (s *Service) Reconcile(ctx context.Context, limit int) (int, error) {
 		settled++
 	}
 	return settled, nil
+}
+
+// expireGatewayOrder only advances an unpaid gateway order after the gateway
+// confirms it is closed, or after the gateway accepts a close/cancel request.
+// A payment racing with that request remains eligible for settlement.
+func (s *Service) expireGatewayOrder(
+	ctx context.Context,
+	provider Provider,
+	order Order,
+	cfg ProviderConfig,
+	result QueryResult,
+) {
+	if result.Paid {
+		return
+	}
+	if order.Provider == ProviderAlipay {
+		switch strings.ToUpper(strings.TrimSpace(result.State)) {
+		case "TRADE_CLOSED":
+			_, _ = s.repo.SetOrderStatus(ctx, order.ID, []string{StatusPending}, StatusExpired, "alipay_trade_closed")
+		case "WAIT_BUYER_PAY":
+			if order.ExpiresAt.IsZero() || s.now().Before(order.ExpiresAt) {
+				return
+			}
+			closer, ok := provider.(interface {
+				Close(context.Context, Order, ProviderConfig) error
+			})
+			if !ok {
+				return
+			}
+			if err := closer.Close(ctx, order, cfg); err != nil {
+				// Includes the cancel result "refund": the buyer paid during
+				// the race, so keep the order pending for the next query.
+				return
+			}
+			_, _ = s.repo.SetOrderStatus(ctx, order.ID, []string{StatusPending}, StatusExpired, "alipay_order_closed")
+		}
+		return
+	}
+	if order.Provider != ProviderWeChat {
+		return
+	}
+	switch strings.ToUpper(strings.TrimSpace(result.State)) {
+	case "CLOSED":
+		_, _ = s.repo.SetOrderStatus(ctx, order.ID, []string{StatusPending}, StatusExpired, "wechat_trade_closed")
+	case "NOTPAY":
+		if order.ExpiresAt.IsZero() || s.now().Before(order.ExpiresAt) {
+			return
+		}
+		closer, ok := provider.(interface {
+			Close(context.Context, Order, ProviderConfig) error
+		})
+		if !ok {
+			return
+		}
+		if err := closer.Close(ctx, order, cfg); err != nil {
+			return
+		}
+		_, _ = s.repo.SetOrderStatus(ctx, order.ID, []string{StatusPending}, StatusExpired, "wechat_order_closed")
+	}
 }
 
 func (s *Service) authorizeManage(actor Actor, siteID string) error {

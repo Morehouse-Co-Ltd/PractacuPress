@@ -201,6 +201,45 @@ func TestPurchaseChosenVIPPlanAndReportItsDuration(t *testing.T) {
 	require.EqualValues(t, 3000, wallet.BalanceMinor)
 }
 
+func TestCancelOrderOnlyCancelsUnpaidOrders(t *testing.T) {
+	ctx := context.Background()
+	service, actor := newPaymentService(t)
+	settings := payments.DefaultSettings()
+	settings.Providers[payments.ProviderEpay] = payments.ProviderSettings{
+		Enabled: true, GatewayURL: "https://pay.example.com", PID: "1001",
+	}
+	_, err := service.SaveSettings(ctx, actor, actor.SiteID, payments.SettingsUpdate{
+		Settings: settings,
+		Secrets:  map[string]string{"epay.key": "secret"},
+	}, "")
+	require.NoError(t, err)
+
+	order, _, err := service.CreateRecharge(ctx, actor, payments.RechargeInput{
+		AmountMinor: 1000, Provider: payments.ProviderEpay, BaseURL: "https://site.example.com",
+	})
+	require.NoError(t, err)
+	require.Equal(t, payments.StatusPending, order.Status)
+
+	cancelled, err := service.CancelOrder(ctx, actor, actor.SiteID, order.ID, "", "req-1")
+	require.NoError(t, err)
+	require.Equal(t, payments.StatusCancelled, cancelled.Status)
+
+	// 重复取消保持幂等，不会报冲突。
+	again, err := service.CancelOrder(ctx, actor, actor.SiteID, order.ID, "", "req-2")
+	require.NoError(t, err)
+	require.Equal(t, payments.StatusCancelled, again.Status)
+
+	// 已支付的订单不能再取消。
+	paidOrder, _, err := service.CreateRecharge(ctx, actor, payments.RechargeInput{
+		AmountMinor: 1000, Provider: payments.ProviderEpay, BaseURL: "https://site.example.com",
+	})
+	require.NoError(t, err)
+	_, err = service.MarkPaid(ctx, actor, actor.SiteID, paidOrder.ID, "offline", "req-3")
+	require.NoError(t, err)
+	_, err = service.CancelOrder(ctx, actor, actor.SiteID, paidOrder.ID, "", "req-4")
+	require.ErrorIs(t, err, payments.ErrConflict)
+}
+
 func testEpaySignature(values map[string]string, key string) string {
 	keys := make([]string, 0, len(values))
 	for name, value := range values {

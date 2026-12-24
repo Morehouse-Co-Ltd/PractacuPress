@@ -46,6 +46,42 @@ func (f *fakeRepo) FindBySlug(
 	return *found, nil
 }
 
+func (f *fakeRepo) FindByPublicID(
+	_ context.Context,
+	siteID string,
+	kind Kind,
+	publicID string,
+) (Content, error) {
+	for _, item := range f.items {
+		if item.SiteID != siteID || item.IsTrashed() || item.PublicID != publicID {
+			continue
+		}
+		if kind != "" && item.Kind != kind {
+			continue
+		}
+		return item, nil
+	}
+	return Content{}, ErrNotFound
+}
+
+func (f *fakeRepo) FindByNumericID(
+	_ context.Context,
+	siteID string,
+	kind Kind,
+	numericID string,
+) (Content, error) {
+	for _, item := range f.items {
+		if item.SiteID != siteID || item.IsTrashed() || item.NumericID != numericID {
+			continue
+		}
+		if kind != "" && item.Kind != kind {
+			continue
+		}
+		return item, nil
+	}
+	return Content{}, ErrNotFound
+}
+
 func (f *fakeRepo) FindRevisionByVersion(
 	_ context.Context,
 	siteID, contentID string,

@@ -210,4 +210,13 @@ describe('站点更新页', () => {
     expect(container.textContent ?? '').toContain('v0.2.0');
     expect(buttonByText('重新载入到新版本')).not.toBeNull();
   });
+
+  it('不再显示「版本清单写在仓库里」的说明，其余更新设置照常渲染', async () => {
+    await render();
+    const text = container.textContent ?? '';
+    expect(text).not.toContain('版本清单写在仓库里');
+    expect(text).not.toContain('web/public/version.json');
+    expect(text).toContain('当前站点');
+    expect(text).toContain('更新设置');
+  });
 });

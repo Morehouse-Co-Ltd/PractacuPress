@@ -22,6 +22,9 @@ import './styles/contemplationTheme.css';
 import './styles/adminModern.css';
 // 管理后台下拉选择框的展开面板（Chromium 的 customizable select）。
 import './styles/adminSelect.css';
+// 登录设置的登录方式卡片：放在后台外观覆盖之后，保证明暗与经典 / 现代界面一致。
+import './styles/loginCards.css';
+import './styles/permalinks.css';
 
 const container = document.getElementById('root');
 if (!container) throw new Error('缺少 #root 挂载点');

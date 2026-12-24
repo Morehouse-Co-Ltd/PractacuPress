@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import type { AuthProviderId, CaptchaScene, TwoFactorChallenge } from '../../types';
 import { inSitePath, useAuth } from '../../lib/session';
+import { useAdminSurface } from '../../lib/adminTheme';
+import { isAdminLoginRoute } from '../../lib/adminLogin';
 import { useBackend, isDemo } from '../../lib/backend';
 import { useAsync, useTitle } from '../../lib/hooks';
 import {
@@ -51,8 +53,13 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const backend = useBackend();
   const demo = isDemo(backend) ? backend : null;
   const navigate = useNavigate();
+  const location = useLocation();
   const toast = useToast();
   const [params] = useSearchParams();
+  // 未登录访问后台被 RequireAuth 带到 /login?next=/admin 时，登录页即后台入口：
+  // 套用后台自己的明暗与界面属性，不与站点前台的浅色 / 深色混用。
+  const adminLogin = mode === 'login' && isAdminLoginRoute(location.pathname, location.search, config);
+  useAdminSurface(adminLogin, config.admin_ui);
   const nextParam = params.get('next') || '/';
   // 与 OAuth 回跳共用同一套站内路径校验：反斜杠会被浏览器规范化成 `/`，
   // 只检查前缀的写法（`/\evil.example`）能把登录成功后的用户带到外站。

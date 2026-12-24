@@ -27,7 +27,7 @@ func TestSecurityHeadersSetsThePolicyOnSuccess(t *testing.T) {
 	require.Contains(t, header.Get("Content-Security-Policy"), "default-src 'self'")
 	require.Contains(t, header.Get("Content-Security-Policy"), "frame-ancestors 'self'")
 	require.Contains(t, header.Get("Content-Security-Policy"), "base-uri 'self'")
-	require.Contains(t, header.Get("Content-Security-Policy"), "form-action 'self'")
+	require.Contains(t, header.Get("Content-Security-Policy"), "form-action 'self' https: http:")
 	require.Equal(t, "SAMEORIGIN", header.Get("X-Frame-Options"))
 	require.Equal(t, "strict-origin-when-cross-origin", header.Get("Referrer-Policy"))
 	require.Equal(t, "camera=(), microphone=(), geolocation=()", header.Get("Permissions-Policy"))

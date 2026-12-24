@@ -16,7 +16,6 @@ import {
   Modal,
   PageLoading,
   Progress,
-  Select,
   Skeleton,
 } from '../../components/ui';
 import { Icon } from '../../components/Icon';
@@ -32,6 +31,11 @@ const ALLOWED = [
   'video/mp4',
   'video/webm',
 ];
+
+/** 文档类文件自动归为附件，图片与视频自动归为正文媒体。 */
+function purposeForFile(file: File): 'content' | 'attachment' {
+  return file.type === 'application/pdf' || file.type === 'text/plain' ? 'attachment' : 'content';
+}
 
 /** MIME 短标签：两种语言下写法相同，只有 `text/plain` 需要过文案表。 */
 const MIME_LABEL: Record<string, string> = {
@@ -139,7 +143,6 @@ export function MediaPage() {
    */
   const canDelete = can('manage_site');
   const [assets, setAssets] = useState<Asset[]>([]);
-  const [purpose, setPurpose] = useState<'content' | 'avatar' | 'attachment'>('content');
   /** 服务端列表一次取 100 条，状态筛选在浏览器内完成，不再打接口。 */
   const [scan, setScan] = useState<'all' | ScanStatus>('all');
   const [kind, setKind] = useState<MediaKind>('all');
@@ -249,7 +252,7 @@ export function MediaPage() {
     setBusy(true);
     setProgress(0);
     try {
-      const asset = await backend.upload(file, purpose, setProgress);
+      const asset = await backend.upload(file, purposeForFile(file), setProgress);
       // 上传是写操作，客户端会清空 GET 缓存，所以重拉拿到的是服务端新数据。
       loaded.reload();
       toast.push(
@@ -322,7 +325,6 @@ export function MediaPage() {
       <div className="admin-page-head">
         <div>
           <h1>{t('媒体库')}</h1>
-          <p>{t('两步上传：先开会话，再传字节，最后由 内置安全清洗检查。只有 clean 的文件可以被引用。')}</p>
         </div>
         <div className="admin-page-actions">
           <Button variant="secondary" size="sm" icon="refresh" loading={loaded.loading} onClick={loaded.reload}>
@@ -363,16 +365,6 @@ export function MediaPage() {
           <Button variant="secondary" icon="upload" loading={busy} onClick={() => inputRef.current?.click()}>
             {t('选择文件')}
           </Button>
-          <Select
-            value={purpose}
-            onChange={(e) => setPurpose(e.target.value as typeof purpose)}
-            style={{ width: 140 }}
-            aria-label={t('用途')}
-          >
-            <option value="content">{t('正文媒体')}</option>
-            <option value="avatar">{t('头像')}</option>
-            <option value="attachment">{t('附件')}</option>
-          </Select>
         </div>
         {busy ? (
           <div style={{ maxWidth: 360, margin: '16px auto 0' }}>
@@ -389,12 +381,6 @@ export function MediaPage() {
           </Callout>
         </div>
       ) : null}
-
-      <Callout tone="info" icon="shield" title={t('前端不信任扩展名或 MIME')}>
-        {t(
-          '声明的类型只是线索，服务端会重新检查真实 MIME、文件名与大小。展示地址必须来自后端返回的媒体资源；被拒绝的文件按不存在处理。',
-        )}
-      </Callout>
 
       {loaded.error ? (
         <div className="mb-20">
@@ -562,98 +548,6 @@ export function MediaPage() {
           {t('列表最多载入 100 条（按上传时间倒序），状态筛选在浏览器内完成。')}
         </p>
       )}
-
-      <div className="dash-grid media-info-grid mt-32">
-        <section className="panel">
-          <div className="panel-head">
-            <div>
-              <h3>{t('上传流程')}</h3>
-              <p>{t('两阶段，失败时不产生可引用资源。')}</p>
-            </div>
-          </div>
-          <div className="panel-body">
-            <div className="mini-list">
-              <div className="mini-row">
-                <span className="mini-label">{t('1 · 打开会话')}</span>
-                <span className="mini-value mono" style={{ fontSize: 11 }}>
-                  POST /media/uploads
-                </span>
-              </div>
-              <div className="mini-row">
-                <span className="mini-label">{t('2 · 上传字节')}</span>
-                <span className="mini-value mono" style={{ fontSize: 11 }}>
-                  POST /media/uploads/&#123;id&#125;/content
-                </span>
-              </div>
-              <div className="mini-row">
-                <span className="mini-label">{t('3 · 完成检查')}</span>
-                <span className="mini-value mono" style={{ fontSize: 11 }}>
-                  POST /media/uploads/&#123;id&#125;/complete
-                </span>
-              </div>
-              <div className="mini-row">
-                <span className="mini-label">{t('列表')}</span>
-                <span className="mini-value mono" style={{ fontSize: 11 }}>
-                  GET /media
-                </span>
-              </div>
-              <div className="mini-row">
-                <span className="mini-label">{t('读取')}</span>
-                <span className="mini-value mono" style={{ fontSize: 11 }}>
-                  GET /media/&#123;assetID&#125;
-                </span>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="panel">
-          <div className="panel-head">
-            <div>
-              <h3>{t('存储与限制')}</h3>
-            </div>
-          </div>
-          <div className="panel-body">
-            <div className="mini-list">
-              <div className="mini-row">
-                <span className="mini-label">{t('驱动')}</span>
-                <span className="mini-value mono" style={{ fontSize: 11 }}>
-                  STORAGE_DRIVER=local | s3
-                </span>
-              </div>
-              <div className="mini-row">
-                <span className="mini-label">{t('本地目录')}</span>
-                <span className="mini-value mono" style={{ fontSize: 11 }}>
-                  STORAGE_DIR=./data/media
-                </span>
-              </div>
-              <div className="mini-row">
-                <span className="mini-label">{t('S3 桶')}</span>
-                <span className="mini-value mono" style={{ fontSize: 11 }}>
-                  STORAGE_S3_BUCKET
-                </span>
-              </div>
-              <div className="mini-row">
-                <span className="mini-label">{t('站点媒体额度')}</span>
-                <span className="mini-value">{quotaLabel}</span>
-              </div>
-              <div className="mini-row">
-                <span className="mini-label">{t('单次上传上限')}</span>
-                <span className="mini-value">{t('见储存设置')}</span>
-              </div>
-              <div className="mini-row">
-                <span className="mini-label">{t('安全检查')}</span>
-                <span className="mini-value">{t('不可用时返回 503')}</span>
-              </div>
-            </div>
-            <p className="tiny faint mt-12">
-              {demo
-                ? t('演示模式把文件读成 Data URL 存在浏览器里，刷新页面后会丢失。')
-                : t('上传完成后需要等检查通过，才能被文章或头像引用。')}
-            </p>
-          </div>
-        </section>
-      </div>
 
       {/* 预览（详情）层：删除成功且指向同一份素材时会一起关闭。 */}
       <Modal

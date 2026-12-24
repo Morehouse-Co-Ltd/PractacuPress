@@ -8,6 +8,7 @@ import { Icon } from '../../components/Icon';
 import { pageSearchText, useCustomization } from '../../lib/customize';
 import { useSeo } from '../../lib/seo';
 import { useT } from '../../lib/i18n';
+import { useContentUrl } from '../../lib/useContentUrl';
 import { useTaxonomy } from '../../lib/useTaxonomy';
 import {
   clearSearchHistory,
@@ -58,6 +59,7 @@ function dayEndIso(day: string): string | undefined {
 
 export function SearchPage() {
   const t = useT();
+  const contentUrl = useContentUrl();
   const backend = useBackend();
   const { customization } = useCustomization();
   const { taxonomy } = useTaxonomy();
@@ -476,7 +478,7 @@ export function SearchPage() {
                 <span className="story-index">{item.kind === 'article' ? t('文') : t('帖')}</span>
                 <div className="story-body">
                   <h3>
-                    <Link to={`/${item.kind === 'article' ? 'a' : 'p'}/${item.id}`}>
+                    <Link to={contentUrl(item)}>
                       <Highlight text={item.title} query={query} />
                     </Link>
                   </h3>

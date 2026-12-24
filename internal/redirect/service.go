@@ -174,10 +174,11 @@ func (s *Service) ResolvePath(ctx context.Context, siteID, rawPath string) (Reso
 	}
 	for _, candidate := range permalink.Match(normalized, settings) {
 		var contentID, slug, title string
+		var categoryID, authorID, publicID, numericID string
 		var publishedAt, createdAt time.Time
 		var ok bool
 		if detailed, supportsDetails := s.locator.(DetailedContentLocator); supportsDetails {
-			contentID, slug, title, publishedAt, createdAt, ok, err = detailed.LocateAddress(
+			contentID, slug, title, categoryID, authorID, publicID, numericID, publishedAt, createdAt, ok, err = detailed.LocateAddress(
 				ctx, siteID, candidate.Kind, candidate.Key,
 			)
 		} else {
@@ -196,6 +197,7 @@ func (s *Service) ResolvePath(ctx context.Context, siteID, rawPath string) (Reso
 		}
 		canonical := permalink.Path(settings, permalink.Item{
 			Kind: candidate.Kind, ID: contentID, Slug: slug, Date: date,
+			Category: categoryID, Author: authorID, PublicID: publicID, NumericID: numericID,
 		})
 		status := httpStatusOK
 		if canonical != normalized {

@@ -294,6 +294,7 @@ export function Modal({
   children,
   footer,
   width = 520,
+  className,
 }: {
   open: boolean;
   title: string;
@@ -302,6 +303,7 @@ export function Modal({
   children?: ReactNode;
   footer?: ReactNode;
   width?: number;
+  className?: string;
 }) {
   const t = useT();
   const ref = useRef<HTMLDivElement>(null);
@@ -330,7 +332,7 @@ export function Modal({
   return createPortal(
     <div className="modal-layer" role="dialog" aria-modal="true" aria-label={title}>
       <button type="button" className="modal-backdrop" aria-label={t('关闭')} onClick={onClose} />
-      <div className="modal" style={{ maxWidth: width }} ref={ref} tabIndex={-1}>
+      <div className={cx('modal', className)} style={{ maxWidth: width }} ref={ref} tabIndex={-1}>
         <div className="modal-head">
           <div>
             <h2>{title}</h2>

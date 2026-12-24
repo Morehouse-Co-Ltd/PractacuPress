@@ -8,13 +8,10 @@ import { useRangeAnalytics } from '../lib/useAnalytics';
 import type { AnalyticsRange } from '../lib/analytics';
 import { formatDateTime, timeAgo } from '../lib/format';
 import { useT } from '../lib/i18n';
+import { useContentUrl } from '../lib/useContentUrl';
 import { Badge, Button, EmptyState, Modal, Skeleton } from './ui';
 import { Icon } from './Icon';
 import { InsightsPanel } from '../pages/admin/Insights';
-
-function contentUrl(item: Content): string {
-  return `/${item.kind === 'article' ? 'a' : 'p'}/${item.id}`;
-}
 
 /**
  * 仪表盘内的访问统计。访问记录不再有独立页面：
@@ -238,6 +235,7 @@ export function DashboardAnalytics() {
 /** 仪表盘的热门文章卡片：按服务端的单篇阅读量 + 时间衰减排序（FSD A-16）。 */
 export function DashboardPopular({ items: pool, loading }: { items: Content[]; loading: boolean }) {
   const t = useT();
+  const contentUrl = useContentUrl();
   const backend = useBackend();
   const { taxonomy } = useTaxonomy();
   // 排序发生在服务端：前端拿不到全站阅读量，本地访问记录只覆盖当前浏览器，
@@ -309,6 +307,7 @@ export function DashboardPopular({ items: pool, loading }: { items: Content[]; l
 /** 仪表盘的最近文章卡片，放在热门文章下方同一列。 */
 export function DashboardRecent({ items: pool, loading }: { items: Content[]; loading: boolean }) {
   const t = useT();
+  const contentUrl = useContentUrl();
   const items = useMemo(
     () =>
       [...pool]

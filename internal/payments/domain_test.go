@@ -2,6 +2,7 @@ package payments
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -112,5 +113,164 @@ func TestProviderCurrencyAndConfigured(t *testing.T) {
 	}
 	if providerConfigured(settings, map[string]string{}, ProviderEpay) {
 		t.Fatal("epay without a key must not be configured")
+	}
+}
+
+func TestWeChatPaymentSceneValidation(t *testing.T) {
+	for _, scene := range []string{WeChatSceneJSAPI, WeChatSceneH5, WeChatSceneNative} {
+		settings := DefaultSettings()
+		settings.Providers[ProviderWeChat] = ProviderSettings{WeChatScene: " " + strings.ToUpper(scene) + " "}
+		normalized := NormalizeSettings(settings)
+		if got := normalized.Providers[ProviderWeChat].WeChatScene; got != scene {
+			t.Fatalf("normalized scene = %q, want %q", got, scene)
+		}
+		if err := ValidateSettings(normalized); err != nil {
+			t.Fatalf("valid scene %q rejected: %v", scene, err)
+		}
+	}
+	settings := DefaultSettings()
+	settings.Providers[ProviderWeChat] = ProviderSettings{WeChatScene: "wap"}
+	if err := ValidateSettings(NormalizeSettings(settings)); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("invalid WeChat scene error = %v", err)
+	}
+}
+
+func TestPaymentInterfaceOptionSettingsValidation(t *testing.T) {
+	settings := DefaultSettings()
+	settings.Providers[ProviderAlipay] = ProviderSettings{
+		AlipayScene:     " WAP ",
+		ImageURL:        " https://cdn.example.com/pay.png ",
+		AlipayWAPDomain: " m.example.com ",
+		AlipayStoreID:   " store-1 ",
+	}
+	normalized := NormalizeSettings(settings)
+	alipay := normalized.Providers[ProviderAlipay]
+	if alipay.AlipayScene != "wap" || alipay.ImageURL != "https://cdn.example.com/pay.png" ||
+		alipay.AlipayWAPDomain != "m.example.com" || alipay.AlipayStoreID != "store-1" {
+		t.Fatalf("normalized Alipay interface = %#v", alipay)
+	}
+	if err := ValidateSettings(normalized); err != nil {
+		t.Fatalf("valid interface options rejected: %v", err)
+	}
+	settings.Providers[ProviderAlipay] = ProviderSettings{AlipayScene: "invalid"}
+	if err := ValidateSettings(NormalizeSettings(settings)); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("invalid Alipay scene error = %v", err)
+	}
+}
+
+func TestNormalizeCollapsesLegacyStripeDebitAndCreditInterfaces(t *testing.T) {
+	settings := DefaultSettings()
+	settings.Providers[ProviderStripe] = ProviderSettings{Enabled: true}
+	settings.PaymentInterfaces = []PaymentInterface{
+		{ID: "stripe-debit", Provider: ProviderStripe, Option: "debit"},
+		{ID: "wechat-jsapi", Provider: ProviderWeChat, Option: WeChatSceneJSAPI},
+		{ID: "stripe-credit", Provider: ProviderStripe, Option: "credit", ImageURL: "https://cdn.example.com/card.png"},
+	}
+	normalized := NormalizeSettings(settings)
+	count := 0
+	for _, item := range normalized.PaymentInterfaces {
+		if item.Provider != ProviderStripe {
+			continue
+		}
+		count++
+		if item.ID != "stripe-debit" || item.Option != "" || item.Algorithm != "" || item.ImageURL != "https://cdn.example.com/card.png" {
+			t.Fatalf("merged Stripe interface = %#v", item)
+		}
+	}
+	if count != 1 {
+		t.Fatalf("Stripe interface count = %d, want 1", count)
+	}
+	if err := ValidateSettings(normalized); err != nil {
+		t.Fatalf("merged Stripe interface rejected: %v", err)
+	}
+	invalid := normalized
+	invalid.PaymentInterfaces = append([]PaymentInterface{}, normalized.PaymentInterfaces...)
+	invalid.PaymentInterfaces = append(invalid.PaymentInterfaces, PaymentInterface{
+		ID: "stripe-with-payment-method", Provider: ProviderStripe, Option: "credit",
+	})
+	if err := ValidateSettings(invalid); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("legacy Stripe payment-method option error = %v", err)
+	}
+}
+
+func TestPaymentInterfaceRecordsAllowSameProviderWithDifferentOptions(t *testing.T) {
+	settings := DefaultSettings()
+	settings.Providers[ProviderWeChat] = ProviderSettings{Enabled: true}
+	settings.PaymentInterfaces = []PaymentInterface{
+		{ID: "wechat-jsapi", Provider: ProviderWeChat, Option: WeChatSceneJSAPI},
+		{ID: "wechat-h5", Provider: ProviderWeChat, Option: WeChatSceneH5},
+		{ID: "wechat-native", Provider: ProviderWeChat, Option: WeChatSceneNative},
+		{ID: "alipay-wap", Provider: ProviderAlipay, Option: "wap"},
+		{ID: "stripe-card", Provider: ProviderStripe},
+		{ID: "epay-qqpay", Provider: ProviderEpay, Option: "qqpay"},
+	}
+	normalized := NormalizeSettings(settings)
+	if err := ValidateSettings(normalized); err != nil {
+		t.Fatalf("same provider with different options was rejected: %v", err)
+	}
+	scenes := normalized.effectiveWeChatScenes()
+	if len(scenes) != 3 || scenes[0] != WeChatSceneJSAPI || scenes[1] != WeChatSceneH5 || scenes[2] != WeChatSceneNative {
+		t.Fatalf("effective WeChat scenes = %#v", scenes)
+	}
+
+	duplicate := normalized
+	duplicate.PaymentInterfaces = append([]PaymentInterface{}, normalized.PaymentInterfaces...)
+	duplicate.PaymentInterfaces = append(duplicate.PaymentInterfaces, PaymentInterface{
+		ID: "wechat-jsapi-again", Provider: ProviderWeChat, Option: WeChatSceneJSAPI,
+	})
+	if err := ValidateSettings(duplicate); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("duplicate provider option error = %v", err)
+	}
+	duplicate = normalized
+	duplicate.PaymentInterfaces = append([]PaymentInterface{}, normalized.PaymentInterfaces...)
+	duplicate.PaymentInterfaces = append(duplicate.PaymentInterfaces, PaymentInterface{
+		ID: "wechat-jsapi", Provider: ProviderWeChat, Option: "bad",
+	})
+	if err := ValidateSettings(duplicate); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("duplicate interface id error = %v", err)
+	}
+}
+
+func TestEpayV1AndV2InterfaceSupportsMultipleMethods(t *testing.T) {
+	for _, algorithm := range []string{EpayAlgorithmV1, EpayAlgorithmV2} {
+		settings := DefaultSettings()
+		settings.Providers[ProviderEpay] = ProviderSettings{
+			Enabled: true, GatewayURL: "https://pay.example.com", PID: "1001", EpayAlgorithm: algorithm,
+		}
+		settings.PaymentInterfaces = []PaymentInterface{{
+			ID: "epay-multi", Provider: ProviderEpay, Algorithm: algorithm,
+			Options: []string{" WXPAY ", "alipay"},
+		}}
+		normalized := NormalizeSettings(settings)
+		item := normalized.PaymentInterfaces[0]
+		if len(item.Options) != 2 || item.Options[0] != "wxpay" || item.Options[1] != "alipay" || item.Algorithm != algorithm {
+			t.Fatalf("%s normalized options = %#v", algorithm, item)
+		}
+		if normalized.Providers[ProviderEpay].CardType != "" {
+			t.Fatalf("%s multi-method Epay must omit type for the aggregate cashier, got %q", algorithm, normalized.Providers[ProviderEpay].CardType)
+		}
+		if err := ValidateSettings(normalized); err != nil {
+			t.Fatalf("%s multi-method Epay rejected: %v", algorithm, err)
+		}
+	}
+
+	// A single selected method keeps the direct channel, and legacy single-option
+	// records are read as a one-item list.
+	settings := DefaultSettings()
+	settings.Providers[ProviderEpay] = ProviderSettings{Enabled: true, GatewayURL: "https://pay.example.com", PID: "1001"}
+	settings.PaymentInterfaces = []PaymentInterface{{ID: "epay-one", Provider: ProviderEpay, Option: " qqpay "}}
+	normalized := NormalizeSettings(settings)
+	if len(normalized.PaymentInterfaces[0].Options) != 1 || normalized.PaymentInterfaces[0].Options[0] != "qqpay" ||
+		normalized.Providers[ProviderEpay].CardType != "qqpay" {
+		t.Fatalf("single Epay option normalization = %#v / %#v", normalized.PaymentInterfaces[0], normalized.Providers[ProviderEpay])
+	}
+	if err := ValidateSettings(normalized); err != nil {
+		t.Fatalf("single Epay option rejected: %v", err)
+	}
+
+	invalid := normalized
+	invalid.PaymentInterfaces = []PaymentInterface{{ID: "epay-invalid", Provider: ProviderEpay, Options: []string{"wxpay", "bank"}}}
+	if err := ValidateSettings(invalid); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("invalid Epay method error = %v", err)
 	}
 }

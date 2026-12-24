@@ -66,6 +66,12 @@ func (ContentItem) Fields() []ent.Field {
 			)),
 		field.String("title").MaxLen(200).NotEmpty(),
 		field.String("slug").MaxLen(120).Default(""),
+		// A short random public identifier for the plain /?p= permalink.
+		// Existing rows and newly created items never expose the storage id in it.
+		field.String("public_id").MaxLen(18).Default(""),
+		// Six-to-eight random decimal digits for the /archives/<id> permalink.
+		// New items receive an eight-digit value; it never exposes the storage id.
+		field.String("numeric_id").MaxLen(8).Default(""),
 		field.String("summary").MaxLen(500).Default(""),
 		field.String("source_format").
 			Default("markdown").
@@ -174,6 +180,10 @@ func (ContentItem) Indexes() []ent.Index {
 		index.Fields("author_id", "status"),
 		// Slug lookup inside a site.
 		index.Fields("site_id", "slug"),
+		// Plain permalink lookup by the short random public identifier.
+		index.Fields("site_id", "public_id"),
+		// Numeric permalink lookup by the random decimal identifier.
+		index.Fields("site_id", "numeric_id"),
 		// The scheduler scans for due drafts across the whole deployment.
 		index.Fields("publish_at"),
 		// The popular leaderboard reads one site's published rows ordered by views.

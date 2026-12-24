@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -26,6 +27,42 @@ func (p *stripeProvider) ID() string { return ProviderStripe }
 
 func (p *stripeProvider) SupportsCurrency(currency string) bool { return SupportedCurrency(currency) }
 
+// endpoint returns the Stripe API origin. GatewayURL is an optional explicit
+// override used by local protocol tests; production uses api.stripe.com.
+func (p *stripeProvider) endpoint(cfg ProviderConfig) string {
+	if override := strings.TrimSpace(cfg.Settings.GatewayURL); override != "" {
+		return strings.TrimRight(override, "/")
+	}
+	return strings.TrimRight(p.base, "/")
+}
+
+func stripeHTTPError(operation string, status int, body []byte) error {
+	var envelope struct {
+		Error struct {
+			Message string `json:"message"`
+			Code    string `json:"code"`
+		} `json:"error"`
+	}
+	_ = json.Unmarshal(body, &envelope)
+	message := strings.TrimSpace(envelope.Error.Message)
+	code := strings.TrimSpace(envelope.Error.Code)
+	switch {
+	case message != "" && code != "":
+		return fmt.Errorf("%w: stripe %s status %d: %s (%s)", ErrProvider, operation, status, message, code)
+	case message != "":
+		return fmt.Errorf("%w: stripe %s status %d: %s", ErrProvider, operation, status, message)
+	case code != "":
+		return fmt.Errorf("%w: stripe %s status %d: %s", ErrProvider, operation, status, code)
+	default:
+		return fmt.Errorf("%w: stripe %s status %d", ErrProvider, operation, status)
+	}
+}
+
+// Create starts a Stripe Checkout Session in payment mode. Cards are the only
+// payment method for this interface; Stripe detects the card network from the
+// number and accepts both debit and credit cards of every brand enabled for the
+// merchant (including UnionPay, Visa, Mastercard, JCB and American Express).
+// We deliberately do not restrict card funding or brands.
 func (p *stripeProvider) Create(ctx context.Context, order Order, cfg ProviderConfig) (PaymentPayload, string, error) {
 	secret := strings.TrimSpace(cfg.Secrets["secret_key"])
 	if secret == "" {
@@ -33,6 +70,10 @@ func (p *stripeProvider) Create(ctx context.Context, order Order, cfg ProviderCo
 	}
 	form := url.Values{}
 	form.Set("mode", "payment")
+	// Restricting the session to the card payment method keeps this interface
+	// as a bank-card payment. Both debit and credit cards, and every card brand
+	// supported by the Stripe account, are accepted by the same method.
+	form.Set("payment_method_types[0]", "card")
 	form.Set("success_url", withQuery(cfg.ReturnURL, "session_id", "{CHECKOUT_SESSION_ID}"))
 	form.Set("cancel_url", cfg.ReturnURL)
 	form.Set("client_reference_id", order.OutTradeNo)
@@ -41,11 +82,17 @@ func (p *stripeProvider) Create(ctx context.Context, order Order, cfg ProviderCo
 	form.Set("line_items[0][price_data][unit_amount]", strconv.FormatInt(order.AmountMinor, 10))
 	form.Set("line_items[0][price_data][product_data][name]", "Practacu Press "+order.Purpose)
 	form.Set("metadata[order_id]", order.ID)
+	form.Set("metadata[out_trade_no]", order.OutTradeNo)
+	// Stripe does not automatically copy Checkout Session metadata to the
+	// PaymentIntent. Copying the identifiers there makes refunds and disputes
+	// traceable on the payment object as well.
+	form.Set("payment_intent_data[metadata][order_id]", order.ID)
+	form.Set("payment_intent_data[metadata][out_trade_no]", order.OutTradeNo)
 	key := order.IdempotencyKey
 	if key == "" {
 		key = order.ID
 	}
-	body, status, err := postForm(ctx, p.client, p.base+"/v1/checkout/sessions", form, map[string]string{
+	body, status, err := postForm(ctx, p.client, p.endpoint(cfg)+"/v1/checkout/sessions", form, map[string]string{
 		"Authorization":   "Bearer " + secret,
 		"Idempotency-Key": key,
 	})
@@ -53,7 +100,7 @@ func (p *stripeProvider) Create(ctx context.Context, order Order, cfg ProviderCo
 		return PaymentPayload{}, "", err
 	}
 	if status < 200 || status >= 300 {
-		return PaymentPayload{}, "", fmt.Errorf("%w: stripe status %d", ErrProvider, status)
+		return PaymentPayload{}, "", stripeHTTPError("create checkout session", status, body)
 	}
 	var response struct {
 		ID  string `json:"id"`
@@ -123,6 +170,15 @@ func (p *stripeProvider) VerifyCallback(_ context.Context, r *http.Request, cfg 
 			},
 		}, nil
 	}
+	// Only paid Checkout Session events settle an order. checkout.session.completed
+	// can have payment_status=unpaid for delayed payment methods; in that case
+	// wait for checkout.session.async_payment_succeeded instead.
+	if event.Type != "checkout.session.completed" && event.Type != "checkout.session.async_payment_succeeded" {
+		return CallbackResult{ProviderEventID: event.ID, State: event.Type, Ignored: true}, nil
+	}
+	if object.PaymentStatus != "paid" {
+		return CallbackResult{ProviderEventID: event.ID, State: event.Type, Ignored: true}, nil
+	}
 	if object.ClientReferenceID == "" {
 		return CallbackResult{}, fmt.Errorf("%w: stripe event has no order reference", ErrProvider)
 	}
@@ -133,7 +189,7 @@ func (p *stripeProvider) VerifyCallback(_ context.Context, r *http.Request, cfg 
 		ProviderEventID: event.ID,
 		AmountMinor:     object.AmountTotal,
 		Currency:        strings.ToUpper(object.Currency),
-		Paid:            object.PaymentStatus == "paid",
+		Paid:            true,
 		State:           event.Type,
 	}, nil
 }
@@ -146,14 +202,14 @@ func (p *stripeProvider) Query(ctx context.Context, order Order, cfg ProviderCon
 	if order.ProviderOrderID == "" {
 		return QueryResult{}, fmt.Errorf("%w: stripe session id is missing", ErrProvider)
 	}
-	body, status, err := getJSON(ctx, p.client, p.base+"/v1/checkout/sessions/"+url.PathEscape(order.ProviderOrderID), map[string]string{
+	body, status, err := getJSON(ctx, p.client, p.endpoint(cfg)+"/v1/checkout/sessions/"+url.PathEscape(order.ProviderOrderID), map[string]string{
 		"Authorization": "Bearer " + secret,
 	})
 	if err != nil {
 		return QueryResult{}, err
 	}
 	if status < 200 || status >= 300 {
-		return QueryResult{}, fmt.Errorf("%w: stripe status %d", ErrProvider, status)
+		return QueryResult{}, stripeHTTPError("show checkout session", status, body)
 	}
 	var session struct {
 		ID                string `json:"id"`
@@ -169,7 +225,7 @@ func (p *stripeProvider) Query(ctx context.Context, order Order, cfg ProviderCon
 	}
 	return QueryResult{
 		OutTradeNo:      session.ClientReferenceID,
-		ProviderOrderID: session.ID,
+		ProviderOrderID: firstNonEmpty(session.ID, order.ProviderOrderID),
 		ProviderTradeNo: session.PaymentIntent,
 		AmountMinor:     session.AmountTotal,
 		Currency:        strings.ToUpper(session.Currency),
@@ -201,14 +257,14 @@ func (p *stripeProvider) Refund(ctx context.Context, order Order, cfg ProviderCo
 		if order.ProviderOrderID == "" {
 			return RefundResult{}, fmt.Errorf("%w: stripe session id is missing", ErrProvider)
 		}
-		body, status, err := getJSON(ctx, p.client, p.base+"/v1/checkout/sessions/"+url.PathEscape(order.ProviderOrderID), map[string]string{
+		body, status, err := getJSON(ctx, p.client, p.endpoint(cfg)+"/v1/checkout/sessions/"+url.PathEscape(order.ProviderOrderID), map[string]string{
 			"Authorization": "Bearer " + secret,
 		})
 		if err != nil {
 			return RefundResult{}, err
 		}
 		if status < 200 || status >= 300 {
-			return RefundResult{}, fmt.Errorf("%w: stripe status %d", ErrProvider, status)
+			return RefundResult{}, stripeHTTPError("show checkout session", status, body)
 		}
 		var session struct {
 			PaymentIntent string `json:"payment_intent"`
@@ -225,7 +281,7 @@ func (p *stripeProvider) Refund(ctx context.Context, order Order, cfg ProviderCo
 	form.Set("payment_intent", paymentIntent)
 	form.Set("amount", strconv.FormatInt(amountMinor, 10))
 	form.Set("metadata[reason]", reason)
-	body, status, err := postForm(ctx, p.client, p.base+"/v1/refunds", form, map[string]string{
+	body, status, err := postForm(ctx, p.client, p.endpoint(cfg)+"/v1/refunds", form, map[string]string{
 		"Authorization":   "Bearer " + secret,
 		"Idempotency-Key": refundID,
 	})
@@ -233,13 +289,16 @@ func (p *stripeProvider) Refund(ctx context.Context, order Order, cfg ProviderCo
 		return RefundResult{}, err
 	}
 	if status < 200 || status >= 300 {
-		return RefundResult{}, fmt.Errorf("%w: stripe refund status %d", ErrProvider, status)
+		return RefundResult{}, stripeHTTPError("refund", status, body)
 	}
 	var response struct {
 		ID string `json:"id"`
 	}
 	if err := decodeJSON(body, &response); err != nil {
 		return RefundResult{}, err
+	}
+	if response.ID == "" {
+		return RefundResult{}, fmt.Errorf("%w: stripe refund returned no id", ErrProvider)
 	}
 	return RefundResult{ProviderRefundID: response.ID}, nil
 }

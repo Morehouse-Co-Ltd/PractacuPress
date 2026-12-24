@@ -25,14 +25,222 @@ import (
 // Provider identifiers. The same list is exposed by the options endpoint and
 // stored in payment_orders.provider.
 const (
-	ProviderStripe   = "stripe"
-	ProviderPayPal   = "paypal"
-	ProviderWeChat   = "wechat"
-	ProviderAlipay   = "alipay"
-	ProviderEpay     = "epay"
-	ProviderEpayCard = "epay_card"
-	ProviderBalance  = "balance"
+	ProviderStripe  = "stripe"
+	ProviderPayPal  = "paypal"
+	ProviderWeChat  = "wechat"
+	ProviderAlipay  = "alipay"
+	ProviderEpay    = "epay"
+	ProviderBalance = "balance"
 )
+
+// WeChat Pay product scenes supported by the direct-merchant APIv3 integration.
+const (
+	WeChatSceneJSAPI  = "jsapi"
+	WeChatSceneH5     = "h5"
+	WeChatSceneNative = "native"
+)
+
+// Alipay product scenes. Every value maps to one official open-platform
+// product and therefore to one gateway method:
+//
+//	jsapi → alipay.trade.create   (JSAPI 支付，由 my.tradePay 唤起收银台)
+//	wap   → alipay.trade.wap.pay  (手机网站支付)
+//	page  → alipay.trade.page.pay (电脑网站支付)
+//	face  → alipay.trade.pay      (当面付 · 付款码支付，scene=bar_code)
+const (
+	AlipaySceneJSAPI = "jsapi"
+	AlipaySceneWAP   = "wap"
+	AlipayScenePage  = "page"
+	AlipaySceneFace  = "face"
+)
+
+// Epay signing protocol versions. v1 uses MD5 with the merchant key; v2 uses
+// SHA256WithRSA with the merchant private key and platform public key.
+const (
+	EpayAlgorithmV1 = "v1"
+	EpayAlgorithmV2 = "v2"
+)
+
+// configuredWeChatScene returns the explicitly selected scene, or an empty
+// string for a legacy setting which used user-agent routing.
+func configuredWeChatScene(settings ProviderSettings) string {
+	scene := strings.ToLower(strings.TrimSpace(settings.WeChatScene))
+	switch scene {
+	case WeChatSceneJSAPI, WeChatSceneH5, WeChatSceneNative:
+		return scene
+	default:
+		return ""
+	}
+}
+
+func configuredEpayAlgorithm(settings ProviderSettings) string {
+	if strings.EqualFold(strings.TrimSpace(settings.EpayAlgorithm), EpayAlgorithmV2) {
+		return EpayAlgorithmV2
+	}
+	return EpayAlgorithmV1
+}
+
+// configuredAlipayScene returns the explicitly selected Alipay product, or an
+// empty string when the stored document predates the product selector.
+func configuredAlipayScene(settings ProviderSettings) string {
+	switch strings.ToLower(strings.TrimSpace(settings.AlipayScene)) {
+	case AlipaySceneJSAPI, AlipaySceneWAP, AlipayScenePage, AlipaySceneFace:
+		return strings.ToLower(strings.TrimSpace(settings.AlipayScene))
+	default:
+		return ""
+	}
+}
+
+// effectiveAlipayScenes lists the Alipay products a site may pay with.
+//
+// Explicit payment-interface cards win, so an administrator can offer desktop
+// web, mobile web, JSAPI and face-to-face side by side. Documents without any
+// Alipay card fall back to the single stored scene, and a document saved before
+// the selector existed keeps the desktop web product the first integration used.
+func (s Settings) effectiveAlipayScenes() []string {
+	out := make([]string, 0, 4)
+	seen := map[string]bool{}
+	for _, item := range s.PaymentInterfaces {
+		if item.Provider != ProviderAlipay {
+			continue
+		}
+		option := strings.ToLower(strings.TrimSpace(item.Option))
+		switch option {
+		case AlipaySceneJSAPI, AlipaySceneWAP, AlipayScenePage, AlipaySceneFace:
+		default:
+			continue
+		}
+		if seen[option] {
+			continue
+		}
+		seen[option] = true
+		out = append(out, option)
+	}
+	if len(out) > 0 {
+		return out
+	}
+	if scene := configuredAlipayScene(s.Providers[ProviderAlipay]); scene != "" {
+		return []string{scene}
+	}
+	return []string{AlipayScenePage}
+}
+
+// alipaySceneAllowed reports whether one Alipay product may be used right now.
+func (s Settings) alipaySceneAllowed(scene string) bool {
+	scene = strings.ToLower(strings.TrimSpace(scene))
+	for _, item := range s.effectiveAlipayScenes() {
+		if item == scene {
+			return true
+		}
+	}
+	return false
+}
+
+// defaultAlipayScene picks the product used when the caller did not choose one.
+// Desktop web first, then mobile web, face-to-face and finally JSAPI, which
+// needs an authorized buyer and therefore should never be the silent default.
+func defaultAlipayScene(scenes []string) string {
+	for _, preferred := range []string{AlipayScenePage, AlipaySceneWAP, AlipaySceneFace, AlipaySceneJSAPI} {
+		for _, scene := range scenes {
+			if scene == preferred {
+				return preferred
+			}
+		}
+	}
+	if len(scenes) > 0 {
+		return scenes[0]
+	}
+	return AlipayScenePage
+}
+
+// PaymentInterface is one added payment-interface card. A provider may appear
+// multiple times with different options (for example WeChat JSAPI and H5), so
+// the unique key is the combination of provider and option, not the provider
+// alone. Credentials remain on ProviderSettings and are shared by its cards.
+type PaymentInterface struct {
+	ID       string `json:"id"`
+	Provider string `json:"provider"`
+	Option   string `json:"option,omitempty"`
+	// Options holds Epay v1/v2 payment channels selected together. Other
+	// providers keep using the single Option field above.
+	Options   []string `json:"options,omitempty"`
+	ImageURL  string   `json:"image_url,omitempty"`
+	Algorithm string   `json:"algorithm,omitempty"`
+}
+
+// Payment options shown by the payment-interface dialog. The frontend keeps a
+// matching list; validation uses this one so duplicate provider+option pairs
+// cannot be persisted even if a client bypasses the UI.
+var paymentInterfaceChoices = map[string][]string{
+	ProviderWeChat: {WeChatSceneJSAPI, WeChatSceneH5, WeChatSceneNative},
+	ProviderAlipay: {AlipaySceneJSAPI, AlipaySceneWAP, AlipayScenePage, AlipaySceneFace},
+	ProviderEpay:   {"wxpay", "alipay", "qqpay"},
+}
+
+func defaultPaymentInterfaceOption(provider string, settings ProviderSettings) string {
+	switch provider {
+	case ProviderWeChat:
+		if scene := configuredWeChatScene(settings); scene != "" {
+			return scene
+		}
+		return WeChatSceneJSAPI
+	case ProviderAlipay:
+		if scene := configuredAlipayScene(settings); scene != "" {
+			return scene
+		}
+		return AlipaySceneJSAPI
+	case ProviderEpay:
+		switch settings.CardType {
+		case "wxpay", "alipay", "qqpay":
+			return settings.CardType
+		}
+		return "wxpay"
+	default:
+		return ""
+	}
+}
+
+// effectiveWeChatScenes returns the enabled WeChat products. Explicit payment
+// interface records win; documents without them keep the previous single-scene
+// or independent-toggle behaviour.
+func (s Settings) effectiveWeChatScenes() []string {
+	if len(s.PaymentInterfaces) > 0 {
+		out := []string{}
+		for _, item := range s.PaymentInterfaces {
+			if item.Provider != ProviderWeChat {
+				continue
+			}
+			option := strings.TrimSpace(item.Option)
+			if option == "" {
+				continue
+			}
+			found := false
+			for _, existing := range out {
+				if existing == option {
+					found = true
+					break
+				}
+			}
+			if !found {
+				out = append(out, option)
+			}
+		}
+		return out
+	}
+	provider := s.Providers[ProviderWeChat]
+	if scene := configuredWeChatScene(provider); scene != "" {
+		return []string{scene}
+	}
+	out := []string{}
+	if !provider.WeChatJSAPIDisabled {
+		out = append(out, WeChatSceneJSAPI)
+	}
+	if !provider.WeChatH5Disabled {
+		out = append(out, WeChatSceneH5)
+	}
+	out = append(out, WeChatSceneNative)
+	return out
+}
 
 // Purposes a payment order can have.
 const (
@@ -208,20 +416,51 @@ func (p VIPPlan) Name(locale string) string {
 
 // ProviderSettings is the non-secret part of one gateway configuration.
 type ProviderSettings struct {
-	Enabled    bool   `json:"enabled"`
-	GatewayURL string `json:"gateway_url,omitempty"`
-	PID        string `json:"pid,omitempty"`
-	CardType   string `json:"card_type,omitempty"`
-	ClientID   string `json:"client_id,omitempty"`
-	AppID      string `json:"app_id,omitempty"`
-	MchID      string `json:"mchid,omitempty"`
-	SerialNo   string `json:"serial_no,omitempty"`
-	Sandbox    bool   `json:"sandbox,omitempty"`
+	Enabled       bool   `json:"enabled"`
+	GatewayURL    string `json:"gateway_url,omitempty"`
+	PID           string `json:"pid,omitempty"`
+	CardType      string `json:"card_type,omitempty"`
+	EpayAlgorithm string `json:"epay_algorithm,omitempty"`
+	ClientID      string `json:"client_id,omitempty"`
+	AppID         string `json:"app_id,omitempty"`
+	MchID         string `json:"mchid,omitempty"`
+	SerialNo      string `json:"serial_no,omitempty"`
+	Sandbox       bool   `json:"sandbox,omitempty"`
+	// ImageURL is the uploaded logo shown on the payment-interface card.
+	ImageURL string `json:"image_url,omitempty"`
+	// Per-product choices and their optional display/configuration fields for
+	// the payment-interface page. WeChatScene remains the canonical scene used by
+	// the WeChat APIv3 adapter.
+	AlipayScene       string `json:"alipay_scene,omitempty"`
+	AlipayJSAPIDomain string `json:"alipay_jsapi_domain,omitempty"`
+	AlipayWAPDomain   string `json:"alipay_wap_domain,omitempty"`
+	AlipayPageDomain  string `json:"alipay_page_domain,omitempty"`
+	AlipayStoreID     string `json:"alipay_store_id,omitempty"`
+	// AlipayTerminalID is the optional 机具终端编号 sent with 当面付 orders.
+	AlipayTerminalID string `json:"alipay_terminal_id,omitempty"`
+	// AlipayOpAppID is the 小程序 AppID (op_app_id) required by JSAPI 支付 when
+	// the payment is raised inside an Alipay mini program.
+	AlipayOpAppID string `json:"alipay_op_app_id,omitempty"`
+	// AlipaySellerID is the optional 卖家支付宝用户 ID (seller_id) that receives
+	// the money; empty means the account that signed the product.
+	AlipaySellerID string `json:"alipay_seller_id,omitempty"`
+	// CardType is the existing epay channel type (wxpay/alipay/qqpay/bank).
 	// WeChat H5 and JSAPI are on by default. The disabled spellings let an
 	// existing stored document (which has neither field) keep working without a
 	// migration that would have to guess at the administrator's intent.
 	WeChatH5Disabled    bool `json:"wechat_h5_disabled,omitempty"`
 	WeChatJSAPIDisabled bool `json:"wechat_jsapi_disabled,omitempty"`
+	// WeChatScene selects which official WeChat Pay product is used at checkout.
+	// Empty keeps the legacy user-agent routing for settings saved before the
+	// product selector existed.
+	WeChatScene string `json:"wechat_scene,omitempty"`
+	// WeChatPublicKeyID is the PUB_KEY_ID_… used in WeChat Pay public key
+	// verification mode. Platform certificate mode derives the expected
+	// Wechatpay-Serial from the configured certificate instead.
+	WeChatPublicKeyID      string `json:"wechat_public_key_id,omitempty"`
+	WeChatJSAPIAuthDir     string `json:"wechat_jsapi_auth_dir,omitempty"`
+	WeChatJSAPIOAuthDomain string `json:"wechat_jsapi_oauth_domain,omitempty"`
+	WeChatH5Domain         string `json:"wechat_h5_domain,omitempty"`
 }
 
 // Settings is the stored non-secret configuration of one site.
@@ -241,6 +480,9 @@ type Settings struct {
 	// documents and older clients keep working; this field wins when non-empty.
 	VIPPlans  []VIPPlan                   `json:"vip_plans"`
 	Providers map[string]ProviderSettings `json:"providers"`
+	// PaymentInterfaces drives the payment-interface cards and the Web UI.
+	// Empty remains valid for old documents and falls back to legacy providers.
+	PaymentInterfaces []PaymentInterface `json:"payment_interfaces,omitempty"`
 }
 
 // DefaultSettings is the state of a site that never opened the payments page.
@@ -268,12 +510,11 @@ func DefaultSettings() Settings {
 			Color:        "#8b5cf6",
 		},
 		Providers: map[string]ProviderSettings{
-			ProviderStripe:   {},
-			ProviderPayPal:   {Sandbox: true},
-			ProviderWeChat:   {},
-			ProviderAlipay:   {},
-			ProviderEpay:     {CardType: "bank"},
-			ProviderEpayCard: {CardType: "bank"},
+			ProviderStripe: {},
+			ProviderPayPal: {Sandbox: true},
+			ProviderWeChat: {},
+			ProviderAlipay: {},
+			ProviderEpay:   {},
 		},
 	}
 }
@@ -289,22 +530,127 @@ func NormalizeSettings(in Settings) Settings {
 	if out.Providers == nil {
 		out.Providers = map[string]ProviderSettings{}
 	}
+	// The legacy Epay bank-card channel was removed. Drop its stored settings so
+	// an existing site can save settings again without hitting an unknown
+	// provider during validation.
+	delete(out.Providers, "epay_card")
 	for id, provider := range out.Providers {
 		provider.GatewayURL = strings.TrimSpace(provider.GatewayURL)
 		provider.PID = strings.TrimSpace(provider.PID)
 		provider.CardType = strings.TrimSpace(provider.CardType)
+		provider.EpayAlgorithm = strings.ToLower(strings.TrimSpace(provider.EpayAlgorithm))
 		provider.ClientID = strings.TrimSpace(provider.ClientID)
 		provider.AppID = strings.TrimSpace(provider.AppID)
 		provider.MchID = strings.TrimSpace(provider.MchID)
 		provider.SerialNo = strings.TrimSpace(provider.SerialNo)
+		provider.ImageURL = strings.TrimSpace(provider.ImageURL)
+		provider.AlipayScene = strings.ToLower(strings.TrimSpace(provider.AlipayScene))
+		provider.AlipayJSAPIDomain = strings.TrimSpace(provider.AlipayJSAPIDomain)
+		provider.AlipayWAPDomain = strings.TrimSpace(provider.AlipayWAPDomain)
+		provider.AlipayPageDomain = strings.TrimSpace(provider.AlipayPageDomain)
+		provider.AlipayStoreID = strings.TrimSpace(provider.AlipayStoreID)
+		provider.AlipayTerminalID = strings.TrimSpace(provider.AlipayTerminalID)
+		provider.AlipayOpAppID = strings.TrimSpace(provider.AlipayOpAppID)
+		provider.AlipaySellerID = strings.TrimSpace(provider.AlipaySellerID)
+		provider.WeChatScene = strings.ToLower(strings.TrimSpace(provider.WeChatScene))
+		provider.WeChatPublicKeyID = strings.TrimSpace(provider.WeChatPublicKeyID)
+		provider.WeChatJSAPIAuthDir = strings.TrimSpace(provider.WeChatJSAPIAuthDir)
+		provider.WeChatJSAPIOAuthDomain = strings.TrimSpace(provider.WeChatJSAPIOAuthDomain)
+		provider.WeChatH5Domain = strings.TrimSpace(provider.WeChatH5Domain)
 		out.Providers[id] = provider
 	}
+	if len(out.PaymentInterfaces) > 0 {
+		activeInterfaces := out.PaymentInterfaces[:0]
+		for _, item := range out.PaymentInterfaces {
+			if item.Provider != "epay_card" {
+				activeInterfaces = append(activeInterfaces, item)
+			}
+		}
+		out.PaymentInterfaces = activeInterfaces
+	}
+	for index := range out.PaymentInterfaces {
+		out.PaymentInterfaces[index].ID = strings.TrimSpace(out.PaymentInterfaces[index].ID)
+		out.PaymentInterfaces[index].Provider = strings.ToLower(strings.TrimSpace(out.PaymentInterfaces[index].Provider))
+		out.PaymentInterfaces[index].Option = strings.ToLower(strings.TrimSpace(out.PaymentInterfaces[index].Option))
+		options := out.PaymentInterfaces[index].Options
+		for optionIndex := range options {
+			options[optionIndex] = strings.ToLower(strings.TrimSpace(options[optionIndex]))
+		}
+		out.PaymentInterfaces[index].Options = options
+		out.PaymentInterfaces[index].ImageURL = strings.TrimSpace(out.PaymentInterfaces[index].ImageURL)
+		out.PaymentInterfaces[index].Algorithm = strings.ToLower(strings.TrimSpace(out.PaymentInterfaces[index].Algorithm))
+		if out.PaymentInterfaces[index].Provider == ProviderEpay &&
+			len(out.PaymentInterfaces[index].Options) == 0 &&
+			out.PaymentInterfaces[index].Option != "" {
+			out.PaymentInterfaces[index].Options = []string{out.PaymentInterfaces[index].Option}
+		}
+	}
+	// 银行卡支付原先以 debit / credit 两个选项存储。现在借记卡与信用卡合并为
+	// 同一个 Stripe 银行卡接口：保留第一张卡片、清空选项并尽量保留一张图片。
+	if len(out.PaymentInterfaces) > 0 {
+		merged := make([]PaymentInterface, 0, len(out.PaymentInterfaces))
+		stripeIndex := -1
+		for _, item := range out.PaymentInterfaces {
+			if item.Provider != ProviderStripe {
+				merged = append(merged, item)
+				continue
+			}
+			item.Option = ""
+			item.Algorithm = ""
+			if stripeIndex < 0 {
+				stripeIndex = len(merged)
+				merged = append(merged, item)
+			} else if merged[stripeIndex].ImageURL == "" && item.ImageURL != "" {
+				merged[stripeIndex].ImageURL = item.ImageURL
+			}
+		}
+		out.PaymentInterfaces = merged
+	}
+	syncEpayCardTypeFromInterfaces(&out)
 	out.NotifyBaseURL = strings.TrimRight(strings.TrimSpace(out.NotifyBaseURL), "/")
 	out.VIPPlans = normalizeVIPPlans(out.VIP, out.VIPPlans)
 	if len(out.VIPPlans) > 0 {
 		out.VIP = out.VIPPlans[0]
 	}
 	return out
+}
+
+// Epay's type field accepts one channel. When the v1/v2 interface selects
+// several channels, leave card_type empty so the aggregated Epay cashier lets
+// the buyer choose; a single selected channel keeps the direct type parameter.
+func syncEpayCardTypeFromInterfaces(settings *Settings) {
+	provider, ok := settings.Providers[ProviderEpay]
+	if !ok {
+		return
+	}
+	hasInterface := false
+	seen := map[string]bool{}
+	methods := make([]string, 0, 3)
+	for _, item := range settings.PaymentInterfaces {
+		if item.Provider != ProviderEpay {
+			continue
+		}
+		hasInterface = true
+		options := item.Options
+		if len(options) == 0 && item.Option != "" {
+			options = []string{item.Option}
+		}
+		for _, option := range options {
+			if !seen[option] {
+				seen[option] = true
+				methods = append(methods, option)
+			}
+		}
+	}
+	if !hasInterface {
+		return
+	}
+	if len(methods) == 1 {
+		provider.CardType = methods[0]
+	} else {
+		provider.CardType = ""
+	}
+	settings.Providers[ProviderEpay] = provider
 }
 
 func normalizeVIPPlans(legacy VIPPlan, plans []VIPPlan) []VIPPlan {
@@ -459,27 +805,133 @@ func ValidateSettings(in Settings) error {
 			return err
 		}
 	}
+	seenInterfaceIDs := map[string]struct{}{}
+	seenInterfaceChoices := map[string]struct{}{}
+	for _, item := range in.PaymentInterfaces {
+		if item.ID == "" || len([]rune(item.ID)) > 100 {
+			return fmt.Errorf("%w: invalid payment interface id", ErrInvalidInput)
+		}
+		if _, exists := seenInterfaceIDs[item.ID]; exists {
+			return fmt.Errorf("%w: duplicate payment interface id", ErrInvalidInput)
+		}
+		seenInterfaceIDs[item.ID] = struct{}{}
+		switch item.Provider {
+		case ProviderStripe, ProviderPayPal, ProviderWeChat, ProviderAlipay, ProviderEpay:
+		default:
+			return fmt.Errorf("%w: unknown payment interface provider %q", ErrInvalidInput, item.Provider)
+		}
+		choices, hasChoices := paymentInterfaceChoices[item.Provider]
+		if item.Provider == ProviderEpay {
+			options := item.Options
+			if len(options) == 0 && item.Option != "" {
+				options = []string{item.Option}
+			}
+			if len(options) == 0 {
+				return fmt.Errorf("%w: at least one Epay payment method is required", ErrInvalidInput)
+			}
+			for _, option := range options {
+				valid := false
+				for _, choice := range choices {
+					if choice == option {
+						valid = true
+						break
+					}
+				}
+				if !valid {
+					return fmt.Errorf("%w: invalid payment interface option", ErrInvalidInput)
+				}
+				key := item.Provider + "\x00" + option
+				if _, exists := seenInterfaceChoices[key]; exists {
+					return fmt.Errorf("%w: duplicate payment interface option", ErrInvalidInput)
+				}
+				seenInterfaceChoices[key] = struct{}{}
+			}
+		} else if hasChoices {
+			if len(item.Options) > 0 {
+				return fmt.Errorf("%w: multiple payment interface options are only valid for Epay", ErrInvalidInput)
+			}
+			valid := false
+			for _, choice := range choices {
+				if choice == item.Option {
+					valid = true
+					break
+				}
+			}
+			if !valid {
+				return fmt.Errorf("%w: invalid payment interface option", ErrInvalidInput)
+			}
+			key := item.Provider + "\x00" + item.Option
+			if _, exists := seenInterfaceChoices[key]; exists {
+				return fmt.Errorf("%w: duplicate payment interface option", ErrInvalidInput)
+			}
+			seenInterfaceChoices[key] = struct{}{}
+		} else if item.Option != "" || len(item.Options) > 0 {
+			return fmt.Errorf("%w: invalid payment interface option", ErrInvalidInput)
+		}
+		if item.Provider == ProviderEpay {
+			if item.Algorithm != "" && item.Algorithm != EpayAlgorithmV1 && item.Algorithm != EpayAlgorithmV2 {
+				return fmt.Errorf("%w: invalid Epay algorithm", ErrInvalidInput)
+			}
+		} else if item.Algorithm != "" {
+			return fmt.Errorf("%w: Epay algorithm is only valid for Epay interfaces", ErrInvalidInput)
+		}
+		if len([]rune(item.ImageURL)) > 500 {
+			return fmt.Errorf("%w: payment interface image is too long", ErrInvalidInput)
+		}
+	}
 	return nil
 }
 
 func validateProviderSettings(id string, provider ProviderSettings) error {
 	switch id {
-	case ProviderStripe, ProviderPayPal, ProviderWeChat, ProviderAlipay, ProviderEpay, ProviderEpayCard:
+	case ProviderStripe, ProviderPayPal, ProviderWeChat, ProviderAlipay, ProviderEpay:
 	default:
 		return fmt.Errorf("%w: unknown provider %q", ErrInvalidInput, id)
 	}
 	for name, value := range map[string]string{
-		"gateway_url": provider.GatewayURL,
-		"pid":         provider.PID,
-		"card_type":   provider.CardType,
-		"client_id":   provider.ClientID,
-		"app_id":      provider.AppID,
-		"mchid":       provider.MchID,
-		"serial_no":   provider.SerialNo,
+		"gateway_url":               provider.GatewayURL,
+		"pid":                       provider.PID,
+		"card_type":                 provider.CardType,
+		"client_id":                 provider.ClientID,
+		"app_id":                    provider.AppID,
+		"mchid":                     provider.MchID,
+		"serial_no":                 provider.SerialNo,
+		"wechat_public_key_id":      provider.WeChatPublicKeyID,
+		"wechat_jsapi_auth_dir":     provider.WeChatJSAPIAuthDir,
+		"wechat_jsapi_oauth_domain": provider.WeChatJSAPIOAuthDomain,
+		"wechat_h5_domain":          provider.WeChatH5Domain,
+		"image_url":                 provider.ImageURL,
+		"alipay_jsapi_domain":       provider.AlipayJSAPIDomain,
+		"alipay_wap_domain":         provider.AlipayWAPDomain,
+		"alipay_page_domain":        provider.AlipayPageDomain,
+		"alipay_store_id":           provider.AlipayStoreID,
+		"alipay_terminal_id":        provider.AlipayTerminalID,
+		"alipay_op_app_id":          provider.AlipayOpAppID,
+		"alipay_seller_id":          provider.AlipaySellerID,
 	} {
 		if len([]rune(value)) > 500 {
 			return fmt.Errorf("%w: %s.%s is too long", ErrInvalidInput, id, name)
 		}
+	}
+	if id == ProviderWeChat && provider.WeChatScene != "" &&
+		provider.WeChatScene != WeChatSceneJSAPI &&
+		provider.WeChatScene != WeChatSceneH5 &&
+		provider.WeChatScene != WeChatSceneNative {
+		return fmt.Errorf("%w: invalid WeChat payment scene", ErrInvalidInput)
+	}
+	if id == ProviderWeChat && !validWeChatH5Domain(provider.WeChatH5Domain) {
+		return fmt.Errorf("%w: WeChat H5 domain must be a hostname without scheme, path or port", ErrInvalidInput)
+	}
+	if id == ProviderAlipay && provider.AlipayScene != "" {
+		switch provider.AlipayScene {
+		case AlipaySceneJSAPI, AlipaySceneWAP, AlipayScenePage, AlipaySceneFace:
+		default:
+			return fmt.Errorf("%w: invalid Alipay payment scene", ErrInvalidInput)
+		}
+	}
+	if id == ProviderEpay && provider.EpayAlgorithm != "" &&
+		provider.EpayAlgorithm != EpayAlgorithmV1 && provider.EpayAlgorithm != EpayAlgorithmV2 {
+		return fmt.Errorf("%w: invalid Epay algorithm", ErrInvalidInput)
 	}
 	if provider.GatewayURL != "" {
 		if !strings.HasPrefix(provider.GatewayURL, "https://") && !strings.HasPrefix(provider.GatewayURL, "http://") {
@@ -490,6 +942,30 @@ func validateProviderSettings(id string, provider ProviderSettings) error {
 		}
 	}
 	return nil
+}
+
+// The merchant platform requires H5支付域名 without http(s)://, port or path,
+// and H5 does not support Chinese domains. The value is the exact hostname of
+// both the page that starts the payment and the redirect_url domain.
+func validWeChatH5Domain(value string) bool {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return true
+	}
+	if len(value) > 253 || strings.HasPrefix(value, ".") || strings.HasSuffix(value, ".") {
+		return false
+	}
+	for _, label := range strings.Split(value, ".") {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, r := range label {
+			if (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && r != '-' {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func validIconName(value string) bool {
@@ -532,7 +1008,7 @@ func (s Settings) IsConfiguredProvider(id string) bool {
 		return provider.AppID != "" && provider.MchID != "" && provider.SerialNo != ""
 	case ProviderAlipay:
 		return provider.AppID != ""
-	case ProviderEpay, ProviderEpayCard:
+	case ProviderEpay:
 		return provider.GatewayURL != "" && provider.PID != ""
 	}
 	return false
@@ -542,7 +1018,7 @@ func (s Settings) IsConfiguredProvider(id string) bool {
 func ProviderSupportsCurrency(provider, currency string) bool {
 	currency = strings.ToUpper(currency)
 	switch provider {
-	case ProviderWeChat, ProviderAlipay, ProviderEpay, ProviderEpayCard:
+	case ProviderWeChat, ProviderAlipay, ProviderEpay:
 		return currency == "CNY"
 	case ProviderStripe, ProviderPayPal:
 		return SupportedCurrency(currency)
@@ -555,7 +1031,7 @@ func ProviderSupportsCurrency(provider, currency string) bool {
 // translates the returned kind, not this English label.
 func ProviderKind(provider string) string {
 	switch provider {
-	case ProviderStripe, ProviderEpayCard:
+	case ProviderStripe:
 		return "card"
 	case ProviderPayPal:
 		return "paypal"
@@ -653,6 +1129,12 @@ const (
 	PayloadQR          PayloadKind = "qr"
 	PayloadForm        PayloadKind = "form"
 	PayloadWeChatJSAPI PayloadKind = "wechat_jsapi"
+	// PayloadAlipayJSAPI carries the trade_no returned by alipay.trade.create.
+	// The Alipay mini-program frontend hands it to my.tradePay as tradeNO.
+	PayloadAlipayJSAPI PayloadKind = "alipay_jsapi"
+	// PayloadAlipayFace asks the cashier to scan or enter the buyer's Alipay
+	// payment code. The code is submitted separately through alipay.trade.pay.
+	PayloadAlipayFace PayloadKind = "alipay_face"
 )
 
 // PaymentPayload is safe to hand to the browser: no credential ever appears here.
@@ -676,6 +1158,10 @@ type CallbackResult struct {
 	Currency        string
 	Paid            bool
 	State           string
+	// Ignored marks a verified provider notification that is not a payment
+	// success or dispute event. The callback endpoint acknowledges it without
+	// looking up or changing an order.
+	Ignored bool
 	// Dispute is set for a chargeback/dispute notification instead of a payment
 	// success. The order is resolved from ProviderTradeNo then.
 	Dispute *DisputeEvent
@@ -744,23 +1230,25 @@ type PaidAccess struct {
 
 // Sentinels.
 var (
-	ErrInvalidInput        = errors.New("payments: invalid input")
-	ErrNotFound            = errors.New("payments: not found")
-	ErrDisabled            = errors.New("payments: disabled")
-	ErrWalletDisabled      = errors.New("payments: wallet disabled")
-	ErrInsufficientBalance = errors.New("payments: insufficient balance")
-	ErrPaymentRequired     = errors.New("payments: payment required")
-	ErrNotConfigured       = errors.New("payments: provider not configured")
-	ErrCurrencyUnsupported = errors.New("payments: currency unsupported")
-	ErrCurrencyLocked      = errors.New("payments: currency is locked")
-	ErrNotPayable          = errors.New("payments: order is not payable")
-	ErrAlreadyOwned        = errors.New("payments: already owned")
-	ErrConflict            = errors.New("payments: conflict")
-	ErrProvider            = errors.New("payments: provider request failed")
-	ErrSignature           = errors.New("payments: invalid signature")
-	ErrOpenIDRequired      = errors.New("payments: WeChat OpenID is required")
-	ErrRefundNotAllowed    = errors.New("payments: refund is not allowed")
-	ErrDisputeExists       = errors.New("payments: dispute already exists")
+	ErrInvalidInput           = errors.New("payments: invalid input")
+	ErrNotFound               = errors.New("payments: not found")
+	ErrDisabled               = errors.New("payments: disabled")
+	ErrWalletDisabled         = errors.New("payments: wallet disabled")
+	ErrInsufficientBalance    = errors.New("payments: insufficient balance")
+	ErrPaymentRequired        = errors.New("payments: payment required")
+	ErrNotConfigured          = errors.New("payments: provider not configured")
+	ErrCurrencyUnsupported    = errors.New("payments: currency unsupported")
+	ErrCurrencyLocked         = errors.New("payments: currency is locked")
+	ErrNotPayable             = errors.New("payments: order is not payable")
+	ErrAlreadyOwned           = errors.New("payments: already owned")
+	ErrConflict               = errors.New("payments: conflict")
+	ErrProvider               = errors.New("payments: provider request failed")
+	ErrSignature              = errors.New("payments: invalid signature")
+	ErrOpenIDRequired         = errors.New("payments: WeChat OpenID is required")
+	ErrAlipayUserIDRequired   = errors.New("payments: Alipay buyer user ID is required")
+	ErrWeChatSceneUnsupported = errors.New("payments: WeChat payment scene is unsupported in this browser")
+	ErrRefundNotAllowed       = errors.New("payments: refund is not allowed")
+	ErrDisputeExists          = errors.New("payments: dispute already exists")
 )
 
 // SortProviderIDs keeps the options payload deterministic.

@@ -22,11 +22,14 @@ import { Avatar, Badge, Button, EmptyState, Field, Input, PageLoading, Select, T
 import { Icon } from '../../components/Icon';
 import { PaymentCheckout } from '../../components/PaymentCheckout';
 import {
+  alipayScene,
   formatMoney,
   formatPoints,
+  isAlipayOAuthRequired,
   isWeChatOAuthRequired,
   parseMoneyInput,
   providerLabel,
+  startAlipayOAuth,
   startWeChatOAuth,
   vipPlanName,
   walletEntryLabel,
@@ -360,7 +363,11 @@ function WalletPanel() {
       const order = await backend.createRecharge({
         amount_minor: minor,
         provider: selected,
-        scene: selected === 'wechat' ? weChatScene() : undefined,
+        scene: selected === 'wechat'
+          ? weChatScene(undefined, options.data?.wechat_scenes ?? options.data?.wechat_scene)
+          : selected === 'alipay'
+            ? alipayScene(undefined, options.data?.alipay_scenes)
+            : undefined,
       });
       setCheckout(order);
     } catch (err) {
@@ -369,6 +376,14 @@ function WalletPanel() {
           if (await startWeChatOAuth(backend, window.location.pathname + window.location.search)) return;
         } catch (oauthErr) {
           toast.push('error', t('微信授权启动失败'), errorText(oauthErr));
+          return;
+        }
+      }
+      if (isAlipayOAuthRequired(err)) {
+        try {
+          if (await startAlipayOAuth(backend, window.location.pathname + window.location.search)) return;
+        } catch (oauthErr) {
+          toast.push('error', t('支付宝授权启动失败'), errorText(oauthErr));
           return;
         }
       }

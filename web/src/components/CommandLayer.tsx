@@ -8,6 +8,7 @@ import { writingEntryPath } from '../lib/adminAccess';
 import { pageSearchText, useCustomization, useThemeMode } from '../lib/customize';
 import { onInterfaceCommand } from '../lib/interfaceCommands';
 import { useT } from '../lib/i18n';
+import { useContentUrl } from '../lib/useContentUrl';
 import { Icon, type IconName } from './Icon';
 
 /**
@@ -38,10 +39,6 @@ function isTyping(): boolean {
   return (el as HTMLElement).isContentEditable === true;
 }
 
-function contentUrl(item: Content): string {
-  return `/${item.kind === 'article' ? 'a' : 'p'}/${item.id}`;
-}
-
 export function CommandLayer() {
   const t = useT();
   const navigate = useNavigate();
@@ -49,6 +46,7 @@ export function CommandLayer() {
   const { can, adminEntry } = usePermissions();
   const backend = useBackend();
   const { customization } = useCustomization();
+  const contentUrl = useContentUrl();
   const { toggle } = useThemeMode();
   const [layer, setLayer] = useState<Layer>('none');
   const [query, setQuery] = useState('');

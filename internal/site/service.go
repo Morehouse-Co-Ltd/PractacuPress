@@ -643,6 +643,9 @@ func (s *Service) UpdateSettings(
 		CommentsRequireReview: in.CommentsRequireReview,
 		MediaQuota:            in.MediaQuota,
 	}
+	if len([]rune(normalized.Description)) > 50 {
+		return ErrInvalidInput
+	}
 	detail := map[string]any{
 		"visibility_mode": string(normalized.VisibilityMode),
 		"publish_mode":    string(normalized.PublishMode),

@@ -151,6 +151,8 @@ var (
 		{Name: "status", Type: field.TypeString, Default: "draft"},
 		{Name: "title", Type: field.TypeString, Size: 200},
 		{Name: "slug", Type: field.TypeString, Size: 120, Default: ""},
+		{Name: "public_id", Type: field.TypeString, Size: 18, Default: ""},
+		{Name: "numeric_id", Type: field.TypeString, Size: 8, Default: ""},
 		{Name: "summary", Type: field.TypeString, Size: 500, Default: ""},
 		{Name: "source_format", Type: field.TypeString, Default: "markdown"},
 		{Name: "source_body", Type: field.TypeString, Size: 2147483647},
@@ -196,7 +198,7 @@ var (
 			{
 				Name:    "contentitem_site_id_status_published_at",
 				Unique:  false,
-				Columns: []*schema.Column{ContentItemsColumns[1], ContentItemsColumns[4], ContentItemsColumns[15]},
+				Columns: []*schema.Column{ContentItemsColumns[1], ContentItemsColumns[4], ContentItemsColumns[17]},
 			},
 			{
 				Name:    "contentitem_author_id_status",
@@ -209,19 +211,29 @@ var (
 				Columns: []*schema.Column{ContentItemsColumns[1], ContentItemsColumns[6]},
 			},
 			{
+				Name:    "contentitem_site_id_public_id",
+				Unique:  false,
+				Columns: []*schema.Column{ContentItemsColumns[1], ContentItemsColumns[7]},
+			},
+			{
+				Name:    "contentitem_site_id_numeric_id",
+				Unique:  false,
+				Columns: []*schema.Column{ContentItemsColumns[1], ContentItemsColumns[8]},
+			},
+			{
 				Name:    "contentitem_publish_at",
 				Unique:  false,
-				Columns: []*schema.Column{ContentItemsColumns[17]},
+				Columns: []*schema.Column{ContentItemsColumns[19]},
 			},
 			{
 				Name:    "contentitem_site_id_status_view_count",
 				Unique:  false,
-				Columns: []*schema.Column{ContentItemsColumns[1], ContentItemsColumns[4], ContentItemsColumns[27]},
+				Columns: []*schema.Column{ContentItemsColumns[1], ContentItemsColumns[4], ContentItemsColumns[29]},
 			},
 			{
 				Name:    "contentitem_site_id_deleted_at",
 				Unique:  false,
-				Columns: []*schema.Column{ContentItemsColumns[1], ContentItemsColumns[29]},
+				Columns: []*schema.Column{ContentItemsColumns[1], ContentItemsColumns[31]},
 			},
 		},
 	}

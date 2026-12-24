@@ -5,6 +5,7 @@ import { blockItems, blockProp } from '../../lib/blocks';
 import { excerpt, formatDate, readingTime } from '../../lib/format';
 import { useRangeAnalytics } from '../../lib/useAnalytics';
 import { useT } from '../../lib/i18n';
+import { useContentUrl } from '../../lib/useContentUrl';
 import { ContentCover } from '../Cover';
 import { useFeed } from './FeedContext';
 
@@ -241,10 +242,6 @@ function ListBlock({ block }: { block: BlockInstance }) {
   );
 }
 
-function contentUrl(item: Content): string {
-  return `/${item.kind === 'article' ? 'a' : 'p'}/${item.id}`;
-}
-
 /**
  * 内容卡片：封面 + 类型 + 标题 + 摘要 / 日期 / 标签。
  *
@@ -272,6 +269,7 @@ export function ArticleCard({
   coverAccent?: boolean;
 }) {
   const t = useT();
+  const contentUrl = useContentUrl();
   return (
     <Link className={`pp-article-card is-${layout}`} to={contentUrl(item)}>
       <ContentCover

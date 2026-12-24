@@ -23,6 +23,8 @@ export function MailSettingsEditor({
   idPrefix = 'mail',
   demo = false,
   policy,
+  showStatus = true,
+  showEnv = true,
 }: {
   value: MailSettings;
   onChange: (next: MailSettings) => void;
@@ -31,6 +33,10 @@ export function MailSettingsEditor({
   idPrefix?: string;
   demo?: boolean;
   policy?: PasswordResetPolicy | null;
+  /** 是否显示「还需要把配置写进服务端」等状态提示（登录设置的邮箱弹窗中关闭）。 */
+  showStatus?: boolean;
+  /** 是否显示下方的「服务端环境变量」片段与复制区（登录设置的邮箱弹窗中关闭）。 */
+  showEnv?: boolean;
 }) {
   const t = useT();
   const [envOpen, setEnvOpen] = useState(false);
@@ -157,7 +163,7 @@ export function MailSettingsEditor({
               <Field
                 label={t('登录密码 / 授权码')}
                 htmlFor={`${idPrefix}-password`}
-                hint={t('只用于生成服务端环境变量，不写入浏览器配置。')}
+                hint={t('只用于生成邮件服务配置，不写入浏览器配置。')}
                 aside={password ? <Badge tone="accent">{t('仅本次')}</Badge> : null}
               >
                 <Input
@@ -197,53 +203,57 @@ export function MailSettingsEditor({
               <code className="mono">GET /api/v1/auth/password-reset/policy</code>
             </p>
 
-            <Callout
-              tone={live ? 'ok' : 'info'}
-              icon={live ? 'check' : 'info'}
-              title={
-                demo
-                  ? t('演示模式：不会真的发信')
-                  : live
-                    ? t('服务端已能发出找回密码邮件')
-                    : t('还需要把配置写进服务端')
-              }
-            >
-              {demo
-                ? t(
-                    '演示模式的「忘记密码」完全在本地完成，不会真的发信。把上面的片段交给正式服务端后，登录页就会走真实邮件。',
-                  )
-                : live
+            {showStatus ? (
+              <Callout
+                tone={live ? 'ok' : 'info'}
+                icon={live ? 'check' : 'info'}
+                title={
+                  demo
+                    ? t('演示模式：不会真的发信')
+                    : live
+                      ? t('服务端已能发出找回密码邮件')
+                      : t('还需要把配置写进服务端')
+                }
+              >
+                {demo
                   ? t(
-                      '服务端已经连上 SMTP。登录页会显示「忘记密码」入口，重置链接 30 分钟内有效。',
+                      '演示模式的「忘记密码」完全在本地完成，不会真的发信。把上面的片段交给正式服务端后，登录页就会走真实邮件。',
                     )
-                  : t(
-                      '把下面的环境变量写进服务端并重启 API，找回密码入口就会出现。在这之前，登录页会提示暂不可用。',
-                    )}
-            </Callout>
+                  : live
+                    ? t(
+                        '服务端已经连上 SMTP。登录页会显示「忘记密码」入口，重置链接 30 分钟内有效。',
+                      )
+                    : t(
+                        '把下面的环境变量写进服务端并重启 API，找回密码入口就会出现。在这之前，登录页会提示暂不可用。',
+                      )}
+              </Callout>
+            ) : null}
           </div>
         ) : null}
       </div>
 
-      <div className="auth-env">
-        <div className="auth-env-head">
-          <div>
-            <strong>{t('服务端环境变量')}</strong>
-            <p>{t('复制到 .env（或进程环境变量）；重启 API 后生效。')}</p>
+      {showEnv ? (
+        <div className="auth-env">
+          <div className="auth-env-head">
+            <div>
+              <strong>{t('服务端环境变量')}</strong>
+              <p>{t('复制到 .env（或进程环境变量）；重启 API 后生效。')}</p>
+            </div>
+            <div className="row gap-8">
+              <CopyButton value={smtpEnvSnippet(value, password)} label={t('复制 .env')} />
+              <button type="button" className="link-btn" onClick={() => setEnvOpen((next) => !next)}>
+                {envOpen ? t('收起') : t('展开')}
+              </button>
+            </div>
           </div>
-          <div className="row gap-8">
-            <CopyButton value={smtpEnvSnippet(value, password)} label={t('复制 .env')} />
-            <button type="button" className="link-btn" onClick={() => setEnvOpen((next) => !next)}>
-              {envOpen ? t('收起') : t('展开')}
-            </button>
-          </div>
+          {envOpen ? <pre className="auth-env-code">{smtpEnvSnippet(value, password)}</pre> : null}
+          <Callout tone="warn" icon="alert" title={t('密码不经过前端保存')}>
+            {t(
+              'SMTP 授权码与 JWT 私钥一样只应该存在于服务端环境变量。这里填写的值仅用于拼接上面的片段，页面刷新后就没了。',
+            )}
+          </Callout>
         </div>
-        {envOpen ? <pre className="auth-env-code">{smtpEnvSnippet(value, password)}</pre> : null}
-        <Callout tone="warn" icon="alert" title={t('密码不经过前端保存')}>
-          {t(
-            'SMTP 授权码与 JWT 私钥一样只应该存在于服务端环境变量。这里填写的值仅用于拼接上面的片段，页面刷新后就没了。',
-          )}
-        </Callout>
-      </div>
+      ) : null}
     </div>
   );
 }

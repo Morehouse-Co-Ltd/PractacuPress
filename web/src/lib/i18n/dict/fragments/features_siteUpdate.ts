@@ -7,9 +7,6 @@ const fragment: Dictionary = {
   '保存设置': 'Save settings',
   '查看当前版本与远端发布版本，决定手动还是自动检查更新。更新只替换程序文件，文章、页面、媒体与数据库都在 data 目录里。':
     'See the current version and the published one, then choose manual or automatic checks. An update only replaces program files; posts, pages, media and the database live under data.',
-  '版本清单写在仓库里': 'The version manifest lives in the repository',
-  '仓库里的 web/public/version.json 记录四个核心字段：标题、说明、版本号与发布渠道（稳定版 / 测试版 / 本地构建）。检查更新时由服务端读取这份清单，和本机版本比较。':
-    'The repository file web/public/version.json holds four core fields: title, description, version and release channel (stable / beta / local build). When you check for updates the server reads that manifest and compares it with the local version.',
   '当前站点': 'Current site',
   '站点显示名称与当前运行的软件版本。': 'The site display name and the software version that is running.',
   '站点显示名称': 'Site display name',
@@ -18,8 +15,8 @@ const fragment: Dictionary = {
   '运行模式': 'Run mode',
   '演示模式': 'Demo mode',
   '正式站点': 'Live site',
-  '站点显示名称可在「站点设置 → 基本信息」里修改。':
-    'The site display name can be changed under Site settings → Basic information.',
+  '站点显示名称可在「站点设置 → 基础设置」里修改。':
+    'The site display name can be changed under Site settings → Basic settings.',
   '更新设置': 'Update settings',
   '选择手动更新还是自动更新，以及跟随哪个发布通道。':
     'Choose manual or automatic updates and which release channel to follow.',

@@ -3,8 +3,6 @@ import type { Dictionary } from '../../plural';
 /** 来源：`web/src/pages/admin/Members.tsx` */
 const fragment: Dictionary = {
   '媒体额度（MB）': 'Media quota (MB)',
-  '媒体额度单位为 MB（1 MB = 1024 × 1024 字节）；留空继承部署默认，0 表示无限。':
-    'Media quota is set in MB (1 MB = 1024 × 1024 bytes); leave it blank to inherit the deployment default, or enter 0 for unlimited.',
   '{name} 的媒体额度（MB）': 'Media quota (MB) for {name}',
   '保存{name}的媒体额度': 'Save media quota for {name}',
   成员媒体额度已更新: 'Member media quota updated',
@@ -118,19 +116,17 @@ const fragment: Dictionary = {
   // ---- 页面说明卡片 ----
   '个人博客下所有用户都能登录后台并拥有最高权限；用户组原样保留，切回社区站点后恢复。':
     'On a personal blog every user can sign in to the dashboard with full permissions; groups are kept as they are and restored when you switch back to a community site.',
-  '按用户组管理成员。最高管理员的用户组固定，其余变更会写入操作日志，并立即影响服务端授权。':
-    'Manage members by group. The super admin group is fixed; other changes are written to the activity log and affect server-side authorization immediately.',
   '个人博客：用户即管理员': 'Personal blog: every user is an admin',
   '站内自助注册已关闭。你创建的每个用户都能登录后台并拥有全部能力，不需要再分配用户组。':
     'Self sign-up is closed. Every user you create can sign in to the dashboard with all capabilities, so there is no need to assign groups.',
   '如果以后切回社区站点，这些用户会按保存的用户组重新分组，文章与评论保持不变。':
     'If you switch back to a community site later, these users return to their saved groups; articles and comments stay unchanged.',
   '查看用户组': 'View groups',
-  '用户组边界': 'Group boundaries',
-  '平台管理员管理站点与全局策略；站点管理员管理本站用户与规则；编辑 / 审核员处理内容审核；':
-    'Platform admins manage sites and global policy; site admins manage users and rules on this site; editors review content;',
-  '成员可以发布与互动。最高管理员固定为注册该站的账号，其他账户不能被提升为该用户组。逐项能力见':
-    'members publish and interact. The super admin is always the account that registered the site; no other account can be promoted into that group. See the capability list in',
+  '搜索用户': 'Search users',
+  '搜索姓名、邮箱或用户 ID': 'Search name, email, or user ID',
+  '筛选用户组': 'Filter by group',
+  '没有匹配的用户': 'No matching users',
+  '调整搜索关键词或用户组筛选后重试。': 'Adjust the search text or group filter and try again.',
   '没有用户': 'No users',
   '创建用户或开放注册后，用户会出现在这里。': 'Users appear here once you create one or open sign-up.',
   '这个用户组里还没有用户。': 'This group has no users yet.',

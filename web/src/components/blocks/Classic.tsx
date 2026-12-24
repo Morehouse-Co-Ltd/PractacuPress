@@ -13,14 +13,12 @@ import { isPersonalSite } from '../../lib/site';
 import { DEFAULT_HERO, heroLines } from '../../lib/customize';
 import { blockProp } from '../../lib/blocks';
 import { useT } from '../../lib/i18n';
+import { useContentUrl } from '../../lib/useContentUrl';
 
 /** 经典（纸白）区块：首屏、内容流、订阅横幅。与改版前的首页结构一致。 */
-function contentUrl(item: Content): string {
-  return `/${item.kind === 'article' ? 'a' : 'p'}/${item.id}`;
-}
-
 function ClassicHero({ block }: { block: BlockInstance }) {
   const t = useT();
+  const contentUrl = useContentUrl();
   const { site, me, config } = useAuth();
   const { can, adminEntry } = usePermissions();
   const { all, loading } = useFeed();
@@ -151,6 +149,7 @@ function StoryMeta({ item }: { item: Content }) {
 
 function ClassicFeed({ block }: { block: BlockInstance }) {
   const t = useT();
+  const contentUrl = useContentUrl();
   const { site, me, status, config } = useAuth();
   const { can, adminEntry } = usePermissions();
   const { articles, posts, all, loading } = useFeed();

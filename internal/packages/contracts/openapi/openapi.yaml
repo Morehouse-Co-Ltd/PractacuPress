@@ -6330,7 +6330,7 @@ paths:
                 amount_minor: { type: integer, format: int64, minimum: 1 }
                 provider:
                   type: string
-                  enum: [stripe, paypal, wechat, alipay, epay, epay_card]
+                  enum: [stripe, paypal, wechat, alipay, epay]
       responses:
         '201':
           description: The order and its browser payment payload
@@ -6371,7 +6371,7 @@ paths:
                 target_id: { type: string, maxLength: 36 }
                 provider:
                   type: string
-                  enum: [stripe, paypal, wechat, alipay, epay, epay_card]
+                  enum: [stripe, paypal, wechat, alipay, epay]
       responses:
         '200':
           description: Settled or awaiting payment
@@ -6432,6 +6432,78 @@ paths:
           $ref: '#/components/responses/Conflict'
         '502':
           description: The gateway could not be reached or rejected the query
+
+  /payments/orders/{orderID}/alipay-face:
+    post:
+      tags: [payments]
+      summary: Submit a cashier-collected Alipay face-to-face payment code
+      description: >-
+        Sends the one-time auth_code collected by the cashier to
+        alipay.trade.pay and then queries the trade for its authoritative state.
+        The payment code is accepted only in the request body and is never
+        stored.
+      parameters:
+        - name: orderID
+          in: path
+          required: true
+          schema: { type: string, maxLength: 36 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [auth_code]
+              properties:
+                auth_code:
+                  type: string
+                  maxLength: 256
+                  description: One-time Alipay payment code shown by the customer.
+      responses:
+        '200':
+          description: The order after the payment-code submission and confirmation query
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentOrder' }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '502':
+          description: The gateway could not be reached or rejected the payment code
+
+  /payments/orders/{orderID}/alipay-face/timeout:
+    post:
+      tags: [payments]
+      summary: Query and cancel an unpaid Alipay face-to-face payment after polling timeout
+      description: >-
+        Queries the trade first and revokes it with alipay.trade.cancel only
+        when it remains unpaid. A paid trade is settled and returned instead of
+        being cancelled locally.
+      parameters:
+        - name: orderID
+          in: path
+          required: true
+          schema: { type: string, maxLength: 36 }
+      responses:
+        '200':
+          description: The order after the timeout query and cancellation attempt
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentOrder' }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '502':
+          description: The gateway could not be reached or rejected the cancellation
 
   /payments/callbacks/{provider}/{siteID}:
     get:
@@ -6695,6 +6767,39 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
 
+  /sites/{siteID}/payments/orders/{orderID}/cancel:
+    post:
+      tags: [payments]
+      summary: Cancel an unpaid order
+      parameters:
+        - $ref: '#/components/parameters/SiteID'
+        - name: orderID
+          in: path
+          required: true
+          schema: { type: string, maxLength: 36 }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note: { type: string, maxLength: 500 }
+      responses:
+        '200':
+          description: The cancelled order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentOrder' }
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
   /sites/{siteID}/payments/orders/{orderID}/retry:
     post:
       tags: [payments]
@@ -6823,6 +6928,50 @@ paths:
       summary: WeChat OAuth callback (browser redirect)
       parameters:
         - name: code
+          in: query
+          required: true
+          schema: { type: string }
+        - name: state
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '302':
+          description: Redirect back to the local page that started the flow
+
+  /payments/alipay/oauth/start:
+    post:
+      tags: [payments]
+      summary: Start Alipay authorization and return the authorization URL
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                next: { type: string, maxLength: 500 }
+      responses:
+        '200':
+          description: The URL to redirect the browser to
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url]
+                properties:
+                  url: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '503':
+          description: Alipay authorization is not configured
+
+  /payments/alipay/oauth/callback:
+    get:
+      tags: [payments]
+      summary: Alipay authorization callback (browser redirect)
+      parameters:
+        - name: auth_code
           in: query
           required: true
           schema: { type: string }
@@ -7289,6 +7438,8 @@ components:
             - invalid_payment_settings
             - currency_locked
             - wechat_oauth_required
+            - alipay_oauth_required
+            - wechat_scene_unsupported
             - refund_not_allowed
             - dispute_exists
         message: { type: string, description: Localised, may change. Clients branch on `code`. }
@@ -9875,6 +10026,10 @@ components:
         attachments_locked: { type: boolean }
         wechat_h5_enabled: { type: boolean }
         wechat_jsapi_enabled: { type: boolean }
+        alipay_scenes:
+          type: array
+          description: Enabled Alipay products (jsapi, wap, page, face).
+          items: { type: string, enum: [jsapi, wap, page, face] }
         providers:
           type: array
           items:
@@ -9883,7 +10038,7 @@ components:
             properties:
               id:
                 type: string
-                enum: [stripe, paypal, wechat, alipay, epay, epay_card]
+                enum: [stripe, paypal, wechat, alipay, epay]
               kind:
                 type: string
                 enum: [card, paypal, wechat, alipay, epay]
@@ -9957,7 +10112,7 @@ components:
       type: object
       required: [kind]
       properties:
-        kind: { type: string, enum: [redirect, qr, form, wechat_jsapi] }
+        kind: { type: string, enum: [redirect, qr, form, wechat_jsapi, alipay_jsapi, alipay_face] }
         url: { type: string }
         value: { type: string }
         action: { type: string }

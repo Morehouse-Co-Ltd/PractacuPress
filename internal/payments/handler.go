@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -65,6 +66,7 @@ func (h *Handler) Routes(r gin.IRouter, requireAuth, optionalAuth gin.HandlerFun
 	r.GET("/payments/callbacks/:provider/:siteID", h.Callback)
 	r.POST("/payments/callbacks/:provider/:siteID", h.Callback)
 	r.GET("/payments/wechat/oauth/callback", h.WeChatOAuthCallback)
+	r.GET("/payments/alipay/oauth/callback", h.AlipayOAuthCallback)
 	r.GET("/articles/:contentID/attachments", optionalAuth, h.ArticleAttachments)
 	r.GET("/articles/:contentID/attachments/:assetID", optionalAuth, h.DownloadAttachment)
 	r.GET("/posts/:contentID/attachments", optionalAuth, h.ArticleAttachments)
@@ -77,7 +79,10 @@ func (h *Handler) Routes(r gin.IRouter, requireAuth, optionalAuth gin.HandlerFun
 	member.POST("/payments/purchases", h.Purchase)
 	member.GET("/payments/orders/:orderID", h.Order)
 	member.POST("/payments/orders/:orderID/confirm", h.Confirm)
+	member.POST("/payments/orders/:orderID/alipay-face", h.SubmitAlipayFacePayment)
+	member.POST("/payments/orders/:orderID/alipay-face/timeout", h.CancelAlipayFacePayment)
 	member.POST("/payments/wechat/oauth/start", h.WeChatOAuthStart)
+	member.POST("/payments/alipay/oauth/start", h.AlipayOAuthStart)
 
 	admin := r.Group("/sites/:siteID/payments", requireAuth)
 	admin.GET("/settings", h.AdminSettings)
@@ -86,6 +91,7 @@ func (h *Handler) Routes(r gin.IRouter, requireAuth, optionalAuth gin.HandlerFun
 	admin.GET("/orders", h.AdminOrders)
 	admin.POST("/orders/:orderID/mark-paid", h.MarkPaid)
 	admin.POST("/orders/:orderID/retry", h.RetryOrder)
+	admin.POST("/orders/:orderID/cancel", h.CancelOrder)
 	admin.POST("/orders/:orderID/refund", h.AdminRefund)
 	admin.POST("/orders/:orderID/dispute", h.AdminOpenDispute)
 	admin.GET("/refunds", h.AdminRefunds)
@@ -194,6 +200,7 @@ func (h *Handler) CreateRecharge(c *gin.Context) {
 		Provider:       req.Provider,
 		Scene:          req.Scene,
 		PayerIP:        c.ClientIP(),
+		UserAgent:      c.Request.UserAgent(),
 		IdempotencyKey: c.GetHeader("Idempotency-Key"),
 		RequestHash:    requestHash(c, req),
 		BaseURL:        requestBaseURL(c),
@@ -230,6 +237,7 @@ func (h *Handler) Purchase(c *gin.Context) {
 		Provider:       req.Provider,
 		Scene:          req.Scene,
 		PayerIP:        c.ClientIP(),
+		UserAgent:      c.Request.UserAgent(),
 		IdempotencyKey: c.GetHeader("Idempotency-Key"),
 		RequestHash:    requestHash(c, req),
 		BaseURL:        requestBaseURL(c),
@@ -275,6 +283,50 @@ func (h *Handler) Confirm(c *gin.Context) {
 	c.JSON(http.StatusOK, orderView(order))
 }
 
+type alipayFacePaymentRequest struct {
+	AuthCode string `json:"auth_code"`
+}
+
+// SubmitAlipayFacePayment passes a cashier-collected one-time payment code to
+// the Alipay face-to-face payment API. The code is deliberately accepted only
+// in the POST body and is never stored or returned.
+func (h *Handler) SubmitAlipayFacePayment(c *gin.Context) {
+	actor, ok := h.principal(c)
+	if !ok {
+		_ = c.Error(apperr.Unauthenticated())
+		return
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20)
+	var req alipayFacePaymentRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		_ = c.Error(apperr.Validation("malformed json body"))
+		return
+	}
+	order, err := h.service.SubmitAlipayFacePayment(c.Request.Context(), actor, c.Param("orderID"), req.AuthCode)
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, orderView(order))
+}
+
+// CancelAlipayFacePayment revokes a pending face-to-face payment after the
+// cashier-side polling window expires. The gateway is queried before cancel so
+// a paid trade is never discarded locally.
+func (h *Handler) CancelAlipayFacePayment(c *gin.Context) {
+	actor, ok := h.principal(c)
+	if !ok {
+		_ = c.Error(apperr.Unauthenticated())
+		return
+	}
+	order, err := h.service.CancelAlipayFacePayment(c.Request.Context(), actor, c.Param("orderID"))
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, orderView(order))
+}
+
 // Callback verifies and settles one provider notification.
 func (h *Handler) Callback(c *gin.Context) {
 	provider := strings.TrimSpace(c.Param("provider"))
@@ -287,7 +339,7 @@ func (h *Handler) Callback(c *gin.Context) {
 		return
 	}
 	switch provider {
-	case ProviderEpay, ProviderEpayCard, ProviderAlipay:
+	case ProviderEpay, ProviderAlipay:
 		c.String(http.StatusOK, "success")
 	case ProviderWeChat:
 		c.Status(http.StatusNoContent)
@@ -409,6 +461,29 @@ func (h *Handler) MarkPaid(c *gin.Context) {
 		return
 	}
 	order, err := h.service.MarkPaid(c.Request.Context(), actor, c.Param("siteID"), c.Param("orderID"), req.Note, c.GetHeader("X-Request-ID"))
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, orderView(order))
+}
+
+// CancelOrder cancels an unpaid order from the admin console. The JSON body is
+// optional; when present its note is stored on the order and in the audit row.
+func (h *Handler) CancelOrder(c *gin.Context) {
+	actor, ok := h.principal(c)
+	if !ok {
+		_ = c.Error(apperr.Unauthenticated())
+		return
+	}
+	var req noteRequest
+	if c.Request.Body != nil {
+		if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
+			_ = c.Error(apperr.Validation("malformed json body"))
+			return
+		}
+	}
+	order, err := h.service.CancelOrder(c.Request.Context(), actor, c.Param("siteID"), c.Param("orderID"), req.Note, c.GetHeader("X-Request-ID"))
 	if err != nil {
 		fail(c, err)
 		return
@@ -746,10 +821,14 @@ func fail(c *gin.Context, err error) {
 		status = apperr.Conflict(apperr.CodeConflict).WithRequestID(requestID)
 	case errors.Is(err, ErrProvider):
 		status = apperr.New(apperr.CodePaymentProviderError).WithRequestID(requestID)
+	case errors.Is(err, ErrWeChatSceneUnsupported):
+		status = apperr.New(apperr.CodeWeChatSceneUnsupported).WithRequestID(requestID)
 	case errors.Is(err, ErrSignature):
 		status = apperr.New(apperr.CodePaymentSignatureInvalid).WithRequestID(requestID)
 	case errors.Is(err, ErrOpenIDRequired):
 		status = apperr.New(apperr.CodeWeChatOAuthRequired).WithRequestID(requestID)
+	case errors.Is(err, ErrAlipayUserIDRequired):
+		status = apperr.New(apperr.CodeAlipayOAuthRequired).WithRequestID(requestID)
 	case errors.Is(err, ErrRefundNotAllowed):
 		status = apperr.Conflict(apperr.CodeRefundNotAllowed).WithRequestID(requestID)
 	case errors.Is(err, ErrDisputeExists):
@@ -904,6 +983,46 @@ func (h *Handler) WeChatOAuthCallback(c *gin.Context) {
 	destination, err := h.service.WeChatOAuthCallback(c.Request.Context(), c.Query("code"), c.Query("state"), requestBaseURL(c))
 	if err != nil {
 		c.Redirect(http.StatusFound, requestBaseURL(c)+"/me/wallet?wechat_oauth=failed")
+		return
+	}
+	c.Redirect(http.StatusFound, destination)
+}
+
+type alipayOAuthStartRequest struct {
+	Next string `json:"next"`
+}
+
+// AlipayOAuthStart returns the 支付宝网页授权 URL for the current member. The SPA
+// navigates to it after this authenticated JSON call.
+func (h *Handler) AlipayOAuthStart(c *gin.Context) {
+	actor, ok := h.principal(c)
+	if !ok {
+		_ = c.Error(apperr.Unauthenticated())
+		return
+	}
+	var req alipayOAuthStartRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		_ = c.Error(apperr.Validation("malformed json body"))
+		return
+	}
+	url, err := h.service.AlipayOAuthStart(c.Request.Context(), actor, req.Next, requestBaseURL(c))
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"url": url})
+}
+
+// AlipayOAuthCallback receives the browser redirect from openauth.alipay.com.
+// Alipay names the authorization code auth_code.
+func (h *Handler) AlipayOAuthCallback(c *gin.Context) {
+	code := c.Query("auth_code")
+	if code == "" {
+		code = c.Query("code")
+	}
+	destination, err := h.service.AlipayOAuthCallback(c.Request.Context(), code, c.Query("state"), requestBaseURL(c))
+	if err != nil {
+		c.Redirect(http.StatusFound, requestBaseURL(c)+"/me/wallet?alipay_oauth=failed")
 		return
 	}
 	c.Redirect(http.StatusFound, destination)

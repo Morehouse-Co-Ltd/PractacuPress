@@ -76,10 +76,17 @@ export const ADMIN_FEATURE_INDEX: AdminFeatureSeed[] = [
   { id: 'permissions-matrix', to: '/admin/permissions', label: '能力矩阵', group: '用户', icon: 'shield', keywords: ['permission', 'matrix'], requires: 'manage_permission' },
   { id: 'permissions-new', to: '/admin/permissions', label: '新建用户组', group: '用户', icon: 'plus', keywords: ['group'], requires: 'manage_permission' },
   { id: 'permissions-rename', to: '/admin/permissions', label: '重命名用户组', group: '用户', icon: 'edit', keywords: ['rename'], requires: 'manage_permission' },
-  { id: 'payments-settings', to: '/admin/payments', label: '支付设置', group: '用户', icon: 'credit-card', keywords: ['payment', 'stripe', 'epay', 'wechat', 'alipay', 'paypal'], requires: 'manage_site' },
-  { id: 'payments-vip', to: '/admin/payments', label: '会员方案', group: '用户', icon: 'sparkle', keywords: ['vip', 'membership'], requires: 'manage_site' },
-  { id: 'payments-orders', to: '/admin/payments', label: '支付订单', group: '用户', icon: 'list', keywords: ['orders', 'recharge'], requires: 'manage_site' },
-  { id: 'payments-wallets', to: '/admin/payments', label: '会员资产', group: '用户', icon: 'wallet', keywords: ['balance', 'points', 'wallet'], requires: 'manage_site' },
+  { id: 'membership-plans', to: '/admin/membership', label: '新增方案', group: '用户', icon: 'plus', keywords: ['vip', 'membership', 'price', 'duration', '会员方案'], requires: 'manage_site' },
+
+  // ---- 支付与订单 ----
+  { id: 'payments-revenue', to: '/admin/payments/overview', label: '平台收入', group: '支付与订单', icon: 'chart', keywords: ['payments overview', 'revenue', '支付概览'], requires: 'manage_site' },
+  { id: 'payments-pending-orders', to: '/admin/payments/overview', label: '待确认订单', group: '支付与订单', icon: 'clock', keywords: ['review orders', 'pending'], requires: 'manage_site' },
+  { id: 'payments-orders', to: '/admin/payments/orders', label: '支付订单', group: '支付与订单', icon: 'list', keywords: ['orders', 'recharge'], requires: 'manage_site' },
+  { id: 'payments-refunds', to: '/admin/payments/after-sales', label: '退款记录', group: '支付与订单', icon: 'refresh', keywords: ['refund', 'after-sales'], requires: 'manage_site' },
+  { id: 'payments-disputes', to: '/admin/payments/after-sales', label: '拒付记录', group: '支付与订单', icon: 'shield', keywords: ['dispute', 'chargeback'], requires: 'manage_site' },
+  { id: 'payments-interfaces', to: '/admin/payments/interfaces', label: '支付接口', group: '支付与订单', icon: 'code', keywords: ['payment interface', 'payment method', 'add interface', '支付接口'], requires: 'manage_site' },
+  { id: 'payments-settings', to: '/admin/payments', label: '支付渠道', group: '支付与订单', icon: 'credit-card', keywords: ['payment', 'stripe', 'epay', 'wechat', 'alipay', 'paypal', '支付设置'], requires: 'manage_site' },
+  { id: 'payments-wallets', to: '/admin/payments', label: '会员资产', group: '支付与订单', icon: 'wallet', keywords: ['balance', 'points', 'wallet'], requires: 'manage_site' },
 
   // ---- 主题设置 ----
   { id: 'themes-library', to: '/admin/themes/choose', label: '主题库', group: '主题设置', icon: 'grid', keywords: ['theme'], requires: 'manage_site' },
@@ -106,6 +113,10 @@ export const ADMIN_FEATURE_INDEX: AdminFeatureSeed[] = [
   { id: 'access-cookie', to: '/admin/access', label: 'Cookie 作用域', group: '站点', icon: 'lock', keywords: ['cookie'], requires: 'manage_site' },
   { id: 'access-port', to: '/admin/access', label: '访问端口', group: '站点', icon: 'server', keywords: ['port'], requires: 'manage_site' },
   { id: 'access-proxy', to: '/admin/access', label: '可信代理', group: '站点', icon: 'server', keywords: ['proxy'], requires: 'manage_site' },
+  { id: 'article-permalinks', to: '/admin/permalinks', label: '文章固定链接', group: '站点', icon: 'link', keywords: ['permalink', 'article url', '固定链接'], requires: 'manage_site' },
+  { id: 'article-permalinks-custom', to: '/admin/permalinks', label: '自定义结构', group: '站点', icon: 'link', keywords: ['custom structure', '%postname%'], requires: 'manage_site' },
+  { id: 'article-permalinks-category-base', to: '/admin/permalinks', label: '分类前缀', group: '站点', icon: 'link', keywords: ['category base'], requires: 'manage_site' },
+  { id: 'article-permalinks-tag-base', to: '/admin/permalinks', label: '标签前缀', group: '站点', icon: 'link', keywords: ['tag base'], requires: 'manage_site' },
   { id: 'verification', to: '/admin/verification', label: '人机验证', group: '站点', icon: 'lock', keywords: ['captcha'], requires: 'manage_site' },
   { id: 'verification-local', to: '/admin/verification', label: '本地验证码', group: '站点', icon: 'image', keywords: ['local captcha'], requires: 'manage_site' },
   { id: 'seo-title', to: '/admin/seo', label: '标题模板', group: '站点', icon: 'search', keywords: ['title', 'seo'], requires: 'manage_site' },

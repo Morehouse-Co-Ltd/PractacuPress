@@ -4060,14 +4060,6 @@ html[data-surface='admin'] .admin-shell::before { height: calc(16px / var(--admi
 .media-drop p { margin-top: 5px; font-size: 12px; color: var(--muted); }
 .media-drop .btn { margin-top: 14px; }
 .media-drop.is-over { border-color: var(--accent); background: var(--accent-soft); }
-/* 媒体库底部的「上传流程 / 存储与限制」并排成同一行，两块面板上下沿对齐。 */
-.media-info-grid { align-items: stretch; }
-.media-info-grid > .panel {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-}
-.media-info-grid > .panel > .panel-body { flex: 1; }
 
 .settings-grid {
   display: grid;
@@ -7723,52 +7715,6 @@ html[data-mode='light'] .nf-hero-left {
 .taxonomy-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
 .taxonomy-hash { font-family: var(--mono); color: var(--muted); }
 
-/* 登录设置：登录方式排成一行，放不下时左右滚动（滚轮 / 触控板 / 方向键都能翻） */
-.login-summary {
-  display: flex;
-  gap: 10px;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scroll-snap-type: x proximity;
-  padding: 2px 2px 10px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--line-strong) transparent;
-}
-.login-summary::-webkit-scrollbar { height: 8px; }
-.login-summary::-webkit-scrollbar-track { background: transparent; }
-.login-summary::-webkit-scrollbar-thumb {
-  border-radius: 999px;
-  background: var(--line-strong);
-}
-.login-summary-card {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: flex-start;
-  gap: 11px;
-  width: 248px;
-  min-width: 0;
-  scroll-snap-align: start;
-  padding: 14px 15px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: #fff;
-}
-.login-summary-card > .badge { flex: none; }
-.login-summary-card.is-on { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
-.login-summary-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--bg-sunken);
-  color: var(--accent);
-}
-.login-summary-card > div { flex: 1; min-width: 0; }
-.login-summary-card strong { display: block; font-size: 13px; font-weight: 500; }
-.login-summary-card p { margin-top: 3px; font-size: 11px; line-height: 1.55; color: var(--muted); }
 .quick-link-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .quick-link {
   display: flex;
@@ -10143,18 +10089,32 @@ html[data-surface='admin'] .admin-subnav::-webkit-scrollbar {
 
 .article-extra-blocks { margin-top: 56px; }
 
-.login-summary-card.is-tab {
-  font: inherit;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
+/* 登录方式配置弹窗：邮箱与密码弹窗内部的说明与邮件通知区块。 */
+.login-config-block {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
-.login-summary-card.is-tab:hover { border-color: var(--line-strong); }
-.login-summary-card.is-tab.is-active {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--accent);
+.login-config-block + .login-config-block {
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.login-config-block-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+.login-config-block-head h4 {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.login-config-block-head p {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
 }
 
 /* 左侧导航收起 / 展开 */
@@ -12058,6 +12018,79 @@ button.theme-bundle-card {
   font-size: 12px;
   line-height: 1.6;
   color: var(--muted);
+}
+
+/* 站点设置 → 基础设置：站点语言（中文 / English）切换。 */
+.setting-language-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.setting-language-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.setting-language-copy strong {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.setting-language-copy p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.setting-language-switch {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+}
+.setting-language-switch button {
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+.setting-language-switch button:hover { color: var(--ink); }
+.setting-language-switch button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--bg);
+  font-weight: 600;
+}
+.setting-language-switch button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* 站点设置 → 站点形态：注册与账户 / 访客模式 / 发布模式并入同一张面板。 */
+.site-kind-subsection {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.site-kind-subsection > h4 {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
 }
 
 /* ---------- 站点更新：当前站点里的检查更新行 ---------- */

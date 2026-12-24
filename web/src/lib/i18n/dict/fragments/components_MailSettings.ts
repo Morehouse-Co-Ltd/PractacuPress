@@ -30,6 +30,8 @@ const fragment: Dictionary = {
   '登录密码 / 授权码': 'Password / app password',
   '只用于生成服务端环境变量，不写入浏览器配置。':
     'Only used to generate server environment variables; never written to browser configuration.',
+  '只用于生成邮件服务配置，不写入浏览器配置。':
+    'Only used to generate mail service configuration; never written to browser configuration.',
   仅本次: 'This session only',
   'SMTP 授权码': 'SMTP app password',
   发件人名称: 'Sender name',
