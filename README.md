@@ -415,7 +415,7 @@ powershell -ExecutionPolicy Bypass -File scripts\package.ps1
 
 1. 构建前端（`web`，缺少 `node_modules` 时自动 `npm ci`）；
 2. 把前端同步进 API 的 `internal/web/dist`，并编译 Windows API（x64 或 arm64，纯 Go）；
-3. 组装 `.env`、`启动.cmd`、`data/`（含空的 `data/media`、`data/backups`）、`VERSION` 与 `README.txt`；
+3. 组装 `.env`、`Start.cmd`、`data/`（含空的 `data/media`、`data/backups`）、`VERSION` 与 `README.txt`；
 4. 压缩成 zip（目录也写成 zip 条目，解压后不会丢 `data/`）；
 5. **解压刚生成的 zip，在临时端口真实启动解压出来的产物做自检**：首页、SPA 回退、
    `/api/healthz`、`/api/readyz`、注册、文章创建（验证内置清洗移除 `<script>`）与发布；
@@ -426,7 +426,7 @@ powershell -ExecutionPolicy Bypass -File scripts\package.ps1
 产物：
 
 - `release/PractacuPress/PractacuPress.exe`：单文件 Go 程序，内嵌前台、后台、安装引导与安全检查；
-- `release/PractacuPress/启动.cmd`：双击启动并打开 `http://127.0.0.1:8080`；
+- `release/PractacuPress/Start.cmd`：双击启动并打开 `http://127.0.0.1:8080`；
 - `release/PractacuPress-Windows-<x64|arm64>.zip`（及同名 `.sha256`）：整个文件夹的压缩包。
 
 `scripts/package.ps1` 的常用参数：
@@ -442,7 +442,7 @@ powershell -ExecutionPolicy Bypass -File scripts\package.ps1
 CI 可以直接调用底层脚本（与上面是同一套流程）：
 `node scripts\package-windows.mjs --arch amd64|arm64 [--skip-smoke] [--no-zip] [--release-dir <目录>]`。
 
-解压后双击 `启动.cmd`，或在该目录运行 `PractacuPress.exe`，然后打开
+解压后双击 `Start.cmd`，或在该目录运行 `PractacuPress.exe`，然后打开
 `http://127.0.0.1:8080`。数据库、媒体与备份都在同目录 `data/`。
 
 ---

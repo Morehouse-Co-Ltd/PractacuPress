@@ -368,7 +368,7 @@ The packaging script checks the toolchain and then runs the whole pipeline:
 
 1. build the frontend (`web`, running `npm ci` automatically when `node_modules` is missing);
 2. sync it into `internal/web/dist` and compile the Windows API (x64 or arm64, pure Go);
-3. assemble `.env`, `启动.cmd`, `data/` (including the empty `data/media` and `data/backups`),
+3. assemble `.env`, `Start.cmd`, `data/` (including the empty `data/media` and `data/backups`),
    `VERSION` and `README.txt`;
 4. compress to zip, writing directory entries too so extracting never loses `data/`;
 5. **unzip the artifact just produced and boot that extracted tree on a temporary port to self-test
@@ -382,7 +382,7 @@ and exits non-zero.
 Artifacts:
 
 - `release/PractacuPress/PractacuPress.exe`: one Go binary with the site, admin console, setup wizard and security checks embedded;
-- `release/PractacuPress/启动.cmd`: starts it and opens `http://127.0.0.1:8080`;
+- `release/PractacuPress/Start.cmd`: starts it and opens `http://127.0.0.1:8080`;
 - `release/PractacuPress-Windows-<x64|arm64>.zip` (plus a matching `.sha256`): the whole folder zipped.
 
 Common `scripts/package.ps1` parameters:
@@ -398,7 +398,7 @@ Common `scripts/package.ps1` parameters:
 CI can call the underlying script directly (same pipeline):
 `node scripts\package-windows.mjs --arch amd64|arm64 [--skip-smoke] [--no-zip] [--release-dir <dir>]`.
 
-After unzipping, double-click `启动.cmd` (or run `PractacuPress.exe` in that directory) and open
+After unzipping, double-click `Start.cmd` (or run `PractacuPress.exe` in that directory) and open
 `http://127.0.0.1:8080`. The database, media and backups live in `data/` next to it.
 
 ---

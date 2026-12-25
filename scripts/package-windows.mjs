@@ -427,8 +427,8 @@ function writeStartScript() {
     'PractacuPress.exe',
     '',
   ].join('\r\n');
-  fs.writeFileSync(path.join(stagingDir, '启动.cmd'), script, 'utf8');
-  console.log('  启动.cmd');
+  fs.writeFileSync(path.join(stagingDir, 'Start.cmd'), script, 'utf8');
+  console.log('  Start.cmd');
 }
 function writeReleaseReadme() {
   const templatePath = path.join(root, 'scripts', 'release-readme.txt');
@@ -522,6 +522,15 @@ function collectEntries(dir, prefix, output) {
 function writeZip(file, folder, sourceDir) {
   const entries = [];
   collectEntries(sourceDir, `${folder}/`, entries);
+  // Windows' bundled bsdtar converts ZIP names through the active ANSI code
+  // page. A UTF-8 filename works on a Chinese machine but fails with
+  // "Archive entry has empty or unreadable filename" on an English CI runner.
+  // Keep every archive entry ASCII so extraction is locale-independent.
+  for (const entry of entries) {
+    if (/[^\x20-\x7e]/.test(entry.name)) {
+      throw new Error(`分发包内的文件名必须是 ASCII，避免 Windows tar 在非中文代码页下无法解压：${entry.name}`);
+    }
+  }
 
   const localParts = [];
   const centralParts = [];

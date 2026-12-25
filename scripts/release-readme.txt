@@ -4,12 +4,12 @@ Practacu Press · Windows 便携版
 本压缩包只有程序本身：
   · PractacuPress.exe   Go 程序（内嵌前台、管理后台、安装引导与安全检查）
   · .env                   本机开发配置
-  · 启动.cmd               双击启动并打开浏览器
+  · Start.cmd              双击启动并打开浏览器
   · data/                  数据库、媒体与备份目录
 
 使用方法
   1. 把整个文件夹解压到任意位置（不要在压缩包里直接双击）。
-  2. 双击 启动.cmd，或在本目录运行 PractacuPress.exe。
+  2. 双击 Start.cmd，或在本目录运行 PractacuPress.exe。
   3. 浏览器打开 http://127.0.0.1:8080。
   4. 第一次进入按引导完成安装；第一个注册账户就是平台管理员。
 
